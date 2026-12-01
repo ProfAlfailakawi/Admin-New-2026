@@ -6338,9 +6338,17 @@ app.post("/api/whatsapp/bridge/outbox/:id/ack", async (req, res) => {
 app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
   if (!waBridgeRequestAuthorized(req)) return res.status(401).json({ success: false, error: "Unauthorized bridge" });
   if (!db || !firebaseInitialized) return res.status(503).json({ success: false, error: "Firestore Admin is not ready" });
+  // Cost/stability guard: on 2026-11-15/16/19/30 and 2026-12-01 these Firestore calls hung
+  // until the 60 s gRPC deadline (up to 900 s request timeout), keeping the Cloud Run instance
+  // billed for hours. Fail fast instead; the bridge simply retries on its next beat.
+  const hbDeadline = <T,>(work: Promise<T>, ms = 8000): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("heartbeat-deadline")), ms);
+      work.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+    });
   try {
     const deviceId = waString(req.body?.deviceId || "alturath-mac").replace(/[^a-zA-Z0-9_.-]/g, "-").slice(0, 100) || "alturath-mac";
-    await db.collection("whatsappBridgeDevices").doc(deviceId).set(removeUndefinedDeep({
+    await hbDeadline(db.collection("whatsappBridgeDevices").doc(deviceId).set(removeUndefinedDeep({
       deviceId,
       state: waString(req.body?.state || "online"),
       // Real health, not just liveness. A bridge can be running and heartbeating while
@@ -6359,7 +6367,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       clientVersion: waString(req.body?.clientVersion).slice(0, 80),
       lastSeenAt: waNowIso(),
       updatedAt: waNowIso(),
-    }), { merge: true });
+    }), { merge: true }));
 
     // A QR scan is the one fault nothing can self-heal, and it silences the bot until
     // a person acts. Ping the owner once per outage instead of letting it wait to be
@@ -6405,7 +6413,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     // Wipes the stored session so WhatsApp issues a new pairing code.
     let relinkRequested = false;
     try {
-      const ctl = await db.collection("whatsappSettings").doc("bridgeControl").get();
+      const ctl = await hbDeadline(db.collection("whatsappSettings").doc("bridgeControl").get());
       if (ctl.exists && waString(ctl.data()?.relinkRequestedAt)) {
         relinkRequested = true;
         await db.collection("whatsappSettings").doc("bridgeControl").set({ relinkRequestedAt: "", relinkServedAt: waNowIso() }, { merge: true });
@@ -6420,7 +6428,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     // (no fast polling) and only fetch the queue when there is something to send.
     let pendingOutbox = false;
     try {
-      const pending = await db.collection("whatsappBridgeOutbox").where("status", "in", ["pending", "processing"]).limit(1).get();
+      const pending = await hbDeadline(db.collection("whatsappBridgeOutbox").where("status", "in", ["pending", "processing"]).limit(1).get());
       pendingOutbox = !pending.empty;
     } catch { /* a hint failure must never break the heartbeat */ }
 
