@@ -6341,8 +6341,8 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
   // Cost/stability guard: on 2026-11-15/16/19/30 and 2026-12-01 these Firestore calls hung
   // until the 60 s gRPC deadline (up to 900 s request timeout), keeping the Cloud Run instance
   // billed for hours. Fail fast instead; the bridge simply retries on its next beat.
-  const hbDeadline = <T,>(work: Promise<T>, ms = 8000): Promise<T> =>
-    new Promise<T>((resolve, reject) => {
+  const hbDeadline = (work: any, ms = 8000): Promise<any> =>
+    new Promise<any>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("heartbeat-deadline")), ms);
       work.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
     });
