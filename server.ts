@@ -125,7 +125,13 @@ function removeUndefinedDeep(value: any): any {
     return value.map(removeUndefinedDeep).filter((v) => v !== undefined);
   }
 
+  // Only plain objects are walked. Firestore sentinels (FieldValue.serverTimestamp()),
+  // Timestamps, Dates and other class instances must pass through untouched: walking
+  // them turned every serverTimestamp() into an empty map {} — 4,505 pushEvents rows
+  // carry createdAt: {} because of it, which sorted them ahead of every real timestamp.
   if (value && typeof value === "object") {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) return value;
     const cleaned: any = {};
     for (const [key, val] of Object.entries(value)) {
       if (val === undefined) continue;
@@ -10657,6 +10663,7 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
   // happened. A full re-read still happens on a cold instance and every 6 hours, so
   // the in-memory window can never drift far from Firestore.
   const ALERTS_PUSH_EVENTS_FULL_REFRESH_MS = 6 * 60 * 60 * 1000;
+  const ALERTS_PUSH_EVENTS_EPOCH = admin.firestore.Timestamp.fromMillis(0);
   let __alertsPushEventsWindow = { fullAt: 0, limit: 0, ordered: false, newest: null as any };
 
   function alertsPushEventCreatedMs(doc: any) {
@@ -10692,18 +10699,23 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
         __alertsPushEventsCache.time = now;
         __alertsPushEventsCache.docs = merged;
         delta.docs.forEach((d: any) => __alertsPushEventsCache.knownIds.add(d.id));
-        if (merged[0]?.data?.()?.createdAt) w.newest = merged[0].data().createdAt;
+        if (merged[0]?.data?.()?.createdAt?.toMillis) w.newest = merged[0].data().createdAt;
         return { docs: merged.slice(0, limit) };
       } catch (deltaError: any) {
         console.warn("[ALERTS] pushEvents delta read failed; falling back to a full read:", deltaError?.message || deltaError);
       }
     }
     try {
-        const snap = await db.collection("pushEvents").orderBy("createdAt", "desc").limit(limit).get();
+        // Range on a real Timestamp: rows whose createdAt was mangled into {} (see
+        // removeUndefinedDeep) sort AFTER timestamps in Firestore's type order, so a plain
+        // orderBy(desc) returned 1000 of those stale map rows on every pass — and the
+        // delta, anchored on {}, matched them all again (~800-1000 billed reads a pass).
+        const snap = await db.collection("pushEvents").where("createdAt", ">=", ALERTS_PUSH_EVENTS_EPOCH).orderBy("createdAt", "desc").limit(limit).get();
         __alertsPushEventsCache.time = now;
         __alertsPushEventsCache.docs = snap.docs;
         snap.docs.forEach((d: any) => __alertsPushEventsCache.knownIds.add(d.id));
-        __alertsPushEventsWindow = { fullAt: now, limit, ordered: true, newest: snap.docs[0]?.data?.()?.createdAt || null };
+        const newestCreated = snap.docs[0]?.data?.()?.createdAt;
+        __alertsPushEventsWindow = { fullAt: now, limit, ordered: true, newest: newestCreated?.toMillis ? newestCreated : ALERTS_PUSH_EVENTS_EPOCH };
         return snap;
     }
     catch (e1: any) { 
