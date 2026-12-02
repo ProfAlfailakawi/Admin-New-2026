@@ -4495,6 +4495,7 @@ async function waQueueBridgeText(to: string, body: string, options: any = {}) {
   };
   try {
     await ref.create(payload);
+    waBridgeNoteOutboxPending();
     return { ok: true, status: 202, payload: { queued: true, transport: "web_bridge", outboxId } };
   } catch (error: any) {
     const code = Number(error?.code);
@@ -5529,7 +5530,9 @@ app.post("/api/push/invoice-alerts/resend", waRequireConsoleAuth, async (req, re
 app.post("/api/whatsapp/relink-bridge", async (_req, res) => {
   if (!db || !firebaseInitialized) return res.status(503).json({ success: false, error: "Firestore Admin is not ready" });
   try {
-    await db.collection("whatsappSettings").doc("bridgeControl").set({ relinkRequestedAt: waNowIso() }, { merge: true });
+    const relinkAt = waNowIso();
+    await db.collection("whatsappSettings").doc("bridgeControl").set({ relinkRequestedAt: relinkAt }, { merge: true });
+    waBridgeNoteControlWrite({ relinkRequestedAt: relinkAt });
     return res.json({ success: true, note: "سيطلب الجهاز رمز QR جديد خلال دقيقة تقريبًا" });
   } catch (error: any) {
     return res.status(500).json({ success: false, error: error?.message || String(error) });
@@ -5595,11 +5598,13 @@ app.post("/api/whatsapp/auto-repair", async (_req, res) => {
         diagnosis: before.diagnosis,
       });
     }
+    const recoveryAt = waNowIso();
     await db.collection("whatsappSettings").doc("bridgeControl").set({
-      restartRequestedAt: waNowIso(),
-      recoveryRequestedAt: waNowIso(),
+      restartRequestedAt: recoveryAt,
+      recoveryRequestedAt: recoveryAt,
       recoveryReason: waString(before.diagnosis?.code || "manual").slice(0, 80),
     }, { merge: true });
+    waBridgeNoteControlWrite({ restartRequestedAt: recoveryAt });
     return res.json({
       success: true,
       queued: true,
@@ -5908,6 +5913,7 @@ async function waBuildDailySummary() {
 
 // Sends the summary once per calendar day, to admins and partners. State is a single
 // Firestore doc so multiple Cloud Run instances never double-send.
+let waDailySummaryClaimedDay = "";
 async function waMaybeSendDailySummary() {
   if (!db || !firebaseInitialized) return;
   // Kuwait is UTC+3; send in the 7–10am local window.
@@ -5915,6 +5921,9 @@ async function waMaybeSendDailySummary() {
   if (kuwaitHour < 7 || kuwaitHour >= 10) return;
 
   const todayKey = new Date(now2KuwaitDateOnly()).toISOString().slice(0, 10);
+  // Cost control: this runs on every alerts pass during the morning window. Once this
+  // instance knows today is claimed, skip the transaction (a billed read) entirely.
+  if (waDailySummaryClaimedDay === todayKey) return;
   const stateRef = db.collection("whatsappSettings").doc("dailySummaryState");
   try {
     // Claim today ATOMICALLY before building/sending. The old code did a plain read
@@ -5928,6 +5937,7 @@ async function waMaybeSendDailySummary() {
       tx.set(stateRef, { lastSentDay: todayKey, claimedAt: waNowIso() }, { merge: true });
       return true;
     });
+    waDailySummaryClaimedDay = todayKey; // claimed here or elsewhere: either way, done for today
     if (!claimed) return; // another pass/instance already owns today's summary
 
     const summary = await waBuildDailySummary();
@@ -6329,11 +6339,93 @@ app.post("/api/whatsapp/bridge/outbox/:id/ack", async (req, res) => {
       leaseUntil: "",
       updatedAt: waNowIso(),
     }), { merge: true });
+    if (retry) waBridgeNoteOutboxPending();
     return res.json({ success: true, status: ok ? "sent" : retry ? "pending" : "failed" });
   } catch (error: any) {
     return res.status(500).json({ success: false, error: error?.message || String(error) });
   }
 });
+
+// ---- Heartbeat state kept in memory (cost control, 2026-12-02) ----------------------
+// The bridge beats every ~30 s around the clock. Each beat used to cost one device
+// write, one bridgeControl read and one outbox query (≥1 read) — ~160 writes and
+// ~320 reads an hour for nothing changing. Now:
+//  • the device row is written only when its reported state changes, or every 90 s;
+//  • bridgeControl and "is any reply pending?" are watched with Firestore listeners,
+//    which bill a read only when the watched data changes;
+//  • this server's own writes (restart/relink buttons, enqueueing a reply) update the
+//    in-memory state immediately, so the bridge sees them on its very next beat;
+//  • if a listener is down, the old direct read is used, so behaviour never regresses;
+//    and even while listeners are up, the values are re-read every 10 minutes.
+const WA_BRIDGE_HEARTBEAT_REFRESH_MS = 90 * 1000;
+const WA_BRIDGE_STATE_HARD_REFRESH_MS = 10 * 60 * 1000;
+const waBridgeDeviceWrites = new Map<string, { sig: string; at: number }>();
+const waBridgeLiveState = {
+  started: false,
+  retryAt: 0,
+  control: null as any,
+  controlLive: false,
+  controlAt: 0,
+  pending: false,
+  pendingLive: false,
+  pendingAt: 0,
+};
+
+function waBridgeEnsureWatchers() {
+  if (!db || !firebaseInitialized) return;
+  if (waBridgeLiveState.started || Date.now() < waBridgeLiveState.retryAt) return;
+  waBridgeLiveState.started = true;
+  const onWatchError = (which: string) => (error: any) => {
+    console.warn(`[WHATSAPP-BRIDGE] ${which} listener stopped; using direct reads:`, error?.message || error);
+    if (which === "control") waBridgeLiveState.controlLive = false;
+    else waBridgeLiveState.pendingLive = false;
+    // Allow a fresh attempt later; meanwhile every beat falls back to direct reads.
+    waBridgeLiveState.started = false;
+    waBridgeLiveState.retryAt = Date.now() + 5 * 60 * 1000;
+  };
+  try {
+    db.collection("whatsappSettings").doc("bridgeControl").onSnapshot((snap: any) => {
+      waBridgeLiveState.control = snap?.exists ? (snap.data() || {}) : {};
+      waBridgeLiveState.controlLive = true;
+      waBridgeLiveState.controlAt = Date.now();
+    }, onWatchError("control"));
+    db.collection("whatsappBridgeOutbox").where("status", "in", ["pending", "processing"]).limit(1).onSnapshot((snap: any) => {
+      waBridgeLiveState.pending = !snap.empty;
+      waBridgeLiveState.pendingLive = true;
+      waBridgeLiveState.pendingAt = Date.now();
+    }, onWatchError("outbox"));
+  } catch (error: any) {
+    onWatchError("setup")(error);
+  }
+}
+
+async function waBridgeControlSnapshot(): Promise<any> {
+  waBridgeEnsureWatchers();
+  const s = waBridgeLiveState;
+  if (s.controlLive && s.control && Date.now() - s.controlAt < WA_BRIDGE_STATE_HARD_REFRESH_MS) return s.control;
+  const snap = await db!.collection("whatsappSettings").doc("bridgeControl").get();
+  s.control = snap.exists ? (snap.data() || {}) : {};
+  s.controlAt = Date.now();
+  return s.control;
+}
+
+async function waBridgePendingOutboxHint(): Promise<boolean> {
+  waBridgeEnsureWatchers();
+  const s = waBridgeLiveState;
+  if (s.pendingLive && Date.now() - s.pendingAt < WA_BRIDGE_STATE_HARD_REFRESH_MS) return s.pending;
+  const snap = await db!.collection("whatsappBridgeOutbox").where("status", "in", ["pending", "processing"]).limit(1).get();
+  s.pending = !snap.empty;
+  s.pendingAt = Date.now();
+  return s.pending;
+}
+
+// This server's own writes take effect on the next beat without waiting for a listener.
+function waBridgeNoteControlWrite(fields: Record<string, any>) {
+  waBridgeLiveState.control = { ...(waBridgeLiveState.control || {}), ...fields };
+}
+function waBridgeNoteOutboxPending() {
+  waBridgeLiveState.pending = true;
+}
 
 app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
   if (!waBridgeRequestAuthorized(req)) return res.status(401).json({ success: false, error: "Unauthorized bridge" });
@@ -6348,7 +6440,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     });
   try {
     const deviceId = waString(req.body?.deviceId || "alturath-mac").replace(/[^a-zA-Z0-9_.-]/g, "-").slice(0, 100) || "alturath-mac";
-    await hbDeadline(db.collection("whatsappBridgeDevices").doc(deviceId).set(removeUndefinedDeep({
+    const deviceRecord = removeUndefinedDeep({
       deviceId,
       state: waString(req.body?.state || "online"),
       // Real health, not just liveness. A bridge can be running and heartbeating while
@@ -6365,9 +6457,21 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       qrAt: req.body?.needsAuthScan === true ? waString(req.body?.qrAt) : "",
       account: waDigits(req.body?.account),
       clientVersion: waString(req.body?.clientVersion).slice(0, 80),
-      lastSeenAt: waNowIso(),
-      updatedAt: waNowIso(),
-    }), { merge: true }));
+    });
+    // Cost control (2026-12-02): write the device row only when its reported state
+    // changes, or once WA_BRIDGE_HEARTBEAT_REFRESH_MS has passed so lastSeenAt stays well
+    // inside the 3-minute staleness window the console uses. Was one write per beat.
+    const deviceSig = JSON.stringify(deviceRecord);
+    const lastDeviceWrite = waBridgeDeviceWrites.get(deviceId);
+    if (!lastDeviceWrite || lastDeviceWrite.sig !== deviceSig || Date.now() - lastDeviceWrite.at >= WA_BRIDGE_HEARTBEAT_REFRESH_MS) {
+      await hbDeadline(db.collection("whatsappBridgeDevices").doc(deviceId).set({
+        ...deviceRecord,
+        lastSeenAt: waNowIso(),
+        updatedAt: waNowIso(),
+      }, { merge: true }));
+      waBridgeDeviceWrites.set(deviceId, { sig: deviceSig, at: Date.now() });
+    }
+
 
     // A QR scan is the one fault nothing can self-heal, and it silences the bot until
     // a person acts. Ping the owner once per outage instead of letting it wait to be
@@ -6412,14 +6516,19 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     let restartRequested = false;
     // Wipes the stored session so WhatsApp issues a new pairing code.
     let relinkRequested = false;
+    // Cost control (2026-12-02): the control flags and the "replies waiting" hint come
+    // from in-memory state fed by Firestore listeners (a read only when something
+    // changes) instead of two reads on every beat. See waBridgeHeartbeatState.
     try {
-      const ctl = await hbDeadline(db.collection("whatsappSettings").doc("bridgeControl").get());
-      if (ctl.exists && waString(ctl.data()?.relinkRequestedAt)) {
+      const ctl = await hbDeadline(waBridgeControlSnapshot());
+      if (waString(ctl?.relinkRequestedAt)) {
         relinkRequested = true;
+        waBridgeLiveState.control = { ...(waBridgeLiveState.control || {}), relinkRequestedAt: "" };
         await db.collection("whatsappSettings").doc("bridgeControl").set({ relinkRequestedAt: "", relinkServedAt: waNowIso() }, { merge: true });
       }
-      if (ctl.exists && waString(ctl.data()?.restartRequestedAt)) {
+      if (waString(ctl?.restartRequestedAt)) {
         restartRequested = true;
+        waBridgeLiveState.control = { ...(waBridgeLiveState.control || {}), restartRequestedAt: "" };
         await db.collection("whatsappSettings").doc("bridgeControl").set({ restartRequestedAt: "", servedAt: waNowIso() }, { merge: true });
       }
     } catch { /* a control read failure must never break the heartbeat */ }
@@ -6428,8 +6537,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     // (no fast polling) and only fetch the queue when there is something to send.
     let pendingOutbox = false;
     try {
-      const pending = await hbDeadline(db.collection("whatsappBridgeOutbox").where("status", "in", ["pending", "processing"]).limit(1).get());
-      pendingOutbox = !pending.empty;
+      pendingOutbox = await hbDeadline(waBridgePendingOutboxHint());
     } catch { /* a hint failure must never break the heartbeat */ }
 
     return res.json({ success: true, serverTime: waNowIso(), restartRequested, relinkRequested, pendingOutbox });
@@ -6443,7 +6551,9 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
 app.post("/api/whatsapp/restart-bridge", async (_req, res) => {
   if (!db || !firebaseInitialized) return res.status(503).json({ success: false, error: "Firestore Admin is not ready" });
   try {
-    await db.collection("whatsappSettings").doc("bridgeControl").set({ restartRequestedAt: waNowIso() }, { merge: true });
+    const restartAt = waNowIso();
+    await db.collection("whatsappSettings").doc("bridgeControl").set({ restartRequestedAt: restartAt }, { merge: true });
+    waBridgeNoteControlWrite({ restartRequestedAt: restartAt });
     return res.json({ success: true, note: "سيعاد تشغيل جهاز الواتساب خلال دقيقة تقريبًا" });
   } catch (error: any) {
     return res.status(500).json({ success: false, error: error?.message || String(error) });
@@ -10540,23 +10650,68 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
 
   let __alertsPushEventsCache = { time: 0, docs: [] as any[], knownIds: new Set<string>() };
 
+  // Cost control (2026-12-02): every alerts pass used to re-read the newest 1000
+  // pushEvents documents (~1000 billed reads a pass, ~84 passes an hour = the bulk of the
+  // project's ~71k reads/hour). The window is now kept in memory and only documents
+  // created since the newest one already held are fetched — one read when nothing new
+  // happened. A full re-read still happens on a cold instance and every 6 hours, so
+  // the in-memory window can never drift far from Firestore.
+  const ALERTS_PUSH_EVENTS_FULL_REFRESH_MS = 6 * 60 * 60 * 1000;
+  let __alertsPushEventsWindow = { fullAt: 0, limit: 0, ordered: false, newest: null as any };
+
+  function alertsPushEventCreatedMs(doc: any) {
+    const v = doc?.data?.()?.createdAt;
+    if (v?.toMillis) return v.toMillis();
+    return 0;
+  }
+
+  // A released claim (deleted after no device accepted the push) must leave the window
+  // too, or it would keep looking like a live event until the next full refresh.
+  function alertsForgetPushEvent(eventId: string) {
+    __alertsPushEventsCache.docs = __alertsPushEventsCache.docs.filter((d: any) => d.id !== eventId);
+  }
+
   async function alertsReadRecentPushEvents(limit = 100) {
     const now = Date.now();
-    if (now - __alertsPushEventsCache.time < 15 * 1000) {
-        return { docs: __alertsPushEventsCache.docs };
+    if (now - __alertsPushEventsCache.time < 15 * 1000 && __alertsPushEventsWindow.limit >= limit) {
+        return { docs: __alertsPushEventsCache.docs.slice(0, limit) };
     }
-    try { 
-        const snap = await db.collection("pushEvents").orderBy("createdAt", "desc").limit(limit).get(); 
+    const w = __alertsPushEventsWindow;
+    const canDelta = w.ordered && w.newest && w.limit >= limit && now - w.fullAt < ALERTS_PUSH_EVENTS_FULL_REFRESH_MS;
+    if (canDelta) {
+      try {
+        // ">=" (not ">") so a document sharing the newest timestamp is never skipped;
+        // duplicates are merged by id below.
+        const delta = await db.collection("pushEvents").where("createdAt", ">=", w.newest).orderBy("createdAt", "desc").limit(w.limit).get();
+        const byId = new Map<string, any>();
+        for (const d of __alertsPushEventsCache.docs) byId.set(d.id, d);
+        for (const d of delta.docs) byId.set(d.id, d);
+        const merged = Array.from(byId.values())
+          .sort((a: any, b: any) => alertsPushEventCreatedMs(b) - alertsPushEventCreatedMs(a))
+          .slice(0, w.limit);
+        __alertsPushEventsCache.time = now;
+        __alertsPushEventsCache.docs = merged;
+        delta.docs.forEach((d: any) => __alertsPushEventsCache.knownIds.add(d.id));
+        if (merged[0]?.data?.()?.createdAt) w.newest = merged[0].data().createdAt;
+        return { docs: merged.slice(0, limit) };
+      } catch (deltaError: any) {
+        console.warn("[ALERTS] pushEvents delta read failed; falling back to a full read:", deltaError?.message || deltaError);
+      }
+    }
+    try {
+        const snap = await db.collection("pushEvents").orderBy("createdAt", "desc").limit(limit).get();
         __alertsPushEventsCache.time = now;
         __alertsPushEventsCache.docs = snap.docs;
         snap.docs.forEach((d: any) => __alertsPushEventsCache.knownIds.add(d.id));
+        __alertsPushEventsWindow = { fullAt: now, limit, ordered: true, newest: snap.docs[0]?.data?.()?.createdAt || null };
         return snap;
     }
     catch (e1: any) { 
         try { 
-            const snap = await db.collection("pushEvents").limit(limit).get(); 
+            const snap = await db.collection("pushEvents").limit(limit).get();
             __alertsPushEventsCache.time = now;
             __alertsPushEventsCache.docs = snap.docs;
+            __alertsPushEventsWindow = { fullAt: now, limit, ordered: false, newest: null };
             snap.docs.forEach((d: any) => __alertsPushEventsCache.knownIds.add(d.id));
             return snap;
         }
@@ -10643,6 +10798,7 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
         console.warn("[ALERTS] Could not release failed push claim:", eventId, error?.message || error);
       });
       __alertsPushEventsCache.knownIds.delete(eventId);
+      alertsForgetPushEvent(eventId);
     }
     results.push({ eventId, result });
   }
@@ -10660,9 +10816,27 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     return Array.from(ids);
   }
 
+  function alertsRootAlreadyMarkedFailed(root: any, id: string) {
+    const invoices = Array.isArray(root?.invoices) ? root.invoices : [];
+    const orders = Array.isArray(root?.orders) ? root.orders : [];
+    const invoiceMatches = invoices.filter((x: any) => alertsIdsFor(x).includes(id));
+    if (invoiceMatches.length !== 1) return false;
+    if (orders.some((x: any) => alertsIdsFor(x).includes(id))) return false;
+    const inv = invoiceMatches[0] || {};
+    return inv.status === "فشل في عملية الدفع" && inv.paymentStatus === "failed" && inv.payment_status === "failed" &&
+      inv.paid === false && inv.failed === true && inv.canPay === true &&
+      inv.id === id && inv.invoiceId === id && inv.invoiceNo === id && inv.tracked_order === id && inv.requested_order_id === id;
+  }
+
   async function alertsSyncFailedInvoicesFromPushEvents() {
     const failedInvoiceIds = await alertsGetRecentFailedInvoiceIdsFromPushEvents();
     if (failedInvoiceIds.length === 0) return { updated: 0, ids: [] };
+    // Cost control: when the live root cache already shows every one of these invoices
+    // marked failed (and no order copy left), there is nothing to write, so skip the read.
+    if (appDataCache.bootInitialized && appDataCache.rootVersion > 0 &&
+        failedInvoiceIds.every((id) => alertsRootAlreadyMarkedFailed(appDataCache.rootData || {}, id))) {
+      return { updated: 0, ids: failedInvoiceIds };
+    }
     const ref = db.collection("appData").doc("shared_company_data");
     let snap;
     try {
@@ -10686,6 +10860,9 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
 	        const eventTime = alertsDateFromBusinessId(id)?.getTime() || 0;
 	        if (eventTime && eventTime < authoritativeSince) continue;
 	      }
+	      // Already marked failed with no order copy left: rewriting it changes nothing
+	      // but the timestamps, and each rewrite re-fires every live cache listener.
+	      if (alertsRootAlreadyMarkedFailed({ invoices, orders }, id)) continue;
 	      const invoiceMatches = invoices.filter((x: any) => alertsIdsFor(x).includes(id));
       const orderMatches = orders.filter((x: any) => alertsIdsFor(x).includes(id));
       const base = invoiceMatches[invoiceMatches.length - 1] || orderMatches[orderMatches.length - 1] || { id, invoiceId: id, invoiceNo: id, tracked_order: id, requested_order_id: id, source: "payment-return-failed-event", type: "admin_invoice" };
@@ -10701,15 +10878,29 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     const empty = { orders: [], invoices: [] } as any;
     try {
       const ref = db.collection("appData").doc("shared_company_data");
-      const snap = await ref.get();
-      const shared = snap.data() || {};
+      // Cost control (2026-12-02): this used to read the root document plus every
+      // orders/invoices shard part on each pass, on a timer. When the instance already
+      // holds the live appData cache (kept current by its Firestore listeners), confirm
+      // freshness with the cheap update-time probe — one read per document, and only a
+      // document that actually changed is reloaded — then evaluate from memory.
+      let useCache = false;
+      if (appDataCache.bootInitialized &&
+          Array.isArray(appDataCache.shards.orders) && Array.isArray(appDataCache.shards.invoices)) {
+        try {
+          await refreshStaleAppDataCache(["orders", "invoices"]);
+          useCache = true;
+        } catch (probeError: any) {
+          console.warn("[ALERTS] appData freshness probe failed; reading Firestore directly:", probeError?.message || probeError);
+        }
+      }
+      const shared = useCache ? (appDataCache.rootData || {}) : ((await ref.get()).data() || {});
       const data: any = { ...shared };
 
       // Delivery-only fix: the order app stores large orders/invoices arrays in shards.
       // Keep the existing payment/waiting logic exactly the same; only make the alert worker read the live arrays.
       for (const key of ["orders", "invoices"] as const) {
         try {
-          const shardItems = await loadFullAppDataShard(ref, key);
+          const shardItems = useCache ? appDataCache.shards[key] : await loadFullAppDataShard(ref, key);
           if (Array.isArray(shardItems) && shardItems.length > 0) {
             const rootItems = Array.isArray(data[key]) ? data[key] : [];
             const mergedMap = new Map<string, any>();
