@@ -80,3 +80,7 @@
   .ph-trio{gap:6px}.ph-trio div{padding:10px}
 }
 @media (prefers-reduced-motion:no-preference){.ph-bar i{transition:height .5s ease}}
+/* Leave room under the card so the fixed period bar and demo banner never cover its last row
+   when scrolled to the end (the fixed bars themselves are unchanged). */
+.ph{margin-bottom:calc(112px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+@media (max-width:767px){.ph{margin-bottom:calc(140px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(140px + env(safe-area-inset-bottom,0px))}}

@@ -1545,16 +1545,31 @@ const [isPending, startTransition] = useTransition();
       });
       return out;
     }, [unifiedInvoices, data?.products]);
-    // «النبض التنفيذي» (display only): paid sales/cost per bucket of the selected period, plus
-    // the previous period's paid sales for the change badge. Same paid rule as above.
+    // «النبض التنفيذي» (display only): per-bucket sales and costs for the selected period, plus the
+    // previous period's sales for the change badge. Mirrors the financial totals above exactly:
+    // same invoice set (not deleted, not linked to a cancelled order), same paid rule, same sales
+    // basis (food subtotal + collected delivery fee), invoice cost + gateway fee, and expenses by date.
     const { pulseBuckets, pulsePreviousSales } = useMemo(() => {
+      const products = data?.products || [];
+      const cancelledIds = new Set(
+        (data?.orders || [])
+          .filter((o) => o.status === "cancelled" && o.isConvertedToInvoice && o.linkedInvoiceId)
+          .map((o) => o.linkedInvoiceId),
+      );
+      const paid = unifiedInvoices.filter((inv) => {
+        if (inv.isDeleted || cancelledIds.has(inv.id)) return false;
+        const isPaid = isPaidStatus(inv.paymentStatus);
+        const isLegacyPaid = (inv.paymentStatus === undefined || inv.paymentStatus === null || inv.paymentStatus === '') && (inv.status === 'completed' || inv.status === 'delivered');
+        return (isPaid || isLegacyPaid) && !String(inv.status).includes('تجميع القطية') && inv.paymentStatus !== 'split_pending' && inv.status !== 'split_pending';
+      });
+      const salesOf = (inv: any) => {
+        const food = Math.max(0, computeInvoiceSubtotal(inv, products));
+        const fee = Number(inv?.deliveryFee ?? inv?.deliveryPrice ?? inv?.deliveryInfo?.finalPrice ?? inv?.deliveryInfo?.price ?? 0) || 0;
+        return food + Math.max(0, fee);
+      };
       const now = Date.now();
       const DAY = 86400000;
       const spans: Record<string, [number, number]> = { day: [DAY, 24], week: [7 * DAY, 7], month: [30 * DAY, 30], year: [365 * DAY, 12] };
-      const paid = (unifiedInvoices || []).filter((inv: any) => {
-        if (inv.isDeleted) return false;
-        return (isPaidStatus(inv.paymentStatus) || (inv.paymentStatus === undefined && !isCancelledStatus(inv.status) && !isFailedStatus(inv.status))) && !String(inv.status).includes("تجميع القطية") && inv.paymentStatus !== "split_pending" && inv.status !== "split_pending";
-      });
       let [span, n] = spans[dateFilter] || [0, 12];
       if (!span) {
         const first = paid.reduce((m: number, inv: any) => { const t = new Date(inv.date).getTime(); return isNaN(t) ? m : Math.min(m, t); }, now);
@@ -1562,20 +1577,26 @@ const [isPending, startTransition] = useTransition();
       }
       const start = now - span;
       const out: PulseBucket[] = Array.from({ length: n }, () => ({ sales: 0, cost: 0 }));
+      const slot = (t: number) => Math.min(n - 1, Math.max(0, Math.floor(((t - start) / span) * n)));
       let prev = 0;
       paid.forEach((inv: any) => {
         const t = new Date(inv.date).getTime();
         if (isNaN(t)) return;
         if (t >= start && t <= now) {
-          const i = Math.min(n - 1, Math.floor(((t - start) / span) * n));
-          out[i].sales += computeInvoiceTotal(inv, data?.products || []);
-          out[i].cost += computeInvoiceCost(inv, data?.products || []);
+          const i = slot(t);
+          out[i].sales += salesOf(inv);
+          out[i].cost += computeInvoiceCost(inv, products) + computeInvoiceGatewayFee(inv);
         } else if (dateFilter !== "all" && t >= start - span && t < start) {
-          prev += computeInvoiceTotal(inv, data?.products || []);
+          prev += salesOf(inv);
         }
       });
+      (data?.expenses || []).forEach((exp: any) => {
+        const t = new Date(exp?.date).getTime();
+        if (isNaN(t) || t < start || t > now) return;
+        out[slot(t)].cost += Math.abs(exp.amount || 0);
+      });
       return { pulseBuckets: out, pulsePreviousSales: dateFilter === "all" ? null : prev };
-    }, [unifiedInvoices, data?.products, dateFilter]);
+    }, [unifiedInvoices, data?.products, data?.orders, data?.expenses, dateFilter]);
     const pulseOrbitPeriodLabel = ({ day: "اليوم", week: "آخر 7 أيام", month: "آخر 30 يوماً", year: "آخر سنة", all: "كل الفترات" } as const)[dateFilter];
 
     // All Active Invoices
@@ -3911,7 +3932,11 @@ const [isPending, startTransition] = useTransition();
                   pendingOrders={pendingOrdersCount}
                   dateFilter={dateFilter}
                   onDateFilter={(f) => startTransition(() => setDateFilter(f))}
-                  onNavigate={onNavigate as any}
+                  onNavigate={onNavigate ? (page, payload) => {
+                    // Same path App uses for deep links: the target page reads scrollTarget from deepLinkData.
+                    if (payload && setDeepLinkData) setDeepLinkData({ ...payload, _t: Date.now() });
+                    onNavigate(page);
+                  } : undefined}
                 />
                 {/* Real Profit Alert Hero - High Visibility */}
                 {profitInsights.some(insight => insight.riskLevel === 'high') && (
