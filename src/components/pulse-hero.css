@@ -1,0 +1,86 @@
+/* «النبض التنفيذي» (ExecutivePulseHero.tsx) — presentation only.
+   Dark green + subtle Sadu, glass cards, gold accents, cream priority card.
+   All decorations stay inside overflow:hidden containers (RTL safe, no horizontal scroll). */
+.ph{position:relative;overflow:hidden;border-radius:32px;padding:22px;margin-bottom:24px;color:#f3ead2;
+  font-family:"Tajawal",system-ui,sans-serif;font-feature-settings:"tnum";
+  background:
+    radial-gradient(700px 500px at 88% 0%,rgba(205,166,72,.26),transparent 60%),
+    radial-gradient(600px 600px at 6% 100%,rgba(40,120,70,.35),transparent 60%),
+    linear-gradient(160deg,#0d2418,#06110b);
+  box-shadow:0 30px 70px -40px rgba(0,0,0,.7)}
+.ph::before{content:"";position:absolute;inset:0;opacity:.05;pointer-events:none;
+  background-image:repeating-linear-gradient(45deg,#e9c46a 0 2px,transparent 2px 26px),repeating-linear-gradient(-45deg,#e9c46a 0 2px,transparent 2px 26px)}
+.ph>*{position:relative}
+.ph-glass{background:rgba(255,255,255,.06);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 70px -30px rgba(0,0,0,.6)}
+.ph-top{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:18px}
+.ph-hello{font-size:14px;color:#a9b5ab;min-width:0}
+.ph-hello b{display:block;color:#f3ead2;font-size:26px;font-weight:700;font-family:"Reem Kufi","Tajawal",sans-serif;line-height:1.3}
+.ph-seg{margin-right:auto;display:flex;padding:5px;border-radius:16px;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.ph-seg button{padding:8px 14px;border-radius:12px;font-size:13px;color:#a9b5ab;white-space:nowrap;background:none;border:0;cursor:pointer;font-family:inherit}
+.ph-seg button:hover{color:#f3ead2}
+.ph-seg button.on{background:#f3ead2;color:#0d2418;font-weight:700}
+.ph-seg button:focus-visible,.ph-pb .go:focus-visible,.ph-more button:focus-visible{outline:2px solid #e9c46a;outline-offset:2px}
+.ph-grid{display:grid;gap:16px;grid-template-columns:1fr}
+.ph-card{border-radius:28px;padding:22px 24px;position:relative;overflow:hidden;min-width:0}
+.ph-lab{font-size:14px;color:#a9b5ab;display:flex;align-items:center;gap:8px}
+.ph-lab::before{content:"";width:6px;height:6px;border-radius:50%;background:#e9c46a;flex-shrink:0}
+.ph-kpi{min-height:250px;padding-bottom:120px}
+.ph-big{font-family:"Reem Kufi","Tajawal",sans-serif;font-weight:500;font-size:clamp(44px,5vw,76px);line-height:1;white-space:nowrap;letter-spacing:-1px;margin-top:18px;text-align:right;color:#f3ead2}
+.ph-big small{font-size:.34em;color:#a9b5ab;font-weight:400}
+.ph-u{font-size:14px;color:#a9b5ab;margin-top:8px}
+.ph-up{position:absolute;top:20px;left:20px;font-size:13px;padding:5px 11px;border-radius:20px;background:rgba(110,200,140,.14);color:#8fe0a8}
+.ph-up.down{background:rgba(226,88,74,.16);color:#f0a59b}
+.ph-spark{position:absolute;bottom:0;left:0;right:0;width:100%;height:110px;display:block}
+.ph-hero{display:flex;flex-direction:column}
+.ph-gauge{position:relative;width:100%;max-width:440px;margin:4px auto 0;aspect-ratio:1/1}
+.ph-gauge-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ph-gv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.ph-gv .t{font-size:15px;color:#a9b5ab;margin-bottom:6px}
+.ph-gv .n{font-family:"Reem Kufi","Tajawal",sans-serif;font-size:clamp(56px,7vw,92px);font-weight:500;line-height:1;color:#f3ead2}
+.ph-gv .n small{font-size:.36em;color:#e9c46a}
+.ph-trio{margin-top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ph-trio div{border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);min-width:0}
+.ph-trio small{display:block;color:#a9b5ab;font-size:12px}
+.ph-trio b{display:block;font-family:"Reem Kufi","Tajawal",sans-serif;font-size:clamp(17px,2vw,24px);font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis}
+.ph-trio b.gold{color:#e9c46a}
+.ph-chart{min-height:300px}
+.ph-bars{position:absolute;right:24px;left:24px;bottom:44px;top:62px;display:flex;gap:4px;align-items:flex-end}
+.ph-bar{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:3px;height:100%;min-width:0}
+.ph-bar i{display:block;width:4px;max-width:40%;border-radius:3px;min-height:2px}
+.ph-bar i.s{background:#e9c46a}.ph-bar i.c{background:rgba(255,255,255,.28)}
+.ph-leg{position:absolute;bottom:16px;right:24px;font-size:12px;color:#a9b5ab;display:flex;gap:16px}
+.ph-leg span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;margin-left:6px;vertical-align:middle;background:#e9c46a}
+.ph-leg span+span::before{background:rgba(255,255,255,.28)}
+.ph-prio{background:linear-gradient(160deg,#f3ead2,#e7d7ac);color:#1b2a1f;display:flex;flex-direction:column;min-height:300px}
+.ph-prio .ph-lab{color:#6b5a2c}.ph-prio .ph-lab::before{background:#c8402f}
+.ph-pt{font-size:clamp(20px,2vw,26px);font-weight:800;margin-top:14px;line-height:1.4}
+.ph-pb{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ph-pb span{font-size:13px;padding:7px 13px;border-radius:12px;background:rgba(27,42,31,.08)}
+.ph-pb .go{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:7px 14px;border-radius:12px;background:#1b2a1f;color:#f3ead2;margin-right:auto;border:0;cursor:pointer;font-family:inherit;font-weight:700}
+.ph-more{margin-top:auto;padding-top:16px;display:grid;gap:8px}
+.ph-more>*{padding:12px 14px;border-radius:14px;background:rgba(27,42,31,.07);font-size:14px;text-align:right;border:0;color:inherit;font-family:inherit}
+.ph-more button{cursor:pointer}.ph-more button:hover{background:rgba(27,42,31,.12)}
+.ph-more b{font-size:18px;margin-left:6px;color:#c8402f}
+@media (min-width:768px){
+  .ph-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ph-hero{grid-column:1/-1}
+}
+@media (min-width:1180px){
+  .ph{padding:28px}
+  .ph-grid{grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:auto auto}
+  .ph-hero{grid-column:1;grid-row:1/3}
+  .ph-chart{grid-column:2;grid-row:2}
+  .ph-prio{grid-column:3;grid-row:2}
+}
+@media (max-width:480px){
+  .ph{padding:14px;border-radius:24px}
+  .ph-card{padding:18px}
+  .ph-kpi{min-height:210px;padding-bottom:100px}
+  .ph-spark{height:90px}
+  .ph-trio{gap:6px}.ph-trio div{padding:10px}
+}
+@media (prefers-reduced-motion:no-preference){.ph-bar i{transition:height .5s ease}}
+/* Leave room under the card so the fixed period bar and demo banner never cover its last row
+   when scrolled to the end (the fixed bars themselves are unchanged). */
+.ph{margin-bottom:calc(112px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+@media (max-width:767px){.ph{margin-bottom:calc(140px + env(safe-area-inset-bottom,0px));scroll-margin-bottom:calc(140px + env(safe-area-inset-bottom,0px))}}
