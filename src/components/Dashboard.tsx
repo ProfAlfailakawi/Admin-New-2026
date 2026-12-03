@@ -83,7 +83,8 @@ import {
 } from "lucide-react";
 import { DnaHubMap, DnaCountUp } from "./dna/DnaKit";
 import { DailySalesArea, ExpensePie } from "./DashboardCharts";
-import { ExecutivePulseOrbit, type PulseOrbitOrder } from "./ExecutivePulseOrbit";
+import { type PulseOrbitOrder } from "./ExecutivePulseOrbit";
+import { ExecutivePulseHero, type PulseBucket } from "./ExecutivePulseHero";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -1544,6 +1545,37 @@ const [isPending, startTransition] = useTransition();
       });
       return out;
     }, [unifiedInvoices, data?.products]);
+    // «النبض التنفيذي» (display only): paid sales/cost per bucket of the selected period, plus
+    // the previous period's paid sales for the change badge. Same paid rule as above.
+    const { pulseBuckets, pulsePreviousSales } = useMemo(() => {
+      const now = Date.now();
+      const DAY = 86400000;
+      const spans: Record<string, [number, number]> = { day: [DAY, 24], week: [7 * DAY, 7], month: [30 * DAY, 30], year: [365 * DAY, 12] };
+      const paid = (unifiedInvoices || []).filter((inv: any) => {
+        if (inv.isDeleted) return false;
+        return (isPaidStatus(inv.paymentStatus) || (inv.paymentStatus === undefined && !isCancelledStatus(inv.status) && !isFailedStatus(inv.status))) && !String(inv.status).includes("تجميع القطية") && inv.paymentStatus !== "split_pending" && inv.status !== "split_pending";
+      });
+      let [span, n] = spans[dateFilter] || [0, 12];
+      if (!span) {
+        const first = paid.reduce((m: number, inv: any) => { const t = new Date(inv.date).getTime(); return isNaN(t) ? m : Math.min(m, t); }, now);
+        span = Math.max(DAY, now - first + 1);
+      }
+      const start = now - span;
+      const out: PulseBucket[] = Array.from({ length: n }, () => ({ sales: 0, cost: 0 }));
+      let prev = 0;
+      paid.forEach((inv: any) => {
+        const t = new Date(inv.date).getTime();
+        if (isNaN(t)) return;
+        if (t >= start && t <= now) {
+          const i = Math.min(n - 1, Math.floor(((t - start) / span) * n));
+          out[i].sales += computeInvoiceTotal(inv, data?.products || []);
+          out[i].cost += computeInvoiceCost(inv, data?.products || []);
+        } else if (dateFilter !== "all" && t >= start - span && t < start) {
+          prev += computeInvoiceTotal(inv, data?.products || []);
+        }
+      });
+      return { pulseBuckets: out, pulsePreviousSales: dateFilter === "all" ? null : prev };
+    }, [unifiedInvoices, data?.products, dateFilter]);
     const pulseOrbitPeriodLabel = ({ day: "اليوم", week: "آخر 7 أيام", month: "آخر 30 يوماً", year: "آخر سنة", all: "كل الفترات" } as const)[dateFilter];
 
     // All Active Invoices
@@ -3866,13 +3898,20 @@ const [isPending, startTransition] = useTransition();
 
             {activeTab === "pulse" && (
               <React.Fragment>
-                <ExecutivePulseOrbit
+                <ExecutivePulseHero
+                  data={data}
                   margin={profitMargin}
                   sales={totalSalesVal}
                   cost={totalCostVal + totalExpensesVal}
                   profit={Math.max(0, netProfit)}
                   periodLabel={pulseOrbitPeriodLabel}
                   todayPaid={pulseOrbitTodayPaid}
+                  buckets={pulseBuckets}
+                  previousSales={pulsePreviousSales}
+                  pendingOrders={pendingOrdersCount}
+                  dateFilter={dateFilter}
+                  onDateFilter={(f) => startTransition(() => setDateFilter(f))}
+                  onNavigate={onNavigate as any}
                 />
                 {/* Real Profit Alert Hero - High Visibility */}
                 {profitInsights.some(insight => insight.riskLevel === 'high') && (
