@@ -6290,8 +6290,9 @@ const [isPending, startTransition] = useTransition();
         {/* Removed: month-end smart financial report prompt per client request. */}
 
 
+         {/* Pulse already carries the same period switch inside its hero (ExecutivePulseHero), so the floating copy is not repeated there. */}
          {/* Soft-Laser Micro-Thread Filter (Ultra-slim, luxury minimalist design, perfect for mobile layout) */}
-         {(activeTab === "pulse" || activeTab === "financials" || activeTab === "advanced" || activeTab === "growth" || activeTab === "intelligence") && (
+         {(activeTab === "financials" || activeTab === "advanced" || activeTab === "growth" || activeTab === "intelligence") && (
            typeof document !== "undefined" && createPortal(
            <div className="fixed bottom-6 left-0 right-0 px-4 flex justify-center pointer-events-none font-mono" style={{ zIndex: LAYER.bar }} data-floating="secondary">
              {(() => {
