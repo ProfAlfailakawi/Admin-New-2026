@@ -6697,6 +6697,9 @@ aside.bg-slate-950 nav button.text-amber-300 { color: #fcd34d; background-color:
 @media (max-width: 767px) {
   [data-sonner-toast] [data-close-button]::after{content:"";position:absolute;inset:-12px}
 }
+/* The global 44px button floor stretched the 20px toast close badge into a tall pill half outside the toast;
+   keep the badge round (the ::after extension above keeps the 44px touch area on phones). */
+[data-sonner-toast] [data-close-button]{min-height:0;height:20px;width:20px}
 
 /* The framed admin page hero already shows this page title: keep the in-page copy for screen readers only.
    Outside the frame (partner route, standalone) the title stays visible. */
