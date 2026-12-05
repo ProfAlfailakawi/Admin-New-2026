@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { LAYER } from '../lib/floatingLayers';
 import { Sparkles, X, RefreshCw, Copy, Check, Instagram, Trophy, CalendarDays, MessageCircle, Flame, Clock, Lightbulb, Gift, ClipboardList } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -41,6 +41,13 @@ export const InstagramMagicWand: React.FC<InstagramMagicWandProps> = ({ data }) 
     setIsOpen(true);
     playSwoosh();
   };
+
+  // The phone header opens this same panel (no floating button over the content on phones).
+  useEffect(() => {
+    const open = () => openPanel();
+    window.addEventListener('alturath:open-instagram-wand', open);
+    return () => window.removeEventListener('alturath:open-instagram-wand', open);
+  });
 
   const copyText = (text: string, key: string) => {
     // لا نعلن النجاح إلا بعد نجاح النسخ فعلياً
@@ -87,7 +94,7 @@ export const InstagramMagicWand: React.FC<InstagramMagicWandProps> = ({ data }) 
       </div>
 
       {/* الزر العائم — موبايل */}
-      <div className="fixed bottom-40 left-6 md:hidden" style={{ zIndex: LAYER.launcher }} data-floating="secondary">
+      <div className="wand-phone-fab fixed bottom-40 left-6 md:hidden" style={{ zIndex: LAYER.launcher }} data-floating="secondary">
         <motion.button
           whileTap={{ scale: 0.8 }}
           onClick={openPanel}

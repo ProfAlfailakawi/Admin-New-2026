@@ -4207,7 +4207,8 @@ const MainApp: React.FC = () => {
 
     switch (currentPage) {
       case 'dashboard': return <Dashboard data={data} onUpdateData={setData} appMode={appMode} onNavigate={(page) => setCurrentPage(page)} setDeepLinkData={setDeepLinkData} defaultTab={deepLinkData.exactId || 'pulse'} scrollTarget={deepLinkData.scrollTarget} scrollTargetTimestamp={deepLinkData._t} onActiveTabChange={setDashboardTab} />;
-      case 'dashboard-ai': return <Dashboard data={data} onUpdateData={setData} appMode={appMode} onNavigate={(page) => setCurrentPage(page)} setDeepLinkData={setDeepLinkData} defaultTab="intelligence" scrollTarget={deepLinkData.scrollTarget} onActiveTabChange={setDashboardTab} />;
+      // «مختبر التراث الذكي» is a tab of the dashboard: render the same screen (dashboard) on that tab.
+      case 'dashboard-ai': return <Dashboard data={data} onUpdateData={setData} appMode={appMode} onNavigate={(page) => setCurrentPage(page)} setDeepLinkData={setDeepLinkData} defaultTab="intelligence" scrollTarget={deepLinkData.scrollTarget} scrollTargetTimestamp={deepLinkData._t} onActiveTabChange={setDashboardTab} />;
       case 'new-invoice': return (
         <InvoicePage 
           data={data} 
@@ -4524,6 +4525,10 @@ const MainApp: React.FC = () => {
                 )}
                </AnimatePresence>
             </div>
+            {/* Phones: sign-out lives here (the header keeps it on larger screens). */}
+            <button type="button" onClick={handleLogout} className="drawer-logout md:hidden">
+              <LogOut size={16} /> <span>تسجيل الخروج</span>
+            </button>
           </nav>
         )}
 
@@ -4546,7 +4551,7 @@ const MainApp: React.FC = () => {
             {userRole !== 'partner' && !isSpread && (
               <button 
                 onClick={(e) => { e.stopPropagation(); setSidebarOpen(!sidebarOpen); }}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 hover:bg-slate-900 group rounded-[0.8rem] sm:rounded-2xl transition-all text-slate-600 hover:text-white shadow-sm shrink-0"
+                className="hdr-tabbar-dup min-w-[44px] min-h-[44px] inline-flex items-center justify-center p-2 hover:bg-slate-900 group rounded-[0.8rem] sm:rounded-2xl transition-all text-slate-600 hover:text-white shadow-sm shrink-0"
                 title="القائمة الجانبية"
                 aria-label="القائمة الجانبية"
               >
@@ -4565,13 +4570,14 @@ const MainApp: React.FC = () => {
               title="العودة للصفحة الرئيسية"
               aria-label="العودة للصفحة الرئيسية"
               className={cn(
-                "flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] rounded-[0.8rem] sm:rounded-2xl transition-all group shrink-0",
+                "hdr-tabbar-dup flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] rounded-[0.8rem] sm:rounded-2xl transition-all group shrink-0",
                 currentPage === 'dashboard' ? "bg-slate-900 text-white shadow-xl shadow-slate-200" : "bg-slate-100/50 hover:bg-slate-200 text-slate-600"
               )}
             >
               <Home size={16} className="group-hover:scale-110 transition-transform" />
             </button>
             
+            <h1 className="hdr-compact-title" aria-live="polite">{getAdminPageMeta(currentPage).title}</h1>
             <div className="flex items-center gap-1.5 shrink-0" title={appMode === 'cloud' ? "متصل بالسحابة" : "غير متصل"}>
               {dataLoading ? (
                  <div className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-ping" />
@@ -4598,7 +4604,7 @@ const MainApp: React.FC = () => {
                 onClick={(e) => { e.stopPropagation(); setCommandBarOpen(true); }}
                 title="البحث السريع (Ctrl+K)"
                 aria-label="البحث السريع"
-                className="hidden md:flex items-center gap-2 sm:gap-4 glass-surface hover:bg-white p-3 sm:px-5 sm:py-3 rounded-[1rem] sm:rounded-2xl transition-all group overflow-hidden hover:shadow-md hover:border-amber-400"
+                className="hdr-search flex min-w-[44px] min-h-[44px] items-center justify-center gap-2 sm:gap-4 glass-surface hover:bg-white p-3 sm:px-5 sm:py-3 rounded-[1rem] sm:rounded-2xl transition-all group overflow-hidden hover:shadow-md hover:border-amber-400"
               >
                   <Search size={16} className="text-slate-500 group-hover:text-amber-500 group-hover:scale-125 transition-all" />
                   <span className="hidden xl:block text-xs font-bold text-slate-500">ابحث عن أي شيء...</span>
@@ -4623,7 +4629,7 @@ const MainApp: React.FC = () => {
                 }}
                 title="إنشاء فاتورة جديدة"
                 aria-label="إنشاء فاتورة جديدة"
-                className="flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] bg-slate-900 text-white rounded-[0.8rem] sm:rounded-2xl font-bold shadow-md sm:shadow-xl hover:bg-slate-800 transition-all transform hover:scale-105 active:scale-95 group shrink-0"
+                className="hdr-tabbar-dup flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] bg-slate-900 text-white rounded-[0.8rem] sm:rounded-2xl font-bold shadow-md sm:shadow-xl hover:bg-slate-800 transition-all transform hover:scale-105 active:scale-95 group shrink-0"
               >
                 <Plus size={16} className="sm:size-5 group-hover:rotate-90 transition-transform" />
               </button>
@@ -4648,6 +4654,18 @@ const MainApp: React.FC = () => {
                   <span className="absolute top-2 right-2 w-2 h-2 bg-amber-500 rounded-full border border-white z-20" />
                 </button>
               </SmartIconGuide>
+
+            {showInstagramFloatingTool && (
+              <button
+                type="button"
+                className="hdr-wand md:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-[0.8rem] items-center justify-center bg-slate-100/50 text-slate-600"
+                onClick={() => window.dispatchEvent(new Event('alturath:open-instagram-wand'))}
+                title="ملهم الانستغرام"
+                aria-label="ملهم الانستغرام"
+              >
+                <Sparkles size={18} />
+              </button>
+            )}
 
             {/* Notifications */}
             <div className="max-xs:static relative shrink-0" ref={notifRef}>
@@ -4810,7 +4828,7 @@ const MainApp: React.FC = () => {
 
           <button 
             onClick={handleLogout}
-            className="flex items-center justify-center min-w-[44px] min-h-[44px] p-2 sm:p-2.5 bg-rose-50 hover:bg-rose-600 text-rose-500 hover:text-white rounded-[0.8rem] sm:rounded-2xl transition-all shadow-sm group active:scale-95 border border-rose-100/50 shrink-0 cursor-pointer w-9 h-9 sm:w-11 sm:h-11 items-center justify-center"
+            className="hdr-logout flex items-center justify-center min-w-[44px] min-h-[44px] p-2 sm:p-2.5 bg-rose-50 hover:bg-rose-600 text-rose-500 hover:text-white rounded-[0.8rem] sm:rounded-2xl transition-all shadow-sm group active:scale-95 border border-rose-100/50 shrink-0 cursor-pointer w-9 h-9 sm:w-11 sm:h-11 items-center justify-center"
             title="تسجيل الخروج"
             aria-label="تسجيل الخروج"
           >
@@ -4922,7 +4940,7 @@ const MainApp: React.FC = () => {
             onClick={() => mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
             data-floating="secondary"
             style={{ zIndex: LAYER.assist }}
-            className="fixed right-2.5 bottom-24 sm:right-6 sm:bottom-12 h-10 w-10 sm:h-14 sm:w-14 rounded-full bg-white/80 sm:bg-white/90 text-slate-900 shadow-[0_10px_28px_rgba(15,23,42,0.14)] sm:shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-white/70 backdrop-blur-xl flex items-center justify-center transition-all hover:-translate-y-1 hover:shadow-[0_18px_48px_rgba(15,23,42,0.22)] active:scale-95 group overflow-hidden sm:overflow-visible"
+            className="back-top-fab fixed right-2.5 bottom-24 sm:right-6 sm:bottom-12 h-10 w-10 sm:h-14 sm:w-14 rounded-full bg-white/80 sm:bg-white/90 text-slate-900 shadow-[0_10px_28px_rgba(15,23,42,0.14)] sm:shadow-[0_14px_40px_rgba(15,23,42,0.16)] border border-white/70 backdrop-blur-xl flex items-center justify-center transition-all hover:-translate-y-1 hover:shadow-[0_18px_48px_rgba(15,23,42,0.22)] active:scale-95 group overflow-hidden sm:overflow-visible"
             title={`الرجوع للأعلى - تم تصفح ${Math.round(scrollProgress)}٪`}
             aria-label={`الرجوع للأعلى - تم تصفح ${Math.round(scrollProgress)}٪`}
           >
@@ -5000,7 +5018,7 @@ const MainApp: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 100, scale: 0.5 }}
             transition={{ type: "spring", stiffness: 300, damping: 20 }}
-            className={`fixed transition-all duration-700 ease-in-out left-1/2 -translate-x-1/2 z-[100] md:hidden bottom-[3.42rem]`}
+            className={`phone-cmd-fab fixed transition-all duration-700 ease-in-out left-1/2 -translate-x-1/2 z-[100] md:hidden bottom-[3.42rem]`}
             data-floating="secondary"
           >
             <button
@@ -5048,8 +5066,42 @@ const MainApp: React.FC = () => {
           </nav>
         </div>
       )}
+      {/* Phones (not iPhone Duo, which has its own dock): one glass tab bar for the main destinations.
+          Same actions as the drawer and header; tapping the active tab scrolls back to the top. */}
+      {userRole !== 'partner' && isAuthenticated && !isSpread && (
+        <nav className="phone-tabbar" aria-label="التنقل الرئيسي">
+          {([
+            { page: 'dashboard', label: 'الرئيسية', icon: <Home size={22} /> },
+            { page: 'invoices-list', label: 'الفواتير', icon: <Receipt size={22} /> },
+            { page: 'new-invoice', label: 'فاتورة', icon: <Plus size={24} strokeWidth={2.4} />, primary: true },
+            { page: 'customers', label: 'العملاء', icon: <Users size={22} /> },
+          ] as const).map((t) => {
+            const active = currentPage === t.page || (t.page === 'dashboard' && currentPage === 'dashboard-ai');
+            return (
+              <button
+                key={t.page}
+                type="button"
+                className={cn('phone-tab', active && 'is-active', 'primary' in t && 'is-primary')}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  if (active && t.page !== 'new-invoice') { mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+                  if (t.page === 'dashboard') { setDeepLinkData({ exactId: 'pulse', _t: Date.now() }); setSidebarOpen(false); setCurrentPage('dashboard'); return; }
+                  navigateFromSidebar(t.page, t.page === 'new-invoice' ? { resetInvoice: true } : undefined);
+                }}
+              >
+                <span className="phone-tab-icon">{t.icon}</span>
+                <span className="phone-tab-label">{t.label}</span>
+              </button>
+            );
+          })}
+          <button type="button" className={cn('phone-tab', sidebarOpen && 'is-active')} onClick={() => setSidebarOpen(true)} aria-label="المزيد: كل الأقسام">
+            <span className="phone-tab-icon"><Menu size={22} /></span>
+            <span className="phone-tab-label">المزيد</span>
+          </button>
+        </nav>
+      )}
       {IS_DEMO_MODE && <DemoBanner />}
-      <Toaster richColors position="bottom-right" closeButton />
+      <Toaster richColors position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
       {renderBeautifulOfflineModal()}
       
 

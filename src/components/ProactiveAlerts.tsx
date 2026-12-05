@@ -40,7 +40,7 @@ const ProactiveAlerts: React.FC<ProactiveAlertsProps> = ({ notifications, onMark
  return (
  <>
  {/* Floating Intelligence Hub Icon */}
- <div className="fixed bottom-44 right-6 lg:bottom-40 lg:right-10" style={{ zIndex: LAYER.bar }} data-floating="secondary" dir="rtl">
+ <div className="proactive-fab fixed bottom-44 right-6 lg:bottom-40 lg:right-10" style={{ zIndex: LAYER.bar }} data-floating="secondary" dir="rtl">
  <AnimatePresence>
  {activeAlerts.length > 0 && !isMenuOpen && (
  <motion.div
