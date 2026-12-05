@@ -83,7 +83,9 @@ self.addEventListener("fetch", (event) => {
   if (request.mode !== "navigate" || request.method !== "GET") return;
   try {
     const url = new URL(request.url);
-    if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname === "/run-alerts") return;
+    // "/__/" is Firebase Hosting's reserved space: the Google sign-in handler (/__/auth/handler) must
+    // load straight from the network. Wrapping it here left a blank page after choosing the account.
+    if (url.origin !== self.location.origin || url.pathname.startsWith("/__/") || url.pathname.startsWith("/api/") || url.pathname === "/run-alerts") return;
   } catch (e) {
     return;
   }
