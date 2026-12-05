@@ -6,11 +6,14 @@
  * /__/auth/* on every domain attached to the site, so on those hosts we use the serving host.
  * Everything else (localhost, Cloud Run URLs, native shells) keeps the configured authDomain.
  */
-// Empty on purpose: the Google OAuth web client only accepts
-// https://<project>.firebaseapp.com/__/auth/handler as redirect URI. Serving the handler from
-// admin.alturathkw.shop / *.web.app made Google answer "Error 400: redirect_uri_mismatch".
-// Add a host here ONLY after its /__/auth/handler URI is listed in the OAuth client.
-const SAME_ORIGIN_HOSTS = new Set<string>([]);
+// Each host below has https://<host>/__/auth/handler registered as a redirect URI (and the host as a
+// JavaScript origin) on the OAuth web client 119610604304-6mrkaas7…, added 2026-12-06.
+// Never add a host here before its URI is on that client: Google answers redirect_uri_mismatch.
+const SAME_ORIGIN_HOSTS = new Set<string>([
+  'admin.alturathkw.shop',
+  'alturath-admin-0200723670.web.app',
+  'alturath-admin-0200723670.firebaseapp.com',
+]);
 
 export function resolveAuthDomain(
   configured: string,
