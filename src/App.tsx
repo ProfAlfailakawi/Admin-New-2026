@@ -165,6 +165,7 @@ import { hasMeaningfulData, safeMergeData } from './lib/dataGuard';
 import { useLiveFaviconStatus } from './lib/faviconStatus';
 import { restoreBootInlineAssets } from './lib/bootAssetTransport';
 import { isDuoScreen } from './lib/duoMarkers';
+import { publishNativeNav, type NativeNavItem } from './native/nativeNav';
 
 // ── Cloud-only data policy ───────────────────────────────────────────────────
 // The browser never stores or restores an operational copy of company data.
@@ -4291,6 +4292,38 @@ const MainApp: React.FC = () => {
   const partnerToolPages = ['orders', 'invoices-list', 'new-invoice', 'ai', 'smart-studio'];
   const partnerOnDashboard = floatingToolRole === 'partner' && !partnerToolPages.includes(currentPage);
   const showInstagramFloatingTool = showExecutiveFloatingTools || partnerOnDashboard;
+
+  // Apple app shell (apple/ios/App/App/NativeShell.swift): the destinations this account
+  // already has in the tab bar and drawer, published for the native tab bar / sidebar.
+  // Each one calls the same navigateFromSidebar as its web button; the partner role
+  // publishes none, so the shell shows no native navigation for it.
+  const nativeNavRef = useRef({ navigateFromSidebar, setCommandBarOpen });
+  nativeNavRef.current = { navigateFromSidebar, setCommandBarOpen };
+  useEffect(() => {
+    if (!isAuthenticated || userRole === 'partner') { publishNativeNav(null); return; }
+    const sales = 'سجل المبيعات', production = 'الإنتاج والمالية', tools = 'أدوات';
+    const items: NativeNavItem[] = [
+      { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
+      { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
+      { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
+      { id: 'customers', label: 'العملاء', symbol: 'person.2', tab: true },
+      { id: 'whatsapp-support', label: 'دعم واتساب', symbol: 'message', group: sales },
+      { id: 'products', label: 'المنتجات', symbol: 'fork.knife', group: production },
+      { id: 'expenses', label: 'المصروفات', symbol: 'banknote', group: production },
+      { id: 'suppliers', label: 'الموردون', symbol: 'shippingbox', group: production },
+      { id: 'ai', label: 'مساعد التراث الذكي', symbol: 'sparkles', group: tools },
+      { id: 'reports', label: 'التقارير', symbol: 'chart.bar', group: tools },
+      { id: 'settings', label: 'الإعدادات', symbol: 'gearshape', group: tools },
+    ];
+    publishNativeNav(
+      { items, active: currentPage, themePref: 'light', search: true },
+      {
+        open: (id) => nativeNavRef.current.navigateFromSidebar(id, id === 'new-invoice' ? { resetInvoice: true } : undefined),
+        search: () => nativeNavRef.current.setCommandBarOpen(true),
+        account: () => nativeNavRef.current.navigateFromSidebar('settings'),
+      },
+    );
+  }, [isAuthenticated, userRole, currentPage]);
 
   // Second Tool (Radar/Search): Admin/local -> only on pulse. Partner -> hide completely.
   const showSecondFloatingTools = (floatingToolRole === 'admin' || (floatingToolRole as any) === 'local') && showExecutiveFloatingTools;
