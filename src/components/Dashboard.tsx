@@ -5162,7 +5162,7 @@ const [isPending, startTransition] = useTransition();
                                 )
                               }
                               aria-label="عرض توقع الطلبات"
-                              className="hover:scale-110 active:scale-95 transition-transform shrink-0 max-md:!min-w-[44px] max-md:!min-h-[44px] max-md:inline-flex max-md:items-center max-md:justify-center"
+                              className="hover:scale-110 active:scale-95 transition-transform shrink-0 min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
                             >
                               <Flame
                                 className="text-amber-500 pointer-events-none"
