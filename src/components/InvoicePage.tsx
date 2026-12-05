@@ -132,6 +132,7 @@ const InvoicePage: React.FC<InvoicePageProps> = React.memo(
     const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
     const [customerPhone, setCustomerPhone] = useState("");
     const customerPickerRef = useRef<HTMLDivElement>(null);
+    const cartToastBurst = useRef({ count: 0, at: 0 });
 
     const customers = useMemo<Customer[]>(
       () => (Array.isArray(data?.customers) ? data.customers.filter(Boolean) : []),
@@ -773,7 +774,16 @@ Alturath.kw`;
           duration: 5000,
         });
       } else {
-        toast.success(`تم إضافة ${product.name} للسلة`);
+        // One toast that updates in place: rapid adds stack into a counter instead of
+        // a queue of messages, and it never captures taps (see .cart-add-toast).
+        const now = Date.now();
+        const burst = cartToastBurst.current;
+        burst.count = now - burst.at < 2500 ? burst.count + 1 : 1;
+        burst.at = now;
+        toast.success(
+          burst.count > 1 ? `تمت إضافة ${product.name} · ${burst.count} منتجات أُضيفت` : `تمت إضافة ${product.name} للسلة`,
+          { id: 'cart-add', duration: 1500, className: 'cart-add-toast', closeButton: false },
+        );
       }
       
       setCart((prev) => {
