@@ -59,3 +59,11 @@ describe('a single worker on scope "/"', () => {
     expect(push).toMatch(/showNotification/);
   });
 });
+
+import { readFileSync as __readSw } from 'node:fs';
+describe('push worker leaves Firebase reserved paths alone', () => {
+  it('never wraps /__/auth/handler navigations (blank page after Google sign-in)', () => {
+    const sw = __readSw('public/firebase-messaging-sw.js', 'utf8');
+    expect(sw).toContain('url.pathname.startsWith("/__/")');
+  });
+});
