@@ -4,9 +4,9 @@ import { resolveAuthDomain, shouldFallbackToRedirect } from './authDomain';
 const CFG = 'proj.firebaseapp.com';
 
 describe('resolveAuthDomain', () => {
-  it('uses the configured firebaseapp.com handler on production hosts (OAuth redirect URI)', () => {
+  it('uses the serving host (same-origin handler, Safari) on production hosts', () => {
     for (const h of ['admin.alturathkw.shop', 'alturath-admin-0200723670.web.app', 'alturath-admin-0200723670.firebaseapp.com'])
-      expect(resolveAuthDomain(CFG, h)).toBe(CFG);
+      expect(resolveAuthDomain(CFG, h)).toBe(h);
   });
   it('keeps configured domain on localhost and unknown hosts', () => {
     expect(resolveAuthDomain(CFG, 'localhost')).toBe(CFG);
