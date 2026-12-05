@@ -1373,7 +1373,7 @@ export const DiwaniyaTournaments: React.FC<{ data: any; setData: any, onNavigate
                         </h4>
                         <div className="flex items-center gap-4 text-xs font-bold text-slate-500 mt-1">
                           <span className="flex items-center gap-1"><Users size={14} /> {squad.members} أعضاء</span>
-                          <span className="flex items-center gap-1 text-amber-600"><Star size={14} /> {(squad.points || 0).toLocaleString('en-GB')} نقطة جماعية</span>
+                          <span className="flex items-center gap-1 text-amber-600"><Star size={14} /> {(squad.points || 0).toLocaleString('en-US')} نقطة جماعية</span>
                         </div>
                       </div>
                       <div className="hidden sm:flex flex-col items-center bg-slate-50 p-2 border border-slate-100 rounded-xl min-w-[120px]">

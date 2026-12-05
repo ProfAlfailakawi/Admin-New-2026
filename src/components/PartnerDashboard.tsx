@@ -71,7 +71,7 @@ const GlobalStatBox = React.memo(({ label, value, color, icon: Icon, isPercent =
  <div className="flex items-baseline justify-end gap-1 mb-1">
  <span className="text-xs font-bold opacity-60 tracking-normal">{unit}</span>
  <div className="text-xl lg:text-3xl font-bold text-slate-800 tracking-tighter group-hover:scale-105 transition-transform origin-right">
- {isPercent ? `${value.toFixed(1)}%` : Number(value).toLocaleString('en-GB', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
+ {isPercent ? `${value.toFixed(1)}%` : Number(value).toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
  </div>
  </div>
  <div className="text-xs font-bold text-[#55625a] tracking-normal group-hover:text-slate-600 transition-colors">{label}</div>

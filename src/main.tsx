@@ -22,6 +22,7 @@ import './duo-adaptive.css'; // iPhone Duo adaptive pass
 import './duo-pattern.css'; // iPhone Duo pattern (html[data-device="duo"] only)
 import './duo-stacked.css'; // iPhone Duo inner portrait: preview above the hinge, controls below; keep last
 import './dock-motion.css'; // nav capsule motion (Duo) and the phone command button press
+import './apple-polish.css'; // phase-1 Apple polish: tab bar, compact header, dark appearance (keep last)
 import { installAppUpdate } from './lib/app-update';
 import { installNativeStatusBar } from './lib/nativeStatusBar';
 import { installMobileTableCards } from './lib/mobileTableCards';

@@ -205,7 +205,7 @@ export const PromoCodePage: React.FC<{ data: AppState; onUpdateData?: (data: App
  </div>
  <div className="bg-white/10 backdrop-blur-md p-3 rounded-2xl border border-white/10 whitespace-nowrap text-center">
  <div className="text-[11px] opacity-80 font-bold mb-1">إجمالي نقاط النظام</div>
- <div className="text-xl font-bold">{stats.totalSystemPoints.toLocaleString('en-GB')}</div>
+ <div className="text-xl font-bold">{stats.totalSystemPoints.toLocaleString('en-US')}</div>
  </div>
  </div>
  </div>

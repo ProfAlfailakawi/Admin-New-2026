@@ -1,0 +1,213 @@
+/* =====================================================================
+   Apple polish (phase 1, 2026-12-05). Loaded LAST.
+   - One calm canvas (no ruled/grid background).
+   - Phones: compact header with the screen title + glass bottom tab bar;
+     the floating buttons over content move into the header / tab bar / drawer.
+   - Dark appearance that follows the device.
+   iPhone Duo keeps its own dock (src/duo-pattern.css); nothing here applies there.
+   ===================================================================== */
+
+:root {
+  --ap-green: #1f6b4f;
+  --ap-gold: #b7852f;
+  --ap-tabbar-h: 58px;
+}
+
+/* ---- 1. calm canvas: drop the 40px ruled grid -------------------------------- */
+html body:not(#x) .admin-heritage-shell.bg-atmospheric {
+  background-image: none !important;
+}
+
+/* default: phone-only pieces are hidden */
+.phone-tabbar, .hdr-compact-title { display: none; }
+.drawer-logout { display: none; }
+@media (max-width: 767px) { .drawer-logout {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 16px);
+  margin: 14px 8px 8px; padding: 12px 14px; border-radius: 14px;
+  color: rgba(255,255,255,.78); font-size: 13px; font-weight: 700;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.08);
+} }
+
+/* ---- 2. phones (not Duo) ------------------------------------------------------ */
+@media (max-width: 767px) {
+  html:not([data-device="duo"]) .phone-tabbar {
+    position: fixed; inset-inline: 0; bottom: 0; z-index: 120;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    height: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px env(safe-area-inset-bottom, 0px);
+    background: rgba(250, 249, 245, .78);
+    -webkit-backdrop-filter: saturate(180%) blur(22px);
+    backdrop-filter: saturate(180%) blur(22px);
+    border-top: .5px solid rgba(20, 32, 27, .14);
+  }
+  html:not([data-device="duo"]) .phone-tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-height: 48px; background: none; border: 0; padding: 0;
+    color: #6b7570; -webkit-tap-highlight-color: transparent;
+    transition: color .18s ease, transform .12s ease;
+  }
+  html:not([data-device="duo"]) .phone-tab:active { transform: scale(.94); }
+  html:not([data-device="duo"]) .phone-tab.is-active { color: var(--ap-green); }
+  html:not([data-device="duo"]) .phone-tab-label { font-size: 11px; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
+  html:not([data-device="duo"]) .phone-tab.is-primary .phone-tab-icon {
+    width: 40px; height: 30px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: var(--ap-green); color: #fff;
+  }
+  html:not([data-device="duo"]) .phone-tab.is-primary { color: var(--ap-green); }
+
+  /* room for the tab bar */
+  html:not([data-device="duo"]) body:not(#x) .admin-app-main {
+    padding-bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px) !important;
+  }
+
+  /* compact header: the screen title, then a few quiet icons */
+  html:not([data-device="duo"]) body:not(#x) .admin-app-header {
+    height: 52px !important; min-height: 52px !important;
+    padding-inline: 10px !important;
+    background: rgba(250, 249, 245, .82) !important;
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+    box-shadow: none !important;
+    border-bottom: .5px solid rgba(20, 32, 27, .12) !important;
+  }
+  html:not([data-device="duo"]) .admin-app-header .hdr-tabbar-dup,
+  html:not([data-device="duo"]) .admin-app-header .hdr-logout { display: none !important; }
+  html:not([data-device="duo"]) .hdr-compact-title {
+    display: block; margin: 0; font-size: 17px; font-weight: 800; color: #14201b;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw;
+  }
+  html:not([data-device="duo"]) .admin-app-header .hdr-wand { display: inline-flex; }
+  html:not([data-device="duo"]) .admin-app-header .hdr-search {
+    padding: 0 !important; width: 44px; height: 44px; border-radius: 12px !important;
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+  }
+  html:not([data-device="duo"]) .admin-app-header button { box-shadow: none !important; }
+
+  /* floating buttons over the content: each one now lives in the header, tab bar or drawer */
+  html:not([data-device="duo"]) body:not(#x) .phone-cmd-fab,          /* -> header search */
+  html:not([data-device="duo"]) body:not(#x) .back-top-fab,           /* -> tap the active tab */
+  html:not([data-device="duo"]) body:not(#x) .wand-phone-fab,         /* -> header ✦ */
+  html:not([data-device="duo"]) body:not(#x) .proactive-fab {         /* -> header bell (same alerts) */
+    display: none !important;
+  }
+  /* install chip and demo badge sit above the tab bar, not on it */
+  html:not([data-device="duo"]) body:not(#x) .ktk-install-sheet.is-chip,
+  html:not([data-device="duo"]) body:not(#x) .demo-banner {
+    bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px) !important;
+  }
+  html:not([data-device="duo"]) body:not(#x) .ktk-install-sheet:not(.is-chip) {
+    padding-bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 12px) !important;
+  }
+  /* page hero: the header already shows the title; keep only the one-line subtitle, no card */
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero {
+    background: none !important; border: 0 !important; box-shadow: none !important;
+    padding: 0 4px !important; min-height: 0 !important;
+  }
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero::before,
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero::after,
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero :is(h1, .admin-page-kicker, .page-hero-icon, svg),
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero-main > :not(.admin-page-hero-text) { display: none !important; }
+  html:not([data-device="duo"]) body:not(#x) .admin-page-hero p { margin: 0 !important; font-size: 13px !important; }
+
+  /* date-range capsule (dashboard) sits above the tab bar */
+  html:not([data-device="duo"]) body:not(#x) .fixed.bottom-6.left-0.right-0 {
+    bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 10px) !important;
+  }
+  /* the drawer covers the tab bar while open */
+  html:not([data-device="duo"]) body:has(.safe-area-drawer-overlay) .phone-tabbar { visibility: hidden; }
+}
+
+/* ---- 3. dark appearance (follows the device) --------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --dna-canvas: #0e1311; --dna-surface: #171d1a; --dna-surface-2: #1d2420;
+    --dna-ink: #e9eeeb; --dna-muted: #9aa6a0;
+    --dna-line: rgba(233, 238, 235, .10); --dna-line-2: rgba(233, 238, 235, .18);
+    --dna-accent: #4fae8c; --dna-accent-soft: rgba(79, 174, 140, .16);
+    --dna-shadow: 0 1px 2px rgba(0,0,0,.3);
+    --lg-paper: #171d1a; --lg-mist: #0e1311; --lg-mist-2: #1d2420;
+    --lg-rule: rgba(233,238,235,.14); --lg-rule-soft: rgba(233,238,235,.06);
+    --lg-text: #e9eeeb; --lg-text-2: #a8b3ae;
+    --ap-green: #4fae8c;
+  }
+  html body:not(#x),
+  html body:not(#x) .admin-heritage-shell,
+  html body:not(#x) .admin-app-main { background: #0e1311 !important; color: #e9eeeb; }
+
+  /* surfaces */
+  html body:not(#x) .admin-heritage-shell :is(.bg-white, .bg-white\/90, .bg-white\/80, .bg-white\/70, .bg-white\/60, .bg-slate-50, .bg-slate-50\/50, .bg-stone-50, .bg-gray-50, .glass-surface, .admin-smart-panel, .admin-page-hero, .admin-content-polish, .command-feature-card, .command-row, .product-score-card, .customer-intel-card, .supplier-radar-card, .coupon-ticket),
+  html body:not(#x) [role="dialog"] :is(.bg-white, .bg-slate-50),
+  html body:not(#x) [role="dialog"].bg-white {
+    background: #171d1a !important; background-image: none !important;
+    border-color: rgba(233, 238, 235, .10) !important;
+    box-shadow: none !important;
+  }
+  /* light gradients (from-white / from-slate-50 …) become the dark surface */
+  html body:not(#x) .admin-heritage-shell :is([class*="from-white"], [class*="from-slate-50"], [class*="from-amber-50"], [class*="from-stone-50"], [class*="from-emerald-50"]) {
+    background-image: none !important; background-color: #171d1a !important;
+  }
+  html body:not(#x) .admin-heritage-shell :is(.bg-slate-100, .bg-slate-100\/50, .bg-gray-100, .bg-stone-100) {
+    background: #222a26 !important;
+  }
+  html body:not(#x) .admin-app-header {
+    background: rgba(14, 19, 17, .82) !important;
+    border-bottom-color: rgba(233, 238, 235, .10) !important;
+  }
+
+  /* text */
+  html body:not(#x) .admin-heritage-shell :is(.text-slate-950, .text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800, .text-black, .text-secondary),
+  html body:not(#x) .hdr-compact-title { color: #e9eeeb !important; }
+  html body:not(#x) .admin-heritage-shell :is(.text-slate-700, .text-slate-600, .text-gray-700, .text-gray-600) { color: #c3ccc7 !important; }
+  html body:not(#x) .admin-heritage-shell :is(.text-slate-500, .text-slate-400, .text-gray-500, .text-gray-400) { color: #9aa6a0 !important; }
+
+  /* lines */
+  html body:not(#x) .admin-heritage-shell :is(.border-slate-100, .border-slate-200, .border-slate-200\/60, .border-gray-100, .border-gray-200, .border-white\/20) {
+    border-color: rgba(233, 238, 235, .10) !important;
+  }
+  html body:not(#x) .admin-heritage-shell :is(.divide-slate-100, .divide-slate-200) > * + * { border-color: rgba(233, 238, 235, .08) !important; }
+
+  /* fields */
+  html body:not(#x) .admin-heritage-shell :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    background-color: #1d2420 !important; color: #e9eeeb !important;
+    border-color: rgba(233, 238, 235, .16) !important;
+  }
+  html body:not(#x) .admin-heritage-shell ::placeholder { color: #7f8b85 !important; }
+
+  /* list rows rendered as cards on phones, pills and soft tags */
+  html body:not(#x) .admin-heritage-shell .mobile-card-table tr,
+  html body:not(#x) .admin-heritage-shell .toggle-pill {
+    background: #171d1a !important; border-color: rgba(233,238,235,.10) !important; color: #e9eeeb !important; box-shadow: none !important;
+  }
+  html body:not(#x) .admin-heritage-shell .smart-panel-toggle h2,
+  html body:not(#x) .admin-heritage-shell .panel-head h2 { color: #e9eeeb !important; }
+  html body:not(#x) .admin-heritage-shell :is(.bg-\[\#fcedce\], .bg-amber-50, .bg-amber-100) { background: rgba(183,133,47,.18) !important; color: #e3b866 !important; }
+  html body:not(#x) .admin-heritage-shell :is(.bg-\[\#d5e0eb\], .bg-blue-50, .bg-indigo-50, .bg-sky-50) { background: rgba(120,160,200,.16) !important; color: #a9c4e0 !important; }
+  html body:not(#x) .admin-heritage-shell :is(.bg-emerald-50, .bg-green-50, .bg-emerald-100) { background: rgba(79,174,140,.16) !important; color: #8fd3b8 !important; }
+  html body:not(#x) .admin-heritage-shell :is(.bg-rose-50, .bg-red-50) { background: rgba(220,90,90,.16) !important; color: #f0a3a3 !important; }
+
+  /* loading placeholders */
+  html body:not(#x) :is(.admin-skeleton, .skeleton, .skeleton-card, .page-skeleton-card, .page-skeleton-hero, .page-skeleton-wide) {
+    background: #1d2420 !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important;
+  }
+  html body:not(#x) :is(.admin-skeleton, .skeleton, .skeleton-card)::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.05), transparent) !important; }
+
+  /* phone chrome */
+  html:not([data-device="duo"]) .phone-tabbar {
+    background: rgba(20, 26, 23, .78) !important;
+    border-top-color: rgba(233, 238, 235, .12) !important;
+  }
+  html:not([data-device="duo"]) .phone-tab { color: #8d9993; }
+  html:not([data-device="duo"]) .phone-tab.is-primary .phone-tab-icon { color: #0e1311; }
+
+  /* keep the deliberately dark brand panels as they are (they already read well) */
+  html body:not(#x) .admin-heritage-shell :is(.bg-slate-900, .bg-slate-950, .heritage-dark-card) { border-color: rgba(233,238,235,.08) !important; }
+}
+
+/* ---- 4. iPhone Duo in dark appearance: the paper pages turn dark too ---------- */
+@media (prefers-color-scheme: dark) {
+  html[data-device="duo"]:root, html[data-device="duo"] body .admin-heritage-shell {
+    --duo-page: #121815 !important;
+    --duo-tint: #0b100e !important;
+  }
+}

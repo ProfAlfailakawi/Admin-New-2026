@@ -453,7 +453,7 @@ export const LoyaltyProgramPage: React.FC<LoyaltyProgramPageProps> = ({ data, on
  <div className="loyalty-stats-grid grid grid-cols-2 lg:grid-cols-5 gap-3 mt-8">
  <div className="bg-white/10 backdrop-blur-md p-2 md:p-3 rounded-2xl border border-white/10 transition-all hover:bg-white/20">
  <span className="text-[11px] font-bold text-amber-200 block mb-1">إجمالي النقاط الفعالة</span>
- <div className="text-xl md:text-2xl font-bold">{stats.totalPoints.toLocaleString('en-GB')} <span className="text-[11px] opacity-70 font-bold">نقطة</span></div>
+ <div className="text-xl md:text-2xl font-bold">{stats.totalPoints.toLocaleString('en-US')} <span className="text-[11px] opacity-70 font-bold">نقطة</span></div>
  </div>
  <div className="bg-white/10 backdrop-blur-md p-2 md:p-3 rounded-2xl border border-white/10 transition-all hover:bg-emerald-500/20">
  <span className="text-[11px] font-bold text-emerald-200 block mb-1">نشط / جديد</span>
