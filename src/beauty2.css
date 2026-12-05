@@ -80,7 +80,7 @@
 }
 
 /* ---- 6. Toasts never land on the demo banner ---- */
-body:has([data-testid="demo-banner"]) [data-sonner-toaster]{
+body:has([data-testid="demo-banner"]) [data-sonner-toaster][data-y-position="bottom"]{
   --offset:calc(76px + env(safe-area-inset-bottom,0px));
   bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;
 }
@@ -446,7 +446,7 @@ html body:not(#x) [data-floating='secondary'].fixed.bottom-6.left-0.right-0{
 }
 
 /* toasts clear the whole dock (strip + selector row + open prompt) */
-html body:not(#x) [data-sonner-toaster]{
+html body:not(#x) [data-sonner-toaster][data-y-position="bottom"]{
   --offset:calc(var(--bs,0px) + var(--dock,0px) + var(--sheet-h,0px) + 12px)!important;
   --mobile-offset-bottom:calc(var(--bs,0px) + var(--dock,0px) + var(--sheet-h,0px) + 12px)!important;
   bottom:calc(var(--bs,0px) + var(--dock,0px) + var(--sheet-h,0px) + 12px)!important;

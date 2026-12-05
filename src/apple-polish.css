@@ -122,3 +122,10 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
 
 /* ---- 4. cart-add toast never blocks the next tap ------------------------------ */
 [data-sonner-toast].cart-add-toast { pointer-events: none; }
+
+/* ---- 5. the toast list never acts as a full-screen layer ----------------------
+   A bottom offset on a top-positioned list stretched it over the page, so it swallowed
+   taps and (mouse "inside" the list) paused every toast timer. Only toasts take taps. */
+[data-sonner-toaster][data-y-position="top"] { bottom: auto !important; }
+[data-sonner-toaster] { pointer-events: none !important; }
+[data-sonner-toaster] > [data-sonner-toast]:not(.cart-add-toast) { pointer-events: auto; }
