@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import firebaseConfig from '../firebase-applet-config.json';
 import { IS_DEMO_MODE } from './lib/demoMode';
 import { resolveAuthDomain, shouldFallbackToRedirect } from './lib/authDomain';
+import { gisReady, gisSignIn, preloadGis } from './lib/gisSignIn';
 import { AUTHORIZED_EMAILS, AUTHORIZED_PARTNERS, AUTHORIZED_UIDS, AUTHORIZED_PARTNER_UIDS } from './constants';
 
 // Suppress Firestore Warnings in dev environment
@@ -71,10 +72,16 @@ export const authRedirectReady: Promise<void> = (typeof window === 'undefined' |
   console.error('Redirect sign-in failed:', err);
 });
 
+// Load GIS while the login screen is up, so the tap opens Google's popup synchronously.
+if (typeof window !== 'undefined' && !IS_DEMO_MODE && !isNativeShell()) {
+  preloadGis().catch(() => { /* falls back to the Firebase popup */ });
+}
+
 export const loginWithGoogle = () => signInWithGoogle({
   native: isNativeShell(),
   nativeSignIn: () => nativeGoogleSignIn(auth),
-  popup: () => signInWithPopup(auth, googleProvider),
+  // Google Identity Services first: no cross-site handler page, so Safari can't lose the result.
+  popup: () => (gisReady() ? gisSignIn(auth) : signInWithPopup(auth, googleProvider)),
   redirect: () => signInWithRedirect(auth, googleProvider),
   shouldFallbackToRedirect,
 });
