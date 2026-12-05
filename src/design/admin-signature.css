@@ -1,0 +1,67 @@
+/* ==========================================================================
+   «توقيع التراث» — one calm layer over the phone dashboard (presentation only).
+   Loaded last. Rules: one surface (no card inside a card), no patterned
+   backgrounds, nothing floating over the content, one primary action.
+   iPhone Duo keeps its own pattern (html[data-device="duo"]) and is excluded.
+   ========================================================================== */
+
+/* 1. The dashed gold rule under the header: the hairline border already separates it. */
+.admin-app-header::after{content:none!important;display:none!important}
+
+/* 2. Patterned backgrounds: the diagonal lattice on the pulse hero and the corner glow
+      behind the dashboard content. The hero keeps its deep green gradient. */
+.ph::before,
+.dashboard-content-shell::before{background-image:none!important;opacity:0!important}
+
+@media (max-width:767px){
+  html:not([data-device="duo"]) body:not(#x):not(#y) .admin-content-polish{
+    background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important;
+  }
+  /* the segmented control «النبض التنفيذي / عقل النظام» sat in a frame inside a frame */
+  html:not([data-device="duo"]) body:not(#x):not(#y) .dashboard-tab-shell,
+  html:not([data-device="duo"]) body:not(#x):not(#y) .dashboard-executive-shell{
+    border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;border-radius:0!important;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y) .dashboard > .relative.z-40{
+    background:transparent!important;border-bottom:0!important;backdrop-filter:none!important;
+    padding:4px 0!important;
+  }
+
+  /* 3. Header: search, Instagram, bell, account. The AI assistant stays one tap away in the
+        dashboard tools and in the app's «أدوات» list, so it leaves the phone header. */
+  html:not([data-device="duo"]) body:not(#x):not(#y) .admin-app-header button[aria-label="مساعد التراث الذكي"]{display:none!important}
+
+  /* 4. Demo notice: a slim strip docked on top of the tab bar (part of the chrome),
+        instead of a capsule floating over the cards. Touches pass through except «خروج». */
+  html:not([data-device="duo"]) body:not(#x):not(#y) .demo-banner{
+    left:0!important;right:0!important;margin:0!important;width:auto!important;max-width:none!important;
+    transform:none!important;border-radius:0!important;
+    bottom:calc(var(--ap-tabbar-h,64px) + env(safe-area-inset-bottom,0px))!important;
+    min-height:30px!important;padding:3px 12px!important;gap:8px!important;
+    display:flex!important;align-items:center!important;justify-content:space-between!important;
+    background:#fdf3d7!important;color:#6b4a08!important;
+    border-top:.5px solid rgba(183,133,47,.35)!important;box-shadow:none!important;
+    font-size:12px!important;font-weight:800!important;white-space:nowrap!important;pointer-events:none;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y) .demo-banner__exit{
+    pointer-events:auto;min-height:24px!important;padding:2px 12px!important;border-radius:999px!important;
+    background:#6b4a08!important;color:#fff!important;font-size:12px!important;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y):has([data-testid="demo-banner"]) .admin-app-main{
+    padding-bottom:calc(var(--ap-tabbar-h,64px) + 30px + env(safe-area-inset-bottom,0px) + 12px)!important;
+  }
+  /* the install chip would sit on the same edge; a demo visitor is not installing */
+  html:not([data-device="duo"]) body:not(#x):not(#y):has([data-testid="demo-banner"]) .ktk-install-sheet.is-chip{display:none!important}
+}
+
+/* 5. Inside the native app shell (html[data-native-shell]) the tab bar, sidebar and
+      «+» are native, so their web copies step aside. */
+html[data-native-shell] .phone-tabbar,
+html[data-native-shell] .duo-dock,
+html[data-native-shell] .hdr-tabbar-dup,
+html[data-native-shell] .ktk-install-sheet{display:none!important}
+html[data-native-shell] body:not(#x):not(#y) .demo-banner{bottom:calc(env(safe-area-inset-bottom,0px) + 0px)!important}
+html[data-native-shell] body:not(#x):not(#y) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}
+html[data-native-shell] body:not(#x):not(#y):has([data-testid="demo-banner"]) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 54px)!important}
+html[data-native-shell="split"] aside.bp-sidebar{display:none!important}
+html[data-native-shell="split"] .admin-app-header button[aria-label="القائمة الجانبية"]{display:none!important}
