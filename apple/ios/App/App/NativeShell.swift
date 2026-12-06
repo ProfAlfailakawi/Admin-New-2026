@@ -106,6 +106,7 @@ final class ShellModel: ObservableObject {
             #endif
             return
         }
+        if (dict["kind"] as? String) == "data" { AdminNative.shared.pageMoved(); return }
         let wasSignedIn = signedIn
         let list: [ShellNavItem] = (dict["dock"] as? [[String: Any]] ?? []).compactMap { d in
             guard let id = d["id"] as? String, !id.isEmpty else { return nil }
@@ -119,7 +120,7 @@ final class ShellModel: ObservableObject {
         if list.map(\.id) != destinations.map(\.id) || search != canSearch {
             DispatchQueue.main.async { UIMenuSystem.main.setNeedsRebuild() }
         }
-        if list != destinations { destinations = list; publishSystemEntries(list) }
+        if list != destinations { destinations = list; publishSystemEntries(list); AdminNative.shared.pageMoved() }
         let a = dict["active"] as? String
         if a != active { active = a }
         if !wasSignedIn && signedIn {
@@ -136,7 +137,7 @@ final class ShellModel: ObservableObject {
     // publishes none, which clears both, so nothing of one account is left for the next.
     private static let spotlightDomain = "shell.destinations"
     private func publishSystemEntries(_ list: [ShellNavItem]) {
-        let ordered = list.filter(\.tab) + list.filter { !$0.tab }
+        let ordered = AdminCompanion.prioritized(list)
         UIApplication.shared.shortcutItems = ordered.prefix(4).map {
             UIApplicationShortcutItem(type: "shell.open", localizedTitle: $0.label, localizedSubtitle: nil,
                                       icon: UIApplicationShortcutIcon(systemImageName: $0.symbol),
@@ -313,6 +314,12 @@ enum ShellScript {
         ensureStyle();
         place('__PLACEMENT__');
         window.addEventListener('native-nav', schedule);
+        // The native screens read the page's invoices/orders (src/native/nativeData.ts): tell them when those moved.
+        var dataTimer = 0;
+        window.addEventListener('native-data', function () {
+          if (dataTimer) return;
+          dataTimer = setTimeout(function () { dataTimer = 0; post({ kind: 'data' }); }, 400);
+        });
         window.addEventListener('storage', schedule);
         schedule();
         watchReady();
@@ -540,13 +547,12 @@ private func selectionHaptic() {
 struct TabsShell: View {
     @ObservedObject var model: ShellModel
     @State private var selection = ""
-    @State private var morePath: [String] = []
+    @State private var morePath = NavigationPath()
 
     var body: some View {
         TabView(selection: Binding(get: { selection }, set: choose)) {
             ForEach(model.tabs) { item in
-                WebSlot(placement: .tabs, stopsAtBottomBar: true)
-                    .ignoresSafeArea(edges: [.top, .bottom])
+                AdminContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
                     .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
                     .tag(item.id)
                     .badge(item.badge)
@@ -564,19 +570,19 @@ struct TabsShell: View {
                 if selection == r.id { model.openDestination(r.id) } else { choose(r.id) }
             } else {
                 selection = ShellScript.moreID
-                morePath = [r.id]
+                morePath = NavigationPath([r.id])
             }
         }
     }
 
     private func choose(_ new: String) {
         if new == selection {
-            if new == ShellScript.moreID { morePath = [] }   // re-tap: back to the list
+            if new == ShellScript.moreID { morePath = NavigationPath() }   // re-tap: back to the list
             return
         }
         selection = new
         selectionHaptic()
-        if new == ShellScript.moreID { morePath = [] } else { model.openDestination(new) }
+        if new == ShellScript.moreID { morePath = NavigationPath() } else { model.openDestination(new) }
     }
 
     /// The page moved on its own (a card, a link): the tab follows, without navigating again.
@@ -590,7 +596,7 @@ struct TabsShell: View {
 /// «المزيد»: the rest of the teacher's destinations, search, and the account.
 struct MoreView: View {
     @ObservedObject var model: ShellModel
-    @Binding var path: [String]
+    @Binding var path: NavigationPath
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -619,8 +625,7 @@ struct MoreView: View {
             }
             .navigationTitle("المزيد")
             .navigationDestination(for: String.self) { id in
-                WebSlot(placement: .stack, stopsAtBottomBar: true)
-                    .ignoresSafeArea(edges: [.top, .bottom])
+                AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     .navigationTitle(model.label(for: id))
                     .navigationBarTitleDisplayMode(.inline)
                     .onAppear {
@@ -723,8 +728,7 @@ struct SplitShell: View {
         } detail: {
             // Top and bottom only: the sidebar reports itself as a side safe area, so the page
             // stops at it rather than run underneath.
-            WebSlot(placement: .split)
-                .ignoresSafeArea(edges: .vertical)
+            AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: .vertical)
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .bottom) {
                     if visibility == .detailOnly {

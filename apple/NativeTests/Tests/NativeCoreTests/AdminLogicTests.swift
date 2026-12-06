@@ -1,0 +1,211 @@
+import XCTest
+@testable import AdminLogic
+
+final class AdminLogicTests: XCTestCase {
+    // 2026-12-06 12:00 in Kuwait (UTC+3) = 09:00Z, a Sunday.
+    let now = ISO8601DateFormatter().date(from: "2026-12-06T09:00:00Z")!
+
+    func record(_ id: String, name: String = "فهد", phone: String = "55512345", total: Double = 10, state: String = "paid",
+                date: String = "2026-12-06T08:00:00.000Z", kind: String = "invoice", lines: [AdminLine] = []) -> AdminRecord {
+        var r = AdminRecord()
+        r.id = id; r.customerName = name; r.customerPhone = phone; r.total = total; r.state = state; r.date = date; r.kind = kind; r.lines = lines
+        return r
+    }
+
+    // MARK: JSON
+
+    func testSnapshotDecodesThePageShape() {
+        let json = """
+        {"v":1,"role":"admin","account":{"uid":"u1","email":"a@b.c"},"at":1,"invoices":[
+          {"id":"INV-1","kind":"invoice","date":"2026-12-06T08:00:00.000Z","customerName":"فهد","customerPhone":"55512345","total":12.5,
+           "state":"paid","statusText":"مدفوعة","lines":[{"n":"مجبوس","q":2,"p":5.25}]}],
+         "orders":[]}
+        """
+        let s = AdminSnapshot.decode(json)
+        XCTAssertEqual(s?.role, "admin")
+        XCTAssertEqual(s?.account?.uid, "u1")
+        XCTAssertEqual(s?.invoices.first?.lines.first?.total, 10.5)
+        XCTAssertEqual(s?.invoices.first?.title, "فهد")
+    }
+
+    func testMissingFieldsNeverFailTheRead() {
+        let s = AdminSnapshot.decode(#"{"invoices":[{"id":"X"},{"id":"Y","total":"bad","lines":[{}]}]}"#)
+        XCTAssertEqual(s?.invoices.count, 2)
+        XCTAssertEqual(s?.invoices.first?.state, "pending")
+        XCTAssertEqual(s?.invoices.first?.kind, "invoice")
+        XCTAssertEqual(s?.invoices.last?.total, 0)
+        XCTAssertEqual(s?.invoices.last?.lines.first?.q, 1)
+    }
+
+    func testGarbageIsNil() { XCTAssertNil(AdminSnapshot.decode("not json")) }
+
+    // MARK: Search
+
+    func testArabicDigitsAndDiacriticsMatch() {
+        XCTAssertEqual(AdminLogic.normalize("٥٥٥١٢٣٤٥"), "55512345")
+        XCTAssertEqual(AdminLogic.normalize("أحمد"), AdminLogic.normalize("احمد"))
+        XCTAssertEqual(AdminLogic.normalize("مُحَمَّد"), "محمد")
+        XCTAssertTrue(AdminLogic.matches(record("INV-5", phone: "+965 5551 2345"), query: "٥٥٥١٢٣٤٥"))
+        XCTAssertTrue(AdminLogic.matches(record("INV-5", name: "أحمد"), query: "احمد"))
+        XCTAssertTrue(AdminLogic.matches(record("INV-5125"), query: "5125"))
+        XCTAssertFalse(AdminLogic.matches(record("INV-5"), query: "zzz"))
+        XCTAssertTrue(AdminLogic.matches(record("INV-5", lines: [AdminLine(n: "مجبوس دجاج", q: 1, p: 3)]), query: "مجبوس"))
+    }
+
+    // MARK: Periods (Kuwait day, Saturday-first week)
+
+    func testPeriods() {
+        let today = AdminLogic.parseDate("2026-12-06T08:00:00.000Z")
+        let yesterday = AdminLogic.parseDate("2026-12-05T08:00:00.000Z")
+        let lastMonth = AdminLogic.parseDate("2026-11-20T08:00:00.000Z")
+        XCTAssertTrue(AdminLogic.Period.today.contains(today, now: now))
+        XCTAssertFalse(AdminLogic.Period.today.contains(yesterday, now: now))
+        XCTAssertTrue(AdminLogic.Period.week.contains(yesterday, now: now))     // Saturday 5th starts the week of Sunday 6th
+        XCTAssertTrue(AdminLogic.Period.month.contains(today, now: now))
+        XCTAssertFalse(AdminLogic.Period.month.contains(lastMonth, now: now))
+        XCTAssertTrue(AdminLogic.Period.all.contains(nil, now: now))
+        XCTAssertFalse(AdminLogic.Period.today.contains(nil, now: now))
+    }
+
+    func testLateNightKuwaitIsStillToday() {
+        // 23:30 Kuwait = 20:30Z: the same Kuwaiti day as 12:00.
+        XCTAssertTrue(AdminLogic.Period.today.contains(AdminLogic.parseDate("2026-12-06T20:30:00Z"), now: now))
+        // 00:10 the next Kuwaiti day = 21:10Z on the 6th UTC.
+        XCTAssertFalse(AdminLogic.Period.today.contains(AdminLogic.parseDate("2026-12-06T21:10:00Z"), now: now))
+    }
+
+    func testDateFormats() {
+        XCTAssertNotNil(AdminLogic.parseDate("2026-12-06T08:00:00Z"))
+        XCTAssertNotNil(AdminLogic.parseDate("2026-12-06T08:00:00.123Z"))
+        XCTAssertNotNil(AdminLogic.parseDate("2026-12-06"))
+        XCTAssertNil(AdminLogic.parseDate(""))
+        XCTAssertNil(AdminLogic.parseDate("yesterday"))
+    }
+
+    // MARK: Filter, summary, groups
+
+    func testFilterAndSummary() {
+        let list = [record("A", total: 10, state: "paid"), record("B", total: 4.5, state: "pending"),
+                    record("C", total: 7, state: "failed", date: "2026-11-01T08:00:00Z")]
+        XCTAssertEqual(AdminLogic.filter(list, query: "", period: .today, state: .all, now: now).map(\.id), ["A", "B"])
+        XCTAssertEqual(AdminLogic.filter(list, query: "", period: .all, state: .failed, now: now).map(\.id), ["C"])
+        let s = AdminLogic.summary(list)
+        XCTAssertEqual(s.count, 3); XCTAssertEqual(s.paidTotal, 10); XCTAssertEqual(s.pendingTotal, 4.5); XCTAssertEqual(s.pendingCount, 1)
+    }
+
+    func testGroupByDayKeepsOrderAndBuckets() {
+        let list = [record("A"), record("B"), record("C", date: "2026-12-05T08:00:00Z"), record("D", date: "")]
+        let g = AdminLogic.groupByDay(list)
+        XCTAssertEqual(g.count, 3)
+        XCTAssertEqual(g[0].rows.map(\.id), ["A", "B"])
+        XCTAssertNil(g[2].day)
+        XCTAssertEqual(AdminLogic.dayTitle(g[0].day, now: now), "اليوم")
+        XCTAssertEqual(AdminLogic.dayTitle(g[1].day, now: now), "أمس")
+        XCTAssertEqual(AdminLogic.dayTitle(nil), "بلا تاريخ")
+    }
+
+    // MARK: Money and phones
+
+    func testMoneyHasThreeDecimalsAndLatinDigits() {
+        XCTAssertEqual(AdminLogic.money(12.5), "12.500 د.ك")
+        XCTAssertEqual(AdminLogic.money(1234.5), "1,234.500 د.ك")
+        XCTAssertEqual(AdminLogic.money(0), "0.000 د.ك")
+        XCTAssertEqual(AdminLogic.quantity(2), "2"); XCTAssertEqual(AdminLogic.quantity(1.5), "1.5")
+    }
+
+    func testPhonesAndWhatsApp() {
+        XCTAssertEqual(AdminLogic.internationalPhone("5551 2345"), "96555512345")
+        XCTAssertEqual(AdminLogic.internationalPhone("+965 5551 2345"), "96555512345")
+        XCTAssertEqual(AdminLogic.internationalPhone("٠٠٩٦٥٥٥٥١٢٣٤٥"), "96555512345")
+        XCTAssertNil(AdminLogic.whatsappURL(phone: "12", text: "x"))
+        let url = AdminLogic.whatsappURL(phone: "55512345", text: "فاتورة INV-1")
+        XCTAssertEqual(url?.host, "wa.me"); XCTAssertEqual(url?.path, "/96555512345")
+        XCTAssertTrue(url?.absoluteString.contains("text=") ?? false)
+        XCTAssertEqual(AdminLogic.telURL("55512345")?.absoluteString, "tel:+96555512345")
+    }
+
+    func testShareTextCarriesTheLinkWhenThereIsOne() {
+        var r = record("INV-9", total: 3)
+        XCTAssertFalse(AdminLogic.shareText(r).contains("رابط"))
+        r.paymentLink = "https://pay.example/x"
+        XCTAssertTrue(AdminLogic.shareText(r).contains("https://pay.example/x"))
+    }
+
+    // MARK: Roles
+
+    func testPartnerHasNoWhatsApp() {
+        XCTAssertTrue(AdminLogic.nativeDestinations(for: .admin).contains("whatsapp-support"))
+        XCTAssertFalse(AdminLogic.nativeDestinations(for: .partner).contains("whatsapp-support"))
+        XCTAssertTrue(AdminLogic.nativeDestinations(for: nil).isEmpty)
+    }
+
+    func testPendingOrdersIgnoreConverted() {
+        var a = record("ORD-1", state: "pending", kind: "order"); a.converted = false
+        var b = record("ORD-2", state: "pending", kind: "order"); b.converted = true
+        let c = record("ORD-3", state: "paid", kind: "order")
+        var s = AdminSnapshot(); s.orders = [a, b, c]
+        XCTAssertEqual(AdminLogic.pendingOrders(s).map(\.id), ["ORD-1"])
+    }
+
+    // MARK: WhatsApp
+
+    func testConversationsDecodeAndFilter() throws {
+        let json = """
+        {"success":true,"conversations":[
+         {"id":"96555512345","phone":"96555512345","customerName":"فهد","mode":"human","status":"needs_support","unreadCount":2,"lastMessageText":"وين الطلب","lastMessageAt":"2026-12-06T08:00:00Z"},
+         {"id":"96599999999","mode":"bot","status":"open","lastMessageText":"شكرا","lastMessageAt":"2026-12-06T09:00:00Z"},
+         {"id":"bsuid:x","status":"closed","lastMessageAt":"2026-12-05T09:00:00Z"}]}
+        """
+        let list = try JSONDecoder().decode(WAConversations.self, from: Data(json.utf8)).conversations
+        XCTAssertEqual(list.count, 3)
+        XCTAssertEqual(list[1].phone, "96599999999")   // phone falls back to the id
+        XCTAssertEqual(WALogic.filter(list, filter: .needsSupport, query: "").map(\.id), ["96555512345"])
+        XCTAssertEqual(WALogic.filter(list, filter: .all, query: "").map(\.id), ["96599999999", "96555512345"])   // closed hidden, newest first
+        XCTAssertEqual(WALogic.filter(list, filter: .all, query: "وين").map(\.id), ["96555512345"])
+        XCTAssertEqual(WALogic.filter(list, filter: .unread, query: "").count, 1)
+        XCTAssertEqual(WALogic.unreadTotal(list), 2)
+        XCTAssertEqual(WALogic.needsSupportCount(list), 1)
+    }
+
+    func testThreadDecodesMessagesAndQuickReplies() throws {
+        let json = """
+        {"success":true,"conversation":{"id":"1","phone":"1","customerName":"س"},
+         "messages":[{"id":"m1","direction":"inbound","text":"مرحبا","createdAt":"2026-12-06T08:00:00Z"},
+                     {"id":"m2","direction":"outbound","text":"أهلا","sentBy":"agent","status":"failed"}],
+         "quickReplies":[{"id":"q1","title":"شكر","text":"الشكر لك"}]}
+        """
+        let t = try JSONDecoder().decode(WAThread.self, from: Data(json.utf8))
+        XCTAssertEqual(t.messages.count, 2)
+        XCTAssertTrue(t.messages[1].outbound)
+        XCTAssertFalse(t.messages[0].outbound)
+        XCTAssertEqual(t.quickReplies.first?.title, "شكر")
+        XCTAssertEqual(t.conversation?.title, "س")
+    }
+
+    func testEmptyThreadIsNotAnError() throws {
+        let t = try JSONDecoder().decode(WAThread.self, from: Data("{}".utf8))
+        XCTAssertTrue(t.messages.isEmpty)
+    }
+
+    // MARK: Shared with the widget
+
+    func testBriefingRoundTripsWithoutSecrets() throws {
+        let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
+        let data = try e.encode(AdminBriefing.sample)
+        XCTAssertEqual(try d.decode(AdminBriefing.self, from: data), AdminBriefing.sample)
+        let text = String(decoding: data, as: UTF8.self).lowercased()
+        for banned in ["token", "password", "phone", "authorization"] { XCTAssertFalse(text.contains(banned), banned) }
+    }
+
+    func testLinksOnlyOpenKnownScreensAndNotForbiddenOnesToThePartner() {
+        XCTAssertEqual(AdminShared.destination(from: AdminShared.url("orders")), "orders")
+        XCTAssertNil(AdminShared.destination(from: URL(string: "https://example.com/open/orders")!))
+        XCTAssertNil(AdminShared.destination(from: URL(string: "alturathadmin://other/orders")!))
+        XCTAssertNil(AdminShared.destination(from: URL(string: "alturathadmin://open")!))
+        XCTAssertEqual(AdminShared.allowedDestination("whatsapp-support", role: "admin"), "whatsapp-support")
+        XCTAssertNil(AdminShared.allowedDestination("whatsapp-support", role: "partner"))
+        XCTAssertNil(AdminShared.allowedDestination("settings", role: "admin"))
+        XCTAssertEqual(AdminShared.allowedDestination("orders", role: "partner"), "orders")
+    }
+}

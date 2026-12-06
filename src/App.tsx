@@ -166,6 +166,7 @@ import { useLiveFaviconStatus } from './lib/faviconStatus';
 import { restoreBootInlineAssets } from './lib/bootAssetTransport';
 import { isDuoScreen } from './lib/duoMarkers';
 import { publishNativeNav, type NativeNavItem } from './native/nativeNav';
+import { publishNativeData, notifyNativeData } from './native/nativeData';
 import { ThemeHeaderButton, ThemeSegmented, useThemePref } from './components/ui/ThemeSwitcher';
 
 // ── Cloud-only data policy ───────────────────────────────────────────────────
@@ -4002,6 +4003,7 @@ const MainApp: React.FC = () => {
         { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
         { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
         { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
+        { id: 'orders', label: 'طلبات الموقع', symbol: 'bag', tab: false },
         { id: 'smart-studio', label: 'استوديو التراث الذكي', symbol: 'sparkles', tab: true },
       ];
       publishNativeNav(
@@ -4016,6 +4018,7 @@ const MainApp: React.FC = () => {
       { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
       { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
       { id: 'customers', label: 'العملاء', symbol: 'person.2', tab: true },
+      { id: 'orders', label: 'طلبات الموقع', symbol: 'bag', group: sales },
       { id: 'whatsapp-support', label: 'دعم واتساب', symbol: 'message', group: sales },
       { id: 'products', label: 'المنتجات', symbol: 'fork.knife', group: production },
       { id: 'expenses', label: 'المصروفات', symbol: 'banknote', group: production },
@@ -4033,6 +4036,25 @@ const MainApp: React.FC = () => {
       },
     );
   }, [isAuthenticated, userRole, currentPage, themePref]);
+
+  // Read-only feed for the native SwiftUI screens (apple/ios/App/App/Screens): the invoices and orders
+  // this page already shows, no cost or profit. Built only when the app asks; the version below only
+  // tells the shell that something moved. Writes (edit, convert, pay, delete) stay in the web screens.
+  const nativeDataRef = useRef({ data, userRole, user });
+  nativeDataRef.current = { data, userRole, user };
+  useEffect(() => {
+    if (!isAuthenticated) { publishNativeData(null); return; }
+    publishNativeData(() => {
+      const c = nativeDataRef.current;
+      return {
+        data: c.data,
+        role: c.userRole,
+        user: { uid: c.user?.uid || (IS_DEMO_MODE ? 'demo' : ''), email: c.user?.email || (IS_DEMO_MODE ? 'demo' : '') },
+      };
+    });
+    notifyNativeData();
+  }, [isAuthenticated, userRole, user?.uid]);
+  useEffect(() => { if (isAuthenticated) notifyNativeData(); }, [data.invoices, data.orders]);
 
   const normalizedPath = path.replace(/\/$/, '');
   

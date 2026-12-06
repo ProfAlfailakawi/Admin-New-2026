@@ -1,0 +1,268 @@
+import SwiftUI
+import WebKit
+
+// MARK: - Which web destination each native screen replaces
+
+enum AdminScreen: String, CaseIterable, Identifiable {
+    case invoices, orders, whatsapp
+    var id: String { rawValue }
+
+    /// The destination id the page announces in its dock (src/App.tsx `publishNativeNav`).
+    var destination: String {
+        switch self {
+        case .invoices: return "invoices-list"
+        case .orders: return "orders"
+        case .whatsapp: return "whatsapp-support"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .invoices: return "سجل الفواتير"
+        case .orders: return "طلبات الموقع"
+        case .whatsapp: return "دعم واتساب"
+        }
+    }
+
+    /// The native screen for a destination, only when the signed-in role may have it. Anything else stays web.
+    static func screen(for id: String?, role: AdminRole?) -> AdminScreen? {
+        guard let id, AdminLogic.nativeDestinations(for: role).contains(id) else { return nil }
+        return allCases.first { $0.destination == id }
+    }
+}
+
+// MARK: - A native screen laid over the web view that stays underneath it
+
+/// The web view is never taken out of the window (sign-in, print, downloads, the Duo geometry bridge and the
+/// shell's own navigation all live in it). The native screen is drawn above the slot the page would have
+/// filled; «افتح في الويب» lifts the native layer and the same destination is there, with everything the
+/// native screen leaves to the page (edit, pay, convert, delete, print).
+struct AdminHost<Content: View>: View {
+    let placement: ShellPlacement
+    var stopsAtBottomBar = false
+    var ignoredEdges: Edge.Set = [.top, .bottom]
+    @ViewBuilder var native: (_ openWeb: @escaping (_ recordID: String?) -> Void) -> Content
+    @State private var showWeb = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                .ignoresSafeArea(edges: ignoredEdges)
+                .accessibilityHidden(!showWeb)
+                .allowsHitTesting(showWeb)
+            if !showWeb {
+                native { toggle(true, record: $0) }
+                    .background(KitTheme.background.ignoresSafeArea())
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if showWeb {
+                Button { toggle(false, record: nil) } label: {
+                    Label("الشاشة الأصلية", systemImage: "rectangle.on.rectangle.angled")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(KitTheme.separator, lineWidth: 0.5))
+                }
+                .buttonStyle(KitPress())
+                .foregroundStyle(KitTheme.accent)
+                .padding(14)
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+    }
+
+    private func toggle(_ web: Bool, record: String?) {
+        KitHaptics.select()
+        if web, let record { AdminDeepLink.search(record) }
+        withAnimation(KitMotion.animation(KitMotion.quick, reduce: reduceMotion)) { showWeb = web }
+        // Back from the page: what the person did there (edit, pay, delete) is read again.
+        if !web { Task { await AdminNative.shared.refresh() } }
+    }
+}
+
+/// Asks the page's own invoice log to search for one number, the way a push notification does
+/// (`adminPushDeepLink`, read when the log mounts): the page goes elsewhere and back so it mounts again.
+@MainActor
+enum AdminDeepLink {
+    static func search(_ id: String) {
+        guard let webView = ShellModel.shared.bridge.webView else { return }
+        let payload = (try? JSONSerialization.data(withJSONObject: ["search": id])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let js = """
+        try { sessionStorage.setItem('adminPushDeepLink', \(quoted(payload))); } catch (e) {}
+        window.__nativeShell && window.__nativeShell.dock('dashboard');
+        setTimeout(function () { window.__nativeShell && window.__nativeShell.dock('invoices-list'); }, 220);
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    private static func quoted(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        let arr = String(decoding: data, as: UTF8.self)
+        return String(arr.dropFirst().dropLast())
+    }
+}
+
+/// What a destination shows: the native screen when the signed-in role has one, else the page as before.
+struct AdminContent: View {
+    @ObservedObject var model: ShellModel
+    @ObservedObject private var native = AdminNative.shared
+    let id: String
+    let placement: ShellPlacement
+    var stopsAtBottomBar = false
+    var ignoredEdges: Edge.Set = [.top, .bottom]
+    var embedded = false
+
+    var body: some View {
+        if let screen = AdminScreen.screen(for: id, role: native.role) {
+            AdminHost(placement: placement, stopsAtBottomBar: stopsAtBottomBar, ignoredEdges: ignoredEdges) { openWeb in
+                AdminScreens.view(screen, openWeb: openWeb, embedded: embedded)
+            }
+            .id(screen)
+        } else {
+            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                .ignoresSafeArea(edges: ignoredEdges)
+        }
+    }
+}
+
+@MainActor
+enum AdminScreens {
+    @ViewBuilder
+    static func view(_ screen: AdminScreen, openWeb: @escaping (String?) -> Void, embedded: Bool) -> some View {
+        switch screen {
+        case .invoices: RecordsScreen(mode: .invoices, openWeb: openWeb, embedded: embedded)
+        case .orders: RecordsScreen(mode: .orders, openWeb: openWeb, embedded: embedded)
+        case .whatsapp: WhatsAppScreen(openWeb: { openWeb(nil) }, embedded: embedded)
+        }
+    }
+}
+
+/// A navigation stack of its own on a tab or in the split view's detail; none when pushed inside «المزيد».
+struct AdminNav<Content: View>: View {
+    var embedded: Bool
+    @ViewBuilder var content: Content
+    var body: some View {
+        if embedded { content } else { NavigationStack { content } }
+    }
+}
+
+/// «افتح في الويب» and refresh in every native screen's navigation bar.
+struct AdminToolbar: ToolbarContent {
+    var openWeb: () -> Void
+    var refresh: (() -> Void)?
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu {
+                if let refresh { Button { refresh() } label: { Label("تحديث", systemImage: "arrow.clockwise") }.keyboardShortcut("r", modifiers: .command) }
+                Button { openWeb() } label: { Label("افتح هذه الشاشة في الويب", systemImage: "safari") }
+            } label: { Image(systemName: "ellipsis.circle") }
+                .accessibilityLabel("المزيد من الخيارات")
+        }
+    }
+}
+
+// MARK: - Small building blocks
+
+struct StateChip: View {
+    let state: String
+    var text: String?
+    static func title(_ state: String) -> String {
+        switch state {
+        case "paid": return "مدفوع"
+        case "failed": return "فشل"
+        case "cancelled": return "ملغي"
+        default: return "بانتظار الدفع"
+        }
+    }
+    static func tint(_ state: String) -> Color {
+        switch state {
+        case "paid": return KitTheme.success
+        case "failed": return KitTheme.danger
+        case "cancelled": return KitTheme.textSecondary
+        default: return KitTheme.warning
+        }
+    }
+    var body: some View { KitChip(text: text ?? Self.title(state), tint: Self.tint(state)) }
+}
+
+struct MoneyText: View {
+    let value: Double
+    var font: Font = .body
+    var body: some View {
+        Text(AdminLogic.money(value)).font(font).monospacedDigit().environment(\.layoutDirection, .rightToLeft)
+    }
+}
+
+struct StatTile: View {
+    let title: String
+    let value: String
+    var tint: Color = KitTheme.accent
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(KitTheme.number(.headline)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
+            Text(title).font(.caption).foregroundStyle(KitTheme.textSecondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct FilterChips<ID: Hashable>: View {
+    struct Item: Identifiable { let id: ID; let title: String; var count: Int? }
+    let items: [Item]
+    @Binding var selection: ID
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(items) { item in
+                    let on = item.id == selection
+                    Button {
+                        KitHaptics.select()
+                        selection = item.id
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(item.title)
+                            if let n = item.count, n > 0 { Text("\(n)").font(.caption2.monospacedDigit()).opacity(0.85) }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 13).padding(.vertical, 7)
+                        .foregroundStyle(on ? Color.white : KitTheme.textPrimary)
+                        .background(Capsule().fill(on ? KitTheme.brand : KitTheme.surfaceRaised))
+                    }
+                    .buttonStyle(KitPress())
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, KitTheme.Space.l)
+        }
+    }
+}
+
+/// Opens a link or a call (WhatsApp, phone) the way the system does.
+@MainActor
+enum AdminOpen {
+    static func url(_ url: URL?) {
+        guard let url else { return }
+        KitHaptics.tap()
+        UIApplication.shared.open(url)
+    }
+    static func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        KitHaptics.success()
+    }
+}
+
+/// Reports the width the screen was given (an iPad, a Mac window or an iPhone Duo spread decide the columns).
+struct WidthReader: View {
+    @Binding var width: CGFloat
+    var body: some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { width = g.size.width }
+                .onChange(of: g.size.width) { width = $0 }
+        }
+    }
+}
