@@ -88,3 +88,7 @@ html body:not(#x) .ai-suggestion-chip,
 html body:not(#x) .dna-count{font-size:12px!important}
 html body:not(#x) .text-\[10px\]{font-size:11.5px!important}
 html body:not(#x) .text-\[11px\]{font-size:12px!important}
+
+/* 7. Partner avatar (dark appearance): the generated dark twin lightened the letter to a pale
+      green on the gold disc (about 1.4:1); keep the deep green letter of the light design. */
+:root[data-theme="dark"] .partner-side-card .partner-side-avatar{color:#0f3d1f!important}

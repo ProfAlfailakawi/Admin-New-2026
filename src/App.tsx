@@ -3989,12 +3989,27 @@ const MainApp: React.FC = () => {
   // them, the count changed at sign-in and React crashed with error #310 (blank page).
   // Apple app shell (apple/ios/App/App/NativeShell.swift): the destinations this account
   // already has in the tab bar and drawer, published for the native tab bar / sidebar.
-  // Each one calls the same navigateFromSidebar as its web button; the partner role
-  // publishes none, so the shell shows no native navigation for it.
+  // Each one calls the same navigateFromSidebar as its web button. The partner publishes
+  // only what the partner dashboard already links to (home, sales log, new invoice, studio):
+  // same routes as renderAppContent's partner branch, no search and no settings.
   const nativeNavRef = useRef({ navigateFromSidebar, setCommandBarOpen });
   nativeNavRef.current = { navigateFromSidebar, setCommandBarOpen };
   useEffect(() => {
-    if (!isAuthenticated || userRole === 'partner') { publishNativeNav(null); return; }
+    if (!isAuthenticated) { publishNativeNav(null); return; }
+    const open = (id: string) => nativeNavRef.current.navigateFromSidebar(id, id === 'new-invoice' ? { resetInvoice: true } : undefined);
+    if (userRole === 'partner') {
+      const items: NativeNavItem[] = [
+        { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
+        { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
+        { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
+        { id: 'smart-studio', label: 'استوديو التراث الذكي', symbol: 'sparkles', tab: true },
+      ];
+      publishNativeNav(
+        { items, active: currentPage === 'diwaniya' ? 'dashboard' : currentPage, themePref, search: false },
+        { open, account: () => nativeNavRef.current.navigateFromSidebar('dashboard') },
+      );
+      return;
+    }
     const sales = 'سجل المبيعات', production = 'الإنتاج والمالية', tools = 'أدوات';
     const items: NativeNavItem[] = [
       { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
@@ -4012,7 +4027,7 @@ const MainApp: React.FC = () => {
     publishNativeNav(
       { items, active: currentPage, themePref, search: true },
       {
-        open: (id) => nativeNavRef.current.navigateFromSidebar(id, id === 'new-invoice' ? { resetInvoice: true } : undefined),
+        open,
         search: () => nativeNavRef.current.setCommandBarOpen(true),
         account: () => nativeNavRef.current.navigateFromSidebar('settings'),
       },
