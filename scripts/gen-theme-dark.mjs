@@ -42,7 +42,8 @@ for (const f of walk(SRC)) {
   for (const m of s.matchAll(tokenRe)) tokens.add(m[0]);
 }
 
-const esc = (cls) => cls.replace(/([:/\[\]#.%()])/g, '\\$1');
+// escape every character that is not a plain identifier character (backslash included)
+const esc = (cls) => cls.replace(/[^a-zA-Z0-9_-]/g, (ch) => `\\${ch}`);
 const P = ':root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m)';
 
 // palette
