@@ -19,17 +19,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-        // Launched from a Home Screen quick action or a Spotlight result (see ShellModel).
+        // Launched from a Home Screen quick action, an alturathadmin:// link or a Spotlight result (see ShellModel, AdminCompanion).
         if let item = connectionOptions.shortcutItem { _ = ShellModel.handle(shortcut: item) }
-        for activity in connectionOptions.userActivities { _ = ShellModel.handle(activity: activity) }
+        for url in connectionOptions.urlContexts { _ = AdminCompanion.shared.handle(url: url.url) }
+        for activity in connectionOptions.userActivities { _ = AdminCompanion.shared.handle(activity: activity) || ShellModel.handle(activity: activity) }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+        // alturathadmin://open/<screen> (widgets) is the shell's own; every other URL goes on as before.
+        let others = URLContexts.filter { !AdminCompanion.shared.handle(url: $0.url) }
+        if !others.isEmpty { SceneDelegateProxy.shared.scene(scene, openURLContexts: others) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        if ShellModel.handle(activity: userActivity) { return }
+        if AdminCompanion.shared.handle(activity: userActivity) || ShellModel.handle(activity: userActivity) { return }
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
