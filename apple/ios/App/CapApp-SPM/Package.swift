@@ -12,16 +12,16 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/ionic-team/capacitor-swift-pm.git", exact: "8.6.0"),
-        .package(name: "CapacitorApp", path: "../../../node_modules/@capacitor/app"),
-        .package(name: "CapacitorBrowser", path: "../../../node_modules/@capacitor/browser"),
-        .package(name: "CapacitorHaptics", path: "../../../node_modules/@capacitor/haptics"),
-        .package(name: "CapacitorNetwork", path: "../../../node_modules/@capacitor/network"),
-        .package(name: "CapacitorPreferences", path: "../../../node_modules/@capacitor/preferences"),
-        .package(name: "CapacitorPushNotifications", path: "../../../node_modules/@capacitor/push-notifications"),
-        .package(name: "CapacitorShare", path: "../../../node_modules/@capacitor/share"),
-        .package(name: "CapacitorSplashScreen", path: "../../../node_modules/@capacitor/splash-screen"),
-        .package(name: "CapacitorStatusBar", path: "../../../node_modules/@capacitor/status-bar"),
-        .package(name: "CapgoCapacitorSocialLogin", path: "../../../node_modules/@capgo/capacitor-social-login")
+        .package(name: "CapacitorApp", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/app"),
+        .package(name: "CapacitorBrowser", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/browser"),
+        .package(name: "CapacitorHaptics", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/haptics"),
+        .package(name: "CapacitorNetwork", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/network"),
+        .package(name: "CapacitorPreferences", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/preferences"),
+        .package(name: "CapacitorPushNotifications", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/push-notifications"),
+        .package(name: "CapacitorShare", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/share"),
+        .package(name: "CapacitorSplashScreen", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/splash-screen"),
+        .package(name: "CapacitorStatusBar", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capacitor/status-bar"),
+        .package(name: "CapgoCapacitorSocialLogin", path: "../../../../../../../../Users/prof.ahmadalfailakawi/Admin-New-2026/apple/node_modules/@capgo/capacitor-social-login")
     ],
     targets: [
         .target(

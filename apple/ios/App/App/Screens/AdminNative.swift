@@ -14,7 +14,6 @@ enum AdminConfig {
         return URL(string: "https://admin.alturathkw.shop")!
     }()
 
-    static let appGroup = "group.com.dralfailakawi.alturath.admin"
     static let urlScheme = "alturathadmin"
 
     /// Call once at launch, before anything reads `KitConfig.current` or `KitTheme`.
