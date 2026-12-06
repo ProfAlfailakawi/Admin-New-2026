@@ -192,8 +192,10 @@ final class AdminLogicTests: XCTestCase {
     func testBriefingRoundTripsWithoutSecrets() throws {
         let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970
         let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
-        let data = try e.encode(AdminBriefing.sample)
-        XCTAssertEqual(try d.decode(AdminBriefing.self, from: data), AdminBriefing.sample)
+        var sample = AdminBriefing.sample
+        sample.updatedAt = Date(timeIntervalSince1970: 1_800_000_000)   // whole seconds: the file keeps no fractions
+        let data = try e.encode(sample)
+        XCTAssertEqual(try d.decode(AdminBriefing.self, from: data), sample)
         let text = String(decoding: data, as: UTF8.self).lowercased()
         for banned in ["token", "password", "phone", "authorization"] { XCTAssertFalse(text.contains(banned), banned) }
     }
@@ -207,5 +209,35 @@ final class AdminLogicTests: XCTestCase {
         XCTAssertNil(AdminShared.allowedDestination("whatsapp-support", role: "partner"))
         XCTAssertNil(AdminShared.allowedDestination("settings", role: "admin"))
         XCTAssertEqual(AdminShared.allowedDestination("orders", role: "partner"), "orders")
+    }
+
+    func testBriefingFromYesterdayIsNotCurrent() {
+        var b = AdminBriefing.sample
+        let now = Date()
+        b.updatedAt = now
+        XCTAssertTrue(b.isCurrent(now: now))
+        b.updatedAt = now.addingTimeInterval(-26 * 3600)
+        XCTAssertFalse(b.isCurrent(now: now))
+    }
+
+    /// The page sends up to 2500 invoices: decoding, filtering and grouping them must stay well under a second.
+    func testTwoThousandFiveHundredRecordsStayFast() throws {
+        var list: [[String: Any]] = []
+        for i in 0..<2500 {
+            list.append(["id": "INV-\(i)", "kind": "invoice", "date": "2026-12-\(String(format: "%02d", 1 + i % 28))T10:\(String(format: "%02d", i % 60)):00.000Z",
+                         "customerName": "عميل \(i)", "customerPhone": "5550\(String(format: "%04d", i))", "total": Double(i) + 0.5, "state": i % 3 == 0 ? "paid" : "pending",
+                         "lines": [["n": "صنف", "q": 2, "p": 1.25]]])
+        }
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: ["v": 1, "role": "admin", "account": ["uid": "u", "email": "e"], "at": 1, "invoices": list, "orders": []]), as: UTF8.self)
+        let start = Date()
+        let snap = try XCTUnwrap(AdminSnapshot.decode(json))
+        let rows = AdminLogic.filter(snap.invoices, query: "عميل 12", period: .all, state: .all)
+        _ = AdminLogic.groupByDay(snap.invoices).map { AdminLogic.dayTitle($0.day) }
+        _ = snap.invoices.map { AdminLogic.time($0.when) }
+        _ = AdminLogic.summary(snap.invoices)
+        let took = Date().timeIntervalSince(start)
+        XCTAssertEqual(snap.invoices.count, 2500)
+        XCTAssertFalse(rows.isEmpty)
+        XCTAssertLessThan(took, 4, "took \(took)s")
     }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 // MARK: - دعم واتساب: المحادثات (REST /api/whatsapp/conversations*, through the page)
 //
@@ -27,9 +28,20 @@ final class WAThreadModel: ObservableObject {
     @Published var notice: String?
     private var native: AdminNative { AdminNative.shared }
 
-    init(phone: String) { self.phone = phone }
+    private var forward: AnyCancellable?
 
-    private var base: String { "/api/whatsapp/conversations/" + phone }
+    init(phone: String) {
+        self.phone = phone
+        // The screen observes this model (a @StateObject, created once), so the resource's changes are passed on through it.
+        forward = thread.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+
+    private var base: String {
+        "/api/whatsapp/conversations/" + (phone.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/?#"))) ?? phone)
+    }
+    /// One key per message: a retry of the same text (the first answer was lost) reaches the server as the same
+    /// send, so the customer never gets the reply twice. A different text is a different send.
+    private var pending: (text: String, key: String)?
 
     func load(force: Bool = false) async {
         await thread.load(key: "wa-thread-" + phone, store: native.store, force: force) { [native, base] in
@@ -47,7 +59,10 @@ final class WAThreadModel: ObservableObject {
         guard !t.isEmpty, !sending else { return false }
         sending = true; defer { sending = false }
         do {
-            try await native.api.sendIgnoringBody("POST", base + "/reply", json: ["text": t, "sentBy": "admin", "idempotencyKey": UUID().uuidString])
+            let key = (pending?.text == t) ? pending!.key : UUID().uuidString
+            pending = (t, key)
+            try await native.api.sendIgnoringBody("POST", base + "/reply", json: ["text": t, "sentBy": "admin", "idempotencyKey": key])
+            pending = nil
             KitHaptics.success()
             await load(force: true)
             await WhatsAppData.shared.loadList(force: true)
@@ -216,19 +231,18 @@ struct WAThreadView: View {
     var openWeb: () -> Void
 
     @StateObject private var model: WAThreadModel
-    @ObservedObject private var thread: KitResource<WAThread>
     @State private var draft = ""
     @State private var confirmClose = false
+    @State private var confirmRating = false
     @FocusState private var focused: Bool
 
     init(conversation: WAConversation, openWeb: @escaping () -> Void) {
         self.conversation = conversation
         self.openWeb = openWeb
-        let m = WAThreadModel(phone: conversation.phone)
-        _model = StateObject(wrappedValue: m)
-        _thread = ObservedObject(wrappedValue: m.thread)
+        _model = StateObject(wrappedValue: WAThreadModel(phone: conversation.phone))
     }
 
+    private var thread: KitResource<WAThread> { model.thread }
     private var current: WAConversation { thread.value?.conversation ?? conversation }
 
     var body: some View {
@@ -252,7 +266,7 @@ struct WAThreadView: View {
                     Button { Task { await model.setMode(!current.isHuman) } } label: {
                         Label(current.isHuman ? "رجّعها للبوت" : "استلمها بشرياً", systemImage: current.isHuman ? "bolt.horizontal" : "person.fill")
                     }
-                    Button { Task { await model.requestRating() } } label: { Label("اطلب تقييماً", systemImage: "star") }
+                    Button { confirmRating = true } label: { Label("اطلب تقييماً", systemImage: "star") }
                     if let tel = AdminLogic.telURL(current.phone) { Button { AdminOpen.url(tel) } label: { Label("اتصال", systemImage: "phone") } }
                     Button(role: .destructive) { confirmClose = true } label: { Label("أغلق المحادثة", systemImage: "xmark.circle") }
                     Divider()
@@ -261,6 +275,10 @@ struct WAThreadView: View {
                     .accessibilityLabel("خيارات المحادثة")
             }
         }
+        .confirmationDialog("ترسل طلب التقييم للعميل؟", isPresented: $confirmRating, titleVisibility: .visible) {
+            Button("أرسل") { Task { await model.requestRating() } }
+            Button("تراجع", role: .cancel) {}
+        } message: { Text("تصل رسالة واتساب للعميل ولا يمكن سحبها.") }
         .confirmationDialog("تغلق هذه المحادثة؟", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("أغلق", role: .destructive) { Task { await model.close() } }
             Button("تراجع", role: .cancel) {}

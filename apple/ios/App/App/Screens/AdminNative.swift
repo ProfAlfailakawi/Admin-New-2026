@@ -114,6 +114,8 @@ final class AdminWebTransport: URLProtocol {
     static let script = #"""
     const nd = window.__nativeData;
     if (!nd) return { status: -1 };
+    // The token only ever goes to this page's own origin: a path, never a host.
+    if (typeof path !== 'string' || path.charAt(0) !== '/' || path.charAt(1) === '/' || path.indexOf('\\') >= 0) return { status: -3 };
     const h = Object.assign({}, headers);
     let tok = '';
     try { tok = await nd.idToken(); } catch (e) {}

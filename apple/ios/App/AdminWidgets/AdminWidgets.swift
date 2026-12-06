@@ -22,6 +22,7 @@ struct AdminProvider: TimelineProvider {
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<AdminEntry>) -> Void) {
         let now = Date()
+        // A reading from an earlier Kuwait day is not shown as today's (AdminBriefing.isCurrent); the 30 minutes re-check that.
         // The app rewrites the reading and reloads the timelines whenever it has a fresher one.
         completion(Timeline(entries: [AdminEntry(date: now, briefing: AdminShared.readBriefing())], policy: .after(now.addingTimeInterval(30 * 60))))
     }
@@ -54,7 +55,7 @@ struct AdminTodayView: View {
     let entry: AdminEntry
     @Environment(\.widgetFamily) private var family
 
-    private var b: AdminBriefing? { entry.briefing }
+    private var b: AdminBriefing? { entry.briefing.flatMap { $0.isCurrent(now: entry.date) ? $0 : nil } }
 
     private static func money(_ v: Double) -> String {
         let f = NumberFormatter(); f.locale = Locale(identifier: "en_US_POSIX")

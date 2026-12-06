@@ -30,6 +30,16 @@ struct AdminBriefing: Codable, Equatable {
                  .init(id: "INV-2", title: "طلب ORD-2", detail: "9.250 د.ك", state: "pending")])
 }
 
+extension AdminBriefing {
+    /// «Today» in the reading is the Kuwait day it was written. After midnight (or a long silence of the app) it is
+    /// yesterday's number, and the widget must not show it as today's.
+    func isCurrent(now: Date = Date()) -> Bool {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "Asia/Kuwait") ?? .current
+        return c.isDate(updatedAt, inSameDayAs: now)
+    }
+}
+
 enum AdminShared {
     static let appGroup = "group.com.dralfailakawi.alturath.admin"
     static let snapshotFile = "briefing.json"

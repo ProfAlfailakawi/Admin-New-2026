@@ -25,6 +25,7 @@ struct RecordsScreen: View {
     @State private var state: AdminLogic.StateFilter = .all
     @State private var selected: String?
     @State private var width: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var wide: Bool { width >= 700 }
 
@@ -85,11 +86,14 @@ struct RecordsScreen: View {
         return List(selection: wide ? $selected : .constant(nil)) {
             Section {
                 VStack(spacing: KitTheme.Space.m) {
-                    HStack(spacing: KitTheme.Space.l) {
+                    // Large text: one tile per line, so no number or caption is cut short.
+                    let tiles = Group {
                         StatTile(title: mode == .invoices ? "عدد الفواتير" : "عدد الطلبات", value: "\(sum.count)")
                         StatTile(title: "مدفوع", value: AdminLogic.money(sum.paidTotal), tint: KitTheme.success)
                         StatTile(title: "بانتظار الدفع", value: AdminLogic.money(sum.pendingTotal), tint: KitTheme.warning)
                     }
+                    if typeSize.isAccessibilitySize { VStack(alignment: .leading, spacing: KitTheme.Space.m) { tiles } }
+                    else { HStack(spacing: KitTheme.Space.l) { tiles } }
                     Picker("الفترة", selection: $period) {
                         ForEach(AdminLogic.Period.allCases) { Text($0.title).tag($0) }
                     }
@@ -158,22 +162,41 @@ struct RecordsScreen: View {
 
 struct RecordRow: View {
     let record: AdminRecord
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var chips: some View {
+        HStack(spacing: 6) {
+            StateChip(state: record.state)
+            if record.isOrder { KitChip(text: "موقع", tint: KitTheme.info) }
+            if record.converted { KitChip(text: "حُوّل لفاتورة", tint: KitTheme.textSecondary) }
+        }
+    }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(record.title).font(.body.weight(.semibold)).foregroundStyle(KitTheme.textPrimary).lineLimit(1)
-                Text(record.id).font(.caption.monospaced()).foregroundStyle(KitTheme.textSecondary).lineLimit(1)
-                HStack(spacing: 6) {
-                    StateChip(state: record.state)
-                    if record.isOrder { KitChip(text: "موقع", tint: KitTheme.info) }
-                    if record.converted { KitChip(text: "حُوّل لفاتورة", tint: KitTheme.textSecondary) }
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Large text: everything on its own line, nothing truncated.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(record.title).font(.body.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)
+                    Text(record.id).font(.caption.monospaced()).foregroundStyle(KitTheme.textSecondary)
+                    MoneyText(value: record.total, font: .body.weight(.bold))
+                    Text(AdminLogic.time(record.when)).font(.caption).foregroundStyle(KitTheme.textSecondary)
+                    ScrollView(.horizontal, showsIndicators: false) { chips }
                 }
-                .padding(.top, 2)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                MoneyText(value: record.total, font: .body.weight(.bold))
-                Text(AdminLogic.time(record.when)).font(.caption).foregroundStyle(KitTheme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(record.title).font(.body.weight(.semibold)).foregroundStyle(KitTheme.textPrimary).lineLimit(1)
+                        Text(record.id).font(.caption.monospaced()).foregroundStyle(KitTheme.textSecondary).lineLimit(1)
+                        chips.padding(.top, 2)
+                    }
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        MoneyText(value: record.total, font: .body.weight(.bold))
+                        Text(AdminLogic.time(record.when)).font(.caption).foregroundStyle(KitTheme.textSecondary)
+                    }
+                }
             }
         }
         .padding(.vertical, 4)

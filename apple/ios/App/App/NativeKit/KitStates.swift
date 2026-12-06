@@ -87,7 +87,7 @@ struct KitStaleBanner: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "wifi.slash").imageScale(.small)
-            Text(line).font(.footnote).lineLimit(2)
+            Text(line).font(.footnote).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button("حدّث", action: retry).font(.footnote.weight(.semibold))
         }

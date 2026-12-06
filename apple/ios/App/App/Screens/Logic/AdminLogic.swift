@@ -126,19 +126,24 @@ enum AdminLogic {
         return c
     }
 
+    // Formatters are built once: the log parses and prints a date for every one of up to 2500 rows on each redraw.
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f
+    }()
+    private static let isoPlain: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f
+    }()
+    private static let looseFormatters: [DateFormatter] = ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"].map { fmt in
+        let g = DateFormatter()
+        g.locale = Locale(identifier: "en_US_POSIX"); g.timeZone = kuwait; g.dateFormat = fmt
+        return g
+    }
+
     static func parseDate(_ s: String) -> Date? {
         guard !s.isEmpty else { return nil }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        if let d = f.date(from: s) { return d }
-        let g = DateFormatter()
-        g.locale = Locale(identifier: "en_US_POSIX"); g.timeZone = kuwait
-        for fmt in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"] {
-            g.dateFormat = fmt
-            if let d = g.date(from: s) { return d }
-        }
+        if let d = isoFractional.date(from: s) { return d }
+        if let d = isoPlain.date(from: s) { return d }
+        for g in looseFormatters { if let d = g.date(from: s) { return d } }
         return nil
     }
 
@@ -236,19 +241,24 @@ enum AdminLogic {
         let cal = calendar
         for r in list {
             let day = r.when.map { cal.startOfDay(for: $0) }
-            if let i = out.firstIndex(where: { $0.day == day }) { out[i].rows.append(r) } else { out.append((day, [r])) }
+            if let last = out.indices.last, out[last].day == day { out[last].rows.append(r) }
+            else if let i = out.firstIndex(where: { $0.day == day }) { out[i].rows.append(r) } else { out.append((day, [r])) }
         }
         return out
     }
 
     // MARK: Formatting (Latin digits, three decimals: the dinar is divided in 1000 fils)
 
-    static func money(_ value: Double) -> String {
+    private static let moneyFormatter: NumberFormatter = {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.minimumFractionDigits = 3; f.maximumFractionDigits = 3
         f.usesGroupingSeparator = true; f.groupingSeparator = ","
-        return (f.string(from: NSNumber(value: value)) ?? String(format: "%.3f", value)) + " د.ك"
+        return f
+    }()
+
+    static func money(_ value: Double) -> String {
+        (moneyFormatter.string(from: NSNumber(value: value)) ?? String(format: "%.3f", value)) + " د.ك"
     }
 
     static func quantity(_ q: Double) -> String { q == q.rounded() ? String(Int(q)) : String(q) }
@@ -258,18 +268,25 @@ enum AdminLogic {
         let cal = calendar
         if cal.isDate(day, inSameDayAs: now) { return "اليوم" }
         if let y = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(day, inSameDayAs: y) { return "أمس" }
-        let f = DateFormatter()
-        f.calendar = cal; f.timeZone = kuwait; f.locale = Locale(identifier: "ar")
-        f.dateFormat = "EEEE d MMMM"
-        return f.string(from: day)
+        return dayFormatter.string(from: day)
     }
 
-    static func time(_ date: Date?) -> String {
-        guard let date else { return "" }
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = calendar; f.timeZone = kuwait; f.locale = Locale(identifier: "ar")
+        f.dateFormat = "EEEE d MMMM"
+        return f
+    }()
+    private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.calendar = calendar; f.timeZone = kuwait; f.locale = Locale(identifier: "ar")
         f.dateFormat = "h:mm a"
-        return f.string(from: date)
+        return f
+    }()
+
+    static func time(_ date: Date?) -> String {
+        guard let date else { return "" }
+        return timeFormatter.string(from: date)
     }
 
     // MARK: Phone and WhatsApp
