@@ -25,6 +25,11 @@ jobs:
     - name: Check types
       run: npm run lint
 
+    - name: Check React hook order (rules-of-hooks)
+      # A hook after an early return crashed the app into a blank page right after
+      # Google sign-in (React #310, fixed in #217). This fails the PR instead.
+      run: npm run lint:hooks
+
     - name: Run tests
       run: npm test
 
