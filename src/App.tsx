@@ -166,6 +166,7 @@ import { useLiveFaviconStatus } from './lib/faviconStatus';
 import { restoreBootInlineAssets } from './lib/bootAssetTransport';
 import { isDuoScreen } from './lib/duoMarkers';
 import { publishNativeNav, type NativeNavItem } from './native/nativeNav';
+import { ThemeHeaderButton, ThemeSegmented, useThemePref } from './components/ui/ThemeSwitcher';
 
 // ── Cloud-only data policy ───────────────────────────────────────────────────
 // The browser never stores or restores an operational copy of company data.
@@ -1218,6 +1219,8 @@ const AdminExperienceFrame: React.FC<{page: string; data: any; onNavigate: (page
 };
 
 const MainApp: React.FC = () => {
+  // «المظهر»: called first so the hook order never depends on the early returns below.
+  const { pref: themePref, resolved: themeResolved } = useThemePref();
   const [user, setUser] = useState<User | null>(null);
   const [userRole, setUserRole] = useState<'admin' | 'partner' | null>(IS_DEMO_MODE ? 'admin' : null);
   // Authentication may persist, but company data never does. A live Firestore probe
@@ -4007,14 +4010,14 @@ const MainApp: React.FC = () => {
       { id: 'settings', label: 'الإعدادات', symbol: 'gearshape', group: tools },
     ];
     publishNativeNav(
-      { items, active: currentPage, themePref: 'light', search: true },
+      { items, active: currentPage, themePref, search: true },
       {
         open: (id) => nativeNavRef.current.navigateFromSidebar(id, id === 'new-invoice' ? { resetInvoice: true } : undefined),
         search: () => nativeNavRef.current.setCommandBarOpen(true),
         account: () => nativeNavRef.current.navigateFromSidebar('settings'),
       },
     );
-  }, [isAuthenticated, userRole, currentPage]);
+  }, [isAuthenticated, userRole, currentPage, themePref]);
 
   const normalizedPath = path.replace(/\/$/, '');
   
@@ -4561,6 +4564,8 @@ const MainApp: React.FC = () => {
                 )}
                </AnimatePresence>
             </div>
+            {/* Appearance: auto / light / dark (also in the header and in Settings). */}
+            <ThemeSegmented compact className="theme-switch--drawer" />
             {/* Phones: sign-out lives here (the header keeps it on larger screens). */}
             <button type="button" onClick={handleLogout} className="drawer-logout md:hidden">
               <LogOut size={16} /> <span>تسجيل الخروج</span>
@@ -4702,6 +4707,8 @@ const MainApp: React.FC = () => {
                 <Sparkles size={18} />
               </button>
             )}
+
+            <ThemeHeaderButton className="shrink-0" />
 
             {/* Notifications */}
             <div className="max-xs:static relative shrink-0" ref={notifRef}>
@@ -5137,7 +5144,7 @@ const MainApp: React.FC = () => {
         </nav>
       )}
       {IS_DEMO_MODE && <DemoBanner />}
-      <Toaster richColors position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
+      <Toaster richColors theme={themeResolved} position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
       {renderBeautifulOfflineModal()}
       
 

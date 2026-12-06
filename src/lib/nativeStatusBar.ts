@@ -57,5 +57,7 @@ export function installNativeStatusBar(): void {
   if (typeof window === 'undefined' || !isNativeShell()) return;
   syncNativeStatusBar();
   window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', syncNativeStatusBar);
+  // «المظهر» switched inside the panel: wait a frame so the new background is computed.
+  window.addEventListener('ktk-theme-change', () => requestAnimationFrame(syncNativeStatusBar));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNativeStatusBar(); });
 }

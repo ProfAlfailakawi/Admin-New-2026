@@ -1,0 +1,73 @@
+/* «المظهر» — تلقائي / نهاري / ليلي.
+   Segmented control (settings card, phone drawer) and a header icon with a small menu. */
+
+.theme-switch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.theme-switch__label { font-size: 13px; font-weight: 800; color: #475569; }
+.theme-switch--settings .theme-switch__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.theme-switch__track {
+  display: inline-grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px;
+  padding: 3px; border-radius: 14px;
+  background: rgba(20, 32, 27, .06); border: 1px solid rgba(20, 32, 27, .08);
+}
+.theme-switch__opt {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; min-width: 76px; padding: 0 12px; border: 0; border-radius: 11px;
+  background: transparent; color: #475569; font-size: 13px; font-weight: 800; cursor: pointer;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-switch__opt svg { width: 15px !important; height: 15px !important; flex: none; }
+.theme-switch__opt:hover { color: #14201b; }
+.theme-switch__opt.is-active {
+  background: #fff; color: #1f6b4f;
+  box-shadow: 0 1px 2px rgba(20, 32, 27, .12), 0 0 0 .5px rgba(20, 32, 27, .06);
+}
+.theme-switch__opt:focus-visible { outline: 2px solid #b7852f; outline-offset: 2px; }
+
+/* inside the dark sidebar / phone drawer (dark in both appearances) */
+.theme-switch--drawer {
+  margin: 14px 8px 0; padding: 12px 14px; border-radius: 14px;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08);
+  justify-content: space-between;
+}
+.theme-switch--drawer .theme-switch__label { color: rgba(255, 255, 255, .82); }
+.theme-switch--drawer .theme-switch__track { background: rgba(0, 0, 0, .22); border-color: rgba(255, 255, 255, .08); }
+.theme-switch--drawer .theme-switch__opt { color: rgba(255, 255, 255, .78); min-width: 0; min-height: 36px; padding: 0 10px; font-size: 12px; }
+.theme-switch--drawer .theme-switch__opt:hover { color: #fff; }
+.theme-switch--drawer .theme-switch__opt.is-active { background: rgba(212, 175, 55, .2); color: #f6e7b0; box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .35); }
+/* the narrow desktop rail has no room for it: the header button covers desktop */
+@media (min-width: 768px) { .theme-switch--drawer { display: none; } }
+
+/* header button + menu */
+.theme-hdr { position: relative; }
+.theme-hdr__btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: 1rem; border: 0;
+  background: rgba(241, 245, 249, .5); color: #475569; cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.theme-hdr__btn:hover, .theme-hdr__btn[aria-expanded="true"] { background: #e2e8f0; color: #14201b; }
+.theme-hdr__btn:focus-visible { outline: 2px solid #b7852f; outline-offset: 2px; }
+.theme-hdr__menu {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 9999; min-width: 196px;
+  padding: 6px; border-radius: 18px; background: #fff; color: #14201b;
+  border: 1px solid rgba(20, 32, 27, .1); box-shadow: 0 20px 50px rgba(15, 23, 42, .18);
+  animation: theme-hdr-in .16s ease-out both;
+}
+@keyframes theme-hdr-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .theme-hdr__menu { animation: none; } }
+.theme-hdr__title { padding: 6px 10px 4px; font-size: 12px; font-weight: 800; color: #475569; }
+.theme-hdr__item {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 10px;
+  border: 0; border-radius: 12px; background: transparent; color: inherit; font-size: 14px; font-weight: 700;
+  text-align: start; cursor: pointer;
+}
+.theme-hdr__item small { margin-inline-start: auto; font-size: 12px; font-weight: 600; color: #475569; }
+.theme-hdr__item:hover { background: #f1f5f9; }
+.theme-hdr__item.is-active { background: rgba(31, 107, 79, .1); color: #1f6b4f; }
+.theme-hdr__item:focus-visible { outline: 2px solid #b7852f; outline-offset: -2px; }
+
+/* phones (not Duo): the header keeps only the essentials; «المظهر» lives in «المزيد» and Settings */
+@media (max-width: 767px) {
+  html:not([data-device="duo"]) .admin-app-header .theme-hdr { display: none; }
+}

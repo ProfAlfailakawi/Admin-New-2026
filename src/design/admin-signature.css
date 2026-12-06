@@ -67,7 +67,7 @@ html[data-native-shell="split"] aside.bp-sidebar{display:none!important}
 html[data-native-shell="split"] .admin-app-header button[aria-label="القائمة الجانبية"]{display:none!important}
 
 /* 6. Legibility pass (round 2, every page swept on phone and desktop):
-      the panel is always light, so the mid tones that fell under 4.5:1 on the
+      on the light appearance, the mid tones that fell under 4.5:1 on the
       tinted cards step one shade darker, and the smallest labels reach 12px. */
 html body:not(#x) .text-slate-500{color:#475569!important}
 html body:not(#x) .text-indigo-500{color:#4f46e5!important}
