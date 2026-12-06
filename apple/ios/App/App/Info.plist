@@ -116,5 +116,7 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>AdminSharedKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.dralfailakawi.alturath.admin.shared</string>
 </dict>
 </plist>
