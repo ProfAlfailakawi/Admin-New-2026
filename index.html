@@ -2,6 +2,21 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Appearance before first paint: «تلقائي» (follow the device) unless the user picked
+      // «نهاري» or «ليلي». Same logic as src/lib/theme.ts; keep the key and colours in sync.
+      (function () {
+        var pref = 'auto';
+        try { var v = localStorage.getItem('ktk_theme'); if (v === 'light' || v === 'dark') pref = v; } catch (e) {}
+        var dark = pref === 'dark' || (pref === 'auto' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+        var r = document.documentElement;
+        r.setAttribute('data-theme', dark ? 'dark' : 'light');
+        r.setAttribute('data-theme-pref', pref);
+        r.style.colorScheme = dark ? 'dark' : 'light';
+        window.__ktkThemeColor = dark ? '#0b111c' : '#faf9f5';
+      })();
+    </script>
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
@@ -39,8 +54,12 @@
     <link rel="apple-touch-icon" sizes="167x167" href="/ios-icon-167-v8.png?v=8.0.0" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-v8.png?v=8.0.0" />
 
-    <!-- theme_color matches the manifest so browser chrome stays on-brand. -->
-    <meta name="theme-color" content="#0f172a" />
+    <!-- Browser chrome follows the panel's appearance; the inline script below sets it
+         for the chosen mode (src/lib/theme.ts keeps it in step afterwards). -->
+    <meta name="theme-color" content="#faf9f5" />
+    <script>
+      try { document.querySelector('meta[name="theme-color"]').content = window.__ktkThemeColor || '#faf9f5'; } catch (e) {}
+    </script>
     <meta name="apple-mobile-web-app-title" content="التراث" />
     <meta name="application-name" content="التراث" />
     <meta name="description" content="نظام إدارة العمليات والطلبات لشركة مطبخ التراث الكويتي" />

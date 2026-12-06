@@ -1,0 +1,156 @@
+/* ==========================================================================
+   «ليلي» — the dark appearance (html[data-theme="dark"] only; light is untouched).
+   Deep warm-ink surfaces, ivory text, the brand gold as accent.
+   Tailwind colour utilities are remapped in theme-dark-utilities.css (generated);
+   this file holds the tokens and the hand-tuned components.
+   Everything is screen-only: printing keeps the light invoice.
+   ========================================================================== */
+
+@media screen {
+:root[data-theme="dark"] {
+  --d-canvas: #0b111c;      /* page */
+  --d-inset: #0f1724;       /* wells inside cards (light: slate-50) */
+  --d-surface: #141c2b;     /* cards (light: white) */
+  --d-raised: #1a2436;      /* chips, hovers (light: slate-100) */
+  --d-raised-2: #222e43;    /* light: slate-200 */
+  --d-raised-3: #2d3a52;    /* light: slate-300 */
+  --d-line-soft: rgba(226, 232, 240, .07);
+  --d-line: rgba(226, 232, 240, .11);
+  --d-line-strong: rgba(226, 232, 240, .18);
+  --d-ink: #eee8da;         /* headings, body (warm ivory) */
+  --d-ink-2: #cfd3dc;
+  --d-ink-3: #aab2c0;
+  --d-ink-4: #8f99ab;
+  --d-gold: #e2c264;
+  --d-gold-soft: rgba(212, 175, 55, .16);
+  --d-green: #5fc59a;
+  color-scheme: dark;
+
+  /* shared token families (dna kit, ledger, public surfaces) follow the dark palette */
+  --lg-paper: #141c2b;
+  --lg-mist: #0b111c;
+  --lg-mist-2: #1a2436;
+  --lg-rule: rgba(226, 232, 240, .16);
+  --lg-rule-soft: rgba(226, 232, 240, .09);
+  --lg-text: #eee8da;
+  --lg-text-2: #aab2c0;
+  --dna-canvas: #0b111c;
+  --dna-surface: #141c2b;
+  --dna-surface-2: #0f1724;
+  --dna-ink: #eee8da;
+  --dna-muted: #aab2c0;
+  --dna-line: rgba(226, 232, 240, .09);
+  --dna-line-2: rgba(226, 232, 240, .16);
+  --dna-accent-soft: rgba(95, 197, 154, .14);
+  --dna-warn-soft: rgba(226, 194, 100, .14);
+  --dna-danger-soft: rgba(240, 163, 157, .13);
+  --dna-info-soft: rgba(156, 199, 230, .13);
+  /* light twins of the dark brand tokens, for text on dark surfaces */
+  --dna-accent-text: #7dd3c0;
+  --dna-danger-text: #f0a39d;
+  --dna-warn-text: #e2c264;
+  --dna-info-text: #9cc7e6;
+  --lg-ink-text: #eee8da;
+  --pub-green-text: #8fd5a6;
+  --pub-danger-text: #f0a39d;
+  --pub-gold-ink-text: #e2c264;
+  --color-primary-text: #7dd3c0;
+  --color-secondary-text: #7dd3c0;
+  --bp-green-text: #8fd5a6;
+  --pub-green-soft: rgba(95, 197, 154, .14);
+  --pub-gold-soft: rgba(226, 194, 100, .14);
+  --pub-cream: #0b111c;
+  --pub-ink: #eee8da;
+  --pub-muted: #aab2c0;
+  --pub-line: rgba(226, 232, 240, .11);
+  --pub-danger-soft: rgba(240, 163, 157, .13);
+  --pub-cancel-soft: rgba(226, 232, 240, .08);
+  --bp-gold-ink: #e2c264;
+}
+
+/* ---- base ---------------------------------------------------------------- */
+:root[data-theme="dark"],
+:root[data-theme="dark"] body { background-color: var(--d-canvas); color: var(--d-ink); }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-heritage-shell { background: var(--d-canvas) !important; color: var(--d-ink); }
+:root[data-theme="dark"] ::selection { background: rgba(212, 175, 55, .35); color: #fff; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
+  color: var(--d-ink);
+}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(input, textarea)::placeholder { color: var(--d-ink-4) !important; opacity: 1; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .text-primary,
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .text-secondary { color: var(--d-green) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .bg-primary\/5,
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .bg-primary\/10 { background-color: rgba(95, 197, 154, .1) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .border-primary\/10,
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .border-primary\/20 { border-color: rgba(95, 197, 154, .22) !important; }
+
+/* ---- «المظهر» control ------------------------------------------------------ */
+@media screen {
+:root[data-theme="dark"] .theme-switch__label { color: var(--d-ink-3); }
+:root[data-theme="dark"] .theme-switch__track { background: rgba(0, 0, 0, .25); border-color: var(--d-line); }
+:root[data-theme="dark"] .theme-switch__opt { color: var(--d-ink-3); }
+:root[data-theme="dark"] .theme-switch__opt:hover { color: var(--d-ink); }
+:root[data-theme="dark"] .theme-switch__opt.is-active {
+  background: var(--d-gold-soft); color: var(--d-gold);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .38);
+}
+:root[data-theme="dark"] .theme-hdr__btn { background: var(--d-raised); color: var(--d-ink-2); }
+:root[data-theme="dark"] .theme-hdr__btn:hover,
+:root[data-theme="dark"] .theme-hdr__btn[aria-expanded="true"] { background: var(--d-raised-2); color: var(--d-gold); }
+:root[data-theme="dark"] .theme-hdr__menu { background: var(--d-surface); color: var(--d-ink); border-color: var(--d-line); box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+:root[data-theme="dark"] .theme-hdr__title,
+:root[data-theme="dark"] .theme-hdr__item small { color: var(--d-ink-3); }
+:root[data-theme="dark"] .theme-hdr__item:hover { background: var(--d-raised); }
+:root[data-theme="dark"] .theme-hdr__item.is-active { background: var(--d-gold-soft); color: var(--d-gold); }
+
+/* ---- accents that stay bright on purpose ------------------------------------ */
+/* the selected period on the dark pulse hero keeps its cream pill */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .ph-seg button.on { background: #f3ead2 !important; color: #0d2418 !important; }
+/* demo notice */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m):not(#_x) .demo-banner { background: #3a2c0c !important; color: #f6e7b0 !important; border-color: rgba(226, 194, 100, .35) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m):not(#_x) .demo-banner :is(.demo-banner__text, .demo-banner__long, .demo-banner__short) { color: #f6e7b0 !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m):not(#_x) .demo-banner__exit { background: #e2c264 !important; color: #1d1604 !important; }
+}
+
+/* ---- dna kit tones: the kit's own dark scope (.dna-dark), plus brighter ink tones
+   for charts (donut, spark, rings) so no segment sinks into the surface ---------- */
+@media screen {
+:root[data-theme="dark"] [data-dna-tone] {
+  --t-bg: color-mix(in srgb, var(--t-fg) 20%, var(--d-surface));
+  --t-fgc: color-mix(in srgb, var(--t-fg) 55%, #ffffff);
+}
+:root[data-theme="dark"] [data-dna-tone='accent'] { --t-fg: #4fb39a; }
+:root[data-theme="dark"] [data-dna-tone='slate'] { --t-fg: #8d9ba3; }
+:root[data-theme="dark"] [data-dna-tone='sand'] { --t-fg: #c19a5b; }
+:root[data-theme="dark"] [data-dna-tone='sky'] { --t-fg: #5aa3cc; }
+:root[data-theme="dark"] [data-dna-tone='danger'] { --t-fg: #d0645c; }
+:root[data-theme="dark"] [data-dna-tone='warn'] { --t-fg: #d19a35; }
+:root[data-theme="dark"] [data-dna-tone='info'] { --t-fg: #5aa3cc; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .dna-hubt { border-color: color-mix(in srgb, var(--t-fg) 35%, transparent) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .dna-hubn[data-state='attention'] .dna-hubv { background: #b04a43 !important; color: #fff !important; }
+}
+
+}
+
+/* ---- charts (recharts) ------------------------------------------------------ */
+@media screen {
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-default-tooltip {
+  background-color: #1a2436 !important; border-color: var(--d-line-strong) !important; color: var(--d-ink) !important;
+}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-tooltip-label { color: var(--d-ink) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-cartesian-axis-tick-value,
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-legend-item-text { fill: var(--d-ink-3) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-legend-item-text { color: var(--d-ink-3) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-cartesian-grid :is(line, path) { stroke: rgba(226, 232, 240, .08) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-cartesian-axis-line,
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-cartesian-axis-tick-line { stroke: rgba(226, 232, 240, .14) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-pie-sector path[stroke="#fff"],
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .recharts-pie-sector path[stroke="#ffffff"] { stroke: var(--d-surface) !important; }
+/* toasts */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [data-sonner-toast]:not([data-rich-colors="true"]) {
+  background: #1a2436 !important; color: var(--d-ink) !important; border-color: var(--d-line-strong) !important;
+}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [data-sonner-toast] [data-description] { color: var(--d-ink-3) !important; }
+/* native form controls follow the scheme */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) select option { background: #141c2b; color: var(--d-ink); }
+}

@@ -3,7 +3,7 @@
    - One calm canvas (no ruled/grid background).
    - Phones: compact header with the screen title + glass bottom tab bar;
      the floating buttons over content move into the header / tab bar / drawer.
-   - Dark appearance that follows the device.
+   - Appearance follows the device unless the user picks one (see section 3).
    iPhone Duo keeps its own dock (src/duo-pattern.css); nothing here applies there.
    ===================================================================== */
 
@@ -117,8 +117,11 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
   html:not([data-device="duo"]) body:has(.safe-area-drawer-overlay) .phone-tabbar { visibility: hidden; }
 }
 
-/* ---- 3. always light: a white canvas reads better than the device dark mode -- */
-:root { color-scheme: light; }
+/* ---- 3. appearance: «تلقائي» follows the device, or the user's «نهاري» / «ليلي».
+   index.html sets html[data-theme] before first paint; the dark palette lives in
+   src/design/theme-dark.css. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ---- 4. cart-add toast never blocks the next tap ------------------------------ */
 [data-sonner-toast].cart-add-toast { pointer-events: none; }

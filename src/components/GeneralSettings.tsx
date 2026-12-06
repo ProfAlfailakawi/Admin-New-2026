@@ -40,7 +40,9 @@ import {
   ShieldCheck,
   Archive,
   Stethoscope,
+  Palette,
 } from "lucide-react";
+import { ThemeSegmented } from "./ui/ThemeSwitcher";
 import { motion } from "motion/react";
 import LogoEngine from "./ui/LogoEngine";
 import SmartIconGuide from "./ui/SmartIconGuide";
@@ -4131,6 +4133,18 @@ const GeneralSettings: React.FC<Props> = ({
     <div className="space-y-6 text-right" dir="rtl">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 md:p-4">
         <div className="lg:col-span-2 space-y-6">
+          {/* Appearance: auto (follows the device) / light / dark, saved on this device */}
+          <section className="theme-settings-card bg-white rounded-2xl shadow-sm border border-slate-200/60 p-3 md:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <Palette size={20} className="text-secondary shrink-0" />
+              <div className="min-w-0">
+                <h2 className="font-bold">المظهر</h2>
+                <p className="text-xs text-slate-500">تلقائي يتبع وضع جهازك، أو اختر نهاري أو ليلي لهذا الجهاز.</p>
+              </div>
+            </div>
+            <ThemeSegmented className="theme-switch--settings" />
+          </section>
+
           {/* Profile Settings */}
           <section className="bp-acc bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden">
             <button
