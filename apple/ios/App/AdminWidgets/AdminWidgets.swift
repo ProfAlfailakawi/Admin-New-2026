@@ -5,6 +5,9 @@ import SwiftUI
 struct AdminWidgetsBundle: WidgetBundle {
     var body: some Widget {
         AdminTodayWidget()
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) { AdminLiveActivity() }
+        #endif
     }
 }
 

@@ -122,5 +122,7 @@
 	<true/>
 	<key>AdminSharedKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.dralfailakawi.alturath.admin.shared</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>
