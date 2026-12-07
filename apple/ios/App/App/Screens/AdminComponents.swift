@@ -54,7 +54,7 @@ struct AdminHost<Content: View>: View {
             if !showWeb {
                 native { toggle(true, record: $0) }
                     .background(KitTheme.background.ignoresSafeArea())
-                    .transition(.opacity)
+                    .transition(KitMotion.page(reduce: reduceMotion))
             }
         }
         .overlay(alignment: .bottomLeading) {
@@ -77,7 +77,7 @@ struct AdminHost<Content: View>: View {
     private func toggle(_ web: Bool, record: String?) {
         KitHaptics.select()
         if web, let record { AdminDeepLink.search(record) }
-        withAnimation(KitMotion.animation(KitMotion.quick, reduce: reduceMotion)) { showWeb = web }
+        withAnimation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion)) { showWeb = web }
         // Back from the page: what the person did there (edit, pay, delete) is read again.
         if !web { Task { await AdminNative.shared.refresh() } }
     }
@@ -114,17 +114,25 @@ struct AdminContent: View {
     var stopsAtBottomBar = false
     var ignoredEdges: Edge.Set = [.top, .bottom]
     var embedded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let screen = AdminScreen.screen(for: id, role: native.role) {
-            AdminHost(placement: placement, stopsAtBottomBar: stopsAtBottomBar, ignoredEdges: ignoredEdges) { openWeb in
-                AdminScreens.view(screen, openWeb: openWeb, embedded: embedded)
+        // A calm change between native and web (and between screens): a soft fade, none when Reduce Motion is on.
+        Group {
+            if let screen = AdminScreen.screen(for: id, role: native.role) {
+                AdminHost(placement: placement, stopsAtBottomBar: stopsAtBottomBar, ignoredEdges: ignoredEdges) { openWeb in
+                    AdminScreens.view(screen, openWeb: openWeb, embedded: embedded)
+                }
+                .id(screen)
+                .transition(KitMotion.page(reduce: reduceMotion))
+            } else {
+                WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                    .ignoresSafeArea(edges: ignoredEdges)
+                    .transition(KitMotion.page(reduce: reduceMotion))
             }
-            .id(screen)
-        } else {
-            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
-                .ignoresSafeArea(edges: ignoredEdges)
         }
+        .animation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion), value: native.role)
+        .animation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion), value: id)
     }
 }
 

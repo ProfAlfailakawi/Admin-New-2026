@@ -65,7 +65,8 @@ final class AdminCompanion {
         lastSignature = ""
         waNeedsSupport = nil
         WidgetCenter.shared.reloadAllTimelines()
-        CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [Self.spotlightDomain]) { _ in }
+        KitSpotlight.clear(domain: Self.spotlightDomain)
+        ShellContinuity.shared.stop()
     }
 
     // MARK: Links
@@ -103,19 +104,21 @@ final class AdminCompanion {
     // MARK: Spotlight
 
     private func indexSpotlight(_ s: AdminSnapshot) {
+        // Only the number and the state: a customer's name and the amount never enter the system-wide index.
         var items: [CSSearchableItem] = []
         for r in s.invoices.prefix(30) {
             let a = CSSearchableItemAttributeSet(contentType: .content)
-            a.title = (r.isOrder ? "طلب " : "فاتورة ") + r.id + (r.customerName.isEmpty ? "" : " — " + r.customerName)
-            a.contentDescription = [AdminLogic.money(r.total), StateChip.title(r.state)].joined(separator: " · ")
-            a.keywords = [r.id, r.customerName].filter { !$0.isEmpty }
+            a.title = (r.isOrder ? "طلب " : "فاتورة ") + r.id
+            a.contentDescription = StateChip.title(r.state)
+            a.keywords = [r.id]
             let it = CSSearchableItem(uniqueIdentifier: Self.recordPrefix + r.id, domainIdentifier: Self.spotlightDomain, attributeSet: a)
             it.expirationDate = Date().addingTimeInterval(7 * 24 * 3600)
             items.append(it)
         }
-        // Only what the current person has: the previous list goes first.
-        CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [Self.spotlightDomain]) { _ in
-            if !items.isEmpty { CSSearchableIndex.default().indexSearchableItems(items) { _ in } }
+        // Only what the current person has: the previous list goes first (an empty list clears the domain).
+        let index = CSSearchableIndex.default()
+        index.deleteSearchableItems(withDomainIdentifiers: [Self.spotlightDomain]) { _ in
+            if !items.isEmpty { index.indexSearchableItems(items) { _ in } }
         }
     }
 }
