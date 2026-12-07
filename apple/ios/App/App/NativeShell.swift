@@ -163,12 +163,12 @@ final class ShellModel: ObservableObject {
         return ShellContinuity.shared.continueActivity(activity)
     }
 
-    /// The page's theme choice (account menu): «فاتح» is the default, «تلقائي» follows the
+    /// The page's theme choice (account menu): «تلقائي» (the default) follows the
     /// device. The native bars follow it so they never disagree with the page. Under
     /// «تلقائي» the window stays unspecified, so the page's prefers-color-scheme keeps tracking.
     private var appliedThemePref = ""
     private func applyTheme(_ pref: String?) {
-        let p = pref ?? "light"
+        let p = pref ?? "auto"
         let style: UIUserInterfaceStyle = p == "dark" ? .dark : p == "auto" ? .unspecified : .light
         let windows = bridge.viewIfLoaded?.window?.windowScene?.windows ?? []
         guard p != appliedThemePref || windows.contains(where: { $0.overrideUserInterfaceStyle != style }) else { return }
@@ -265,13 +265,19 @@ enum ShellScript {
         try { window.dispatchEvent(new CustomEvent('native-shell-place', { detail: p || '' })); } catch (e) {}
         schedule();
       }
+      // Signed out the page publishes no __nativeNav (so no themePref): read the saved choice itself,
+      // «تلقائي» (no saved choice) follows the device. The login screen is never forced light.
+      function storedTheme() {
+        try { var t = localStorage.getItem('ktk_theme'); if (t === 'light' || t === 'dark') return t; } catch (e) {}
+        return 'auto';
+      }
       function read() {
         var n = window.__nativeNav || {};
         var items = Array.isArray(n.items) ? n.items : [];
         return { dock: items.map(function (i) { return { id: String(i.id), label: String(i.label || i.id), badge: Number(i.badge) || 0,
                    symbol: String(i.symbol || 'square.grid.2x2'), tab: !!i.tab, group: String(i.group || '') }; }),
                  active: items.length ? (n.active || null) : null,
-                 themePref: n.themePref || null, search: !!n.search };
+                 themePref: n.themePref || storedTheme(), search: !!n.search };
       }
       var last = '', timer = 0;
       function send() {
@@ -482,6 +488,7 @@ enum ShellSymbols {
 struct ShellRoot: View {
     @ObservedObject var model: ShellModel
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var curtain = true
 
@@ -498,8 +505,8 @@ struct ShellRoot: View {
             }
             if curtain {
                 LaunchCurtain()
-                    .transition(.asymmetric(insertion: .identity,
-                                            removal: .opacity.combined(with: .scale(scale: 1.08))))
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .identity,
+                                                                     removal: .opacity.combined(with: .scale(scale: 1.08))))
                     .zIndex(1)
             }
         }
@@ -507,13 +514,13 @@ struct ShellRoot: View {
         .onAppear { lift(after: 15) }   // never hold the page hostage
         .tint(Color("ShellAccent"))
         .environment(\.layoutDirection, .rightToLeft)
-        .environment(\.locale, Locale(identifier: "ar"))
+        .environment(\.locale, Locale(identifier: "ar-u-nu-latn"))
     }
 
     private func lift(after delay: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard curtain else { return }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) { curtain = false }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.9)) { curtain = false }
         }
     }
 }
@@ -687,6 +694,7 @@ private struct GlassCircle: ViewModifier {
 /// iPad, Mac and Duo open: a sidebar with every destination.
 struct SplitShell: View {
     @ObservedObject var model: ShellModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var hingeSidebarWidth: CGFloat?
     @State private var width: CGFloat = 0
@@ -728,9 +736,9 @@ struct SplitShell: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .bottom) {
                     if visibility == .detailOnly {
-                        SidebarButton { withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }
+                        SidebarButton { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .all } }
                             .padding(16)
-                            .transition(.scale.combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
                     }
                 }
         }
@@ -765,7 +773,7 @@ struct SplitShell: View {
         if id != ShellScript.accountID && id == model.active { return }
         selectionHaptic()
         model.openDestination(id)
-        if overlaysPage { withAnimation(.easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+        if overlaysPage { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .detailOnly } }
     }
 }
 
