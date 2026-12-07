@@ -25,6 +25,8 @@ final class WAThreadModel: ObservableObject {
     let phone: String
     let thread = KitResource<WAThread>()
     @Published var sending = false
+    /// A mode / close / rating request is running: a second tap on any of them is ignored until it answers.
+    @Published var acting = false
     @Published var notice: String?
     private var native: AdminNative { AdminNative.shared }
 
@@ -81,6 +83,8 @@ final class WAThreadModel: ObservableObject {
     func requestRating() async { await act("/request-rating", [:], done: "أُرسل طلب التقييم.") }
 
     private func act(_ path: String, _ body: [String: Any], done: String) async {
+        guard !acting else { return }
+        acting = true; defer { acting = false }
         do {
             try await native.api.sendIgnoringBody("POST", base + path, json: body)
             KitHaptics.success()
@@ -265,10 +269,10 @@ struct WAThreadView: View {
                 Menu {
                     Button { Task { await model.setMode(!current.isHuman) } } label: {
                         Label(current.isHuman ? "رجّعها للبوت" : "استلمها بشرياً", systemImage: current.isHuman ? "bolt.horizontal" : "person.fill")
-                    }
-                    Button { confirmRating = true } label: { Label("اطلب تقييماً", systemImage: "star") }
+                    }.disabled(model.acting)
+                    Button { confirmRating = true } label: { Label("اطلب تقييماً", systemImage: "star") }.disabled(model.acting)
                     if let tel = AdminLogic.telURL(current.phone) { Button { AdminOpen.url(tel) } label: { Label("اتصال", systemImage: "phone") } }
-                    Button(role: .destructive) { confirmClose = true } label: { Label("أغلق المحادثة", systemImage: "xmark.circle") }
+                    Button(role: .destructive) { confirmClose = true } label: { Label("أغلق المحادثة", systemImage: "xmark.circle") }.disabled(model.acting)
                     Divider()
                     Button { openWeb() } label: { Label("افتح الدعم في الويب", systemImage: "safari") }
                 } label: { Image(systemName: "ellipsis.circle") }

@@ -28,7 +28,7 @@ enum AdminConfig {
             surface: ("#FFFFFF", "#1B2538"), surfaceRaised: ("#EEF2F0", "#243049"),
             separator: ("#DFE5E2", "#2E3B55"),
             textPrimary: ("#0F1B14", "#EEF2F7"), textSecondary: ("#52605A", "#A9B4C7"),
-            success: ("#1F7A45", "#5FBF86"), warning: ("#A86100", "#E8B04A"),
+            success: ("#1F7A45", "#5FBF86"), warning: ("#8F5200", "#E8B04A"),
             danger: ("#B3261E", "#F28B82"), info: ("#1D5FA8", "#8DB8E8"))
     }
 }
@@ -225,11 +225,13 @@ final class AdminNative: ObservableObject {
     private var feedIsStale: Bool { if case .loaded(_, true, _) = feed.state { return true }; return false }
 
     private func readSnapshot() async throws -> AdminSnapshot {
-        guard let webView = ShellModel.shared.bridge.webView else { throw KitError.offline }
+        // The page not being ready is not a network problem: say what it is (the device may be online).
+        let notReady = KitError.server(0, KitConfig.say("الصفحة لم تجهز بعد. حاول بعد لحظة.", "The page is not ready yet. Try again in a moment."))
+        guard let webView = ShellModel.shared.bridge.webView else { throw notReady }
         let any: Any?
         do { any = try await webView.callAsyncJavaScript(AdminWebTransport.snapshotScript, arguments: [:], in: nil, contentWorld: .page) }
-        catch { throw KitError.offline }
-        guard let text = any as? String else { throw KitError.offline }
+        catch { throw notReady }
+        guard let text = any as? String else { throw notReady }
         guard let s = AdminSnapshot.decode(text) else { throw KitError.decoding("snapshot") }
         return s
     }

@@ -252,8 +252,12 @@ struct FilterChips<ID: Hashable>: View {
 /// Opens a link or a call (WhatsApp, phone) the way the system does.
 @MainActor
 enum AdminOpen {
+    nonisolated(unsafe) private static var lastOpened: (url: URL, at: Date)?
     static func url(_ url: URL?) {
         guard let url else { return }
+        // A double tap must not open the same chat or call twice: the same address within 1.5 s is ignored.
+        if let last = lastOpened, last.url == url, Date().timeIntervalSince(last.at) < 1.5 { return }
+        lastOpened = (url, Date())
         KitHaptics.tap()
         UIApplication.shared.open(url)
     }
