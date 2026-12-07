@@ -46,6 +46,8 @@ final class AdminCompanion {
     /// The Lock Screen's Live Activity: site orders waiting for payment and WhatsApp conversations that need a person (counts only).
     private func syncLive() {
         guard let pending = lastPending else { return }
+        // An admin's inbox is not read yet (a cold start): an empty site queue alone must not end a running activity with a false «nothing waits».
+        if lastRole == "admin", waNeedsSupport == nil, pending == 0 { return }
         AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waNeedsSupport : nil, role: lastRole)
     }
 
