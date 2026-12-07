@@ -93,14 +93,17 @@ struct AdminTodayView: View {
     private var signedOut: some View { Text("افتح إدارة التراث").font(.footnote.weight(.semibold)).foregroundStyle(.white) }
 
     private var inline: some View {
-        if let b { Text("اليوم \(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر") } else { Text("إدارة التراث") }
+        // The day's counts stay off a locked Lock Screen (the person's setting for sensitive widget content).
+        Group {
+            if let b { Text("اليوم \(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر").privacySensitive() } else { Text("إدارة التراث") }
+        }
     }
 
     private var circular: some View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Text("\(b?.pendingOrders ?? 0)").font(.title3.weight(.bold).monospacedDigit())
+                Text("\(b?.pendingOrders ?? 0)").font(.title3.weight(.bold).monospacedDigit()).privacySensitive()
                 Image(systemName: "bag").font(.caption2)
             }
         }
@@ -110,8 +113,9 @@ struct AdminTodayView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let b {
                 Text("اليوم").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Text(Self.money(b.todayPaidTotal)).font(.headline.monospacedDigit()).lineLimit(1)
-                Text("\(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر").font(.caption).lineLimit(1)
+                // The day's takings and counts stay off a locked Lock Screen.
+                Text(Self.money(b.todayPaidTotal)).font(.headline.monospacedDigit()).lineLimit(1).privacySensitive()
+                Text("\(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر").font(.caption).lineLimit(1).privacySensitive()
             } else { Text("إدارة التراث").font(.headline) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

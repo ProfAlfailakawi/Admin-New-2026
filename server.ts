@@ -9280,7 +9280,7 @@ async function sendApnsToToken(
   const topic = process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath.admin";
   const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
   const payload = JSON.stringify({
-    aps: { alert: { title, body }, sound: "default", "thread-id": String(data.alertType || "admin") },
+    aps: { alert: { title, body }, sound: "default", category: "ADMIN_ALERT", "thread-id": String(data.alertType || "admin") },
     ...data,
   });
   return new Promise((resolve) => {
