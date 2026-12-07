@@ -14,6 +14,8 @@ final class AdminCompanion {
     private static let recordPrefix = "alturath.rec:"
     private var waNeedsSupport: Int?
     private var lastSignature = ""
+    private var lastPending: Int?
+    private var lastRole: String?
 
     /// The quick actions: the screens the native shell has, first, then the rest in the page's order.
     nonisolated static func prioritized(_ list: [ShellNavItem]) -> [ShellNavItem] {
@@ -35,13 +37,25 @@ final class AdminCompanion {
             AdminShared.writeBriefing(b)
             WidgetCenter.shared.reloadAllTimelines()
         }
+        lastPending = AdminLogic.pendingOrders(s).count
+        lastRole = role.rawValue
+        syncLive()
         indexSpotlight(s)
+    }
+
+    /// The Lock Screen's Live Activity: site orders waiting for payment and WhatsApp conversations that need a person (counts only).
+    private func syncLive() {
+        guard let pending = lastPending else { return }
+        // An admin's inbox is not read yet (a cold start): an empty site queue alone must not end a running activity with a false «nothing waits».
+        if lastRole == "admin", waNeedsSupport == nil, pending == 0 { return }
+        AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waNeedsSupport : nil, role: lastRole)
     }
 
     /// The WhatsApp inbox count (admin only), for the widget.
     func updateInbox(needsSupport: Int) {
         guard AdminNative.shared.role == .admin else { return }
         waNeedsSupport = needsSupport
+        syncLive()
         if var b = AdminShared.readBriefing(), b.needsSupport != needsSupport {
             b.needsSupport = needsSupport
             AdminShared.writeBriefing(b)
@@ -61,6 +75,8 @@ final class AdminCompanion {
 
     /// Signed out (or another account): nothing of the last person remains outside the app.
     func forget() {
+        AdminLive.shared.forget()
+        lastPending = nil; lastRole = nil
         AdminShared.clear()
         lastSignature = ""
         waNeedsSupport = nil
