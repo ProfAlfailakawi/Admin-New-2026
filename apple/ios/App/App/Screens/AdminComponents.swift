@@ -31,6 +31,7 @@ enum AdminScreen: String, CaseIterable, Identifiable {
     }
 }
 
+#if os(iOS)
 // MARK: - A native screen laid over the web view that stays underneath it
 
 /// The web view is never taken out of the window (sign-in, print, downloads, the Duo geometry bridge and the
@@ -83,6 +84,8 @@ struct AdminHost<Content: View>: View {
     }
 }
 
+#endif
+
 /// Asks the page's own invoice log to search for one number, the way a push notification does
 /// (`adminPushDeepLink`, read when the log mounts): the page goes elsewhere and back so it mounts again.
 @MainActor
@@ -105,6 +108,7 @@ enum AdminDeepLink {
     }
 }
 
+#if os(iOS)
 /// What a destination shows: the native screen when the signed-in role has one, else the page as before.
 struct AdminContent: View {
     @ObservedObject var model: ShellModel
@@ -171,6 +175,8 @@ struct AdminToolbar: ToolbarContent {
         }
     }
 }
+
+#endif
 
 // MARK: - Small building blocks
 
@@ -259,10 +265,19 @@ enum AdminOpen {
         if let last = lastOpened, last.url == url, Date().timeIntervalSince(last.at) < 1.5 { return }
         lastOpened = (url, Date())
         KitHaptics.tap()
+        #if canImport(UIKit)
         UIApplication.shared.open(url)
+        #else
+        NSWorkspace.shared.open(url)
+        #endif
     }
     static func copy(_ text: String) {
+        #if canImport(UIKit)
         UIPasteboard.general.string = text
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #endif
         KitHaptics.success()
     }
 }

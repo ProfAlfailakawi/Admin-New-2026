@@ -557,6 +557,9 @@ struct TabsShell: View {
         TabView(selection: Binding(get: { selection }, set: choose)) {
             ForEach(model.tabs) { item in
                 AdminContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
+                    // The first-use hint lives inside the page area of the tab on screen, above the bar:
+                    // it is a plain view (never a presentation), so it cannot cover the bar or hold back a sheet.
+                    .overlay(alignment: .bottom) { if selection == item.id { AppQuickAccessTipCard() } }
                     .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
                     .tag(item.id)
                     .badge(item.badge)
@@ -577,7 +580,6 @@ struct TabsShell: View {
                 morePath = NavigationPath([r.id])
             }
         }
-        .modifier(AppQuickAccessTipModifier())
     }
 
     private func choose(_ new: String) {
@@ -586,6 +588,8 @@ struct TabsShell: View {
             return
         }
         selection = new
+        // «المزيد» is what the hint points at: once it has been opened the hint is done for good.
+        if new == ShellScript.moreID { AppQuickAccessTipCard.done() }
         selectionHaptic()
         if new == ShellScript.moreID { morePath = NavigationPath() } else { model.openDestination(new) }
     }
@@ -905,17 +909,25 @@ enum ShellDebug {
 @available(iOS 17.0, *)
 private struct AppQuickAccessTip: Tip {
     var title: Text { Text("أقسام إضافية") }
-    var message: Text? { Text("انتقل بين الفواتير والمخزون وطلبات العملاء من أقسام التطبيق.") }
+    var message: Text? { Text("انتقل بين الفواتير والمخزون وطلبات العملاء من «المزيد».") }
     var image: Image? { Image(systemName: "ellipsis.circle") }
+    /// Shown once in the life of the install, whether or not it was closed.
+    var options: [TipOption] { [Tips.MaxDisplayCount(1)] }
 }
 
-private struct AppQuickAccessTipModifier: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
+/// The hint as an inline card at the bottom of the page area (TipKit's own card, with its close button).
+/// Closing it invalidates the tip (TipKit does that for an inline card); so does opening «المزيد».
+struct AppQuickAccessTipCard: View {
+    var body: some View {
         if #available(iOS 17.0, *) {
-            content.popoverTip(AppQuickAccessTip(), arrowEdge: .bottom)
-        } else {
-            content
+            TipView(AppQuickAccessTip())
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+                .frame(maxWidth: 520)
         }
+    }
+
+    static func done() {
+        if #available(iOS 17.0, *) { AppQuickAccessTip().invalidate(reason: .actionPerformed) }
     }
 }

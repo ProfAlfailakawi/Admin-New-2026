@@ -1,13 +1,35 @@
 # إدارة التراث for macOS
 
-Standalone macOS application with its own SwiftUI window, native navigation and menu commands, resizable desktop layout, and sandboxed WebKit session. It loads the existing first-party website at https://admin.alturathkw.shop; account access and business data continue to use the existing site and services.
+A real Mac app in one window, target `AlturathAdminMac` (bundle id `com.dralfailakawi.alturath.admin`, the same as the iPhone/iPad app, so one purchase covers both).
 
-The WebKit view keeps first-party and explicitly configured authentication domains in the app. Other HTTPS links open in the user's default browser. Debug and Release both use the system WebKit store so the user's sign-in state behaves consistently.
+## What is native and what is the site
 
-Build without signing:
+| Section | On the Mac |
+|---|---|
+| سجل الفواتير (`invoices-list`) | Native: log + open record, filters, totals, Quick Look, print, PDF export |
+| طلبات الموقع (`orders`) | Native: same screen over the site orders |
+| دعم واتساب (`whatsapp-support`, admin only) | Native: inbox + conversation, reply, human/bot, rating, close |
+| Everything else (dashboard, new invoice, customers, products, expenses, suppliers, AI, reports, settings) | The site, inside the same window |
+
+The sidebar lists the destinations the page itself publishes for the signed-in account (`window.__nativeNav`), so roles stay decided by the site. The native screens compile the iOS app's own files (`../ios/App/App/NativeKit`, `Screens/AdminNative.swift`, `Screens/Logic/AdminLogic.swift`, the models and rows of `AdminScreens.swift` / `WhatsAppScreens.swift`) and read the same data through the page (`window.__nativeData`): nothing is mocked. Editing, paying, converting and deleting stay in the site («افتح في الويب», ⇧⌘O).
+
+## Sign-in
+
+The site is Google-only and Google refuses its sign-in page inside an embedded web view. The Mac app answers the same `Capacitor.Plugins.SocialLogin` call the page already makes inside the iPhone app (`src/native-signin.ts`): `ASWebAuthenticationSession` runs Google's authorization-code flow with PKCE using the existing iOS OAuth client, the ID token goes back to the page, and the page's own `signInWithCredential` signs in to Firebase. No web or server change, no secret in the app.
+
+## Web container
+
+Arabic JavaScript dialogs, file choosers, popups as a child web view in a sheet, downloads through a save panel that starts in Downloads, printing (`window.print()` → the system print panel), and a navigation list applied to main-frame navigations only (`Sources/Logic/MacLogic.swift`): the site and its two Firebase Hosting names stay in the window, everything else opens in the default browser. The site does not use the camera or microphone, so the app has no such entitlement.
+
+## Keyboard
+
+⌘1…⌘9 sections · ⌘R refresh · ⌘F search · ⇧⌘O site/native · ⌘[ ⌘] back/forward · ⌘P print · ⇧⌘E export PDF · ⌘Y or Space Quick Look · ⌘, settings (theme: تلقائي / نهاري / ليلي, shared with the site).
+
+## Build and test
 
 ```sh
-xcodebuild -project apple/macos/AlturathAdminMac.xcodeproj -scheme AlturathAdminMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project apple/macos/AlturathAdminMac.xcodeproj -scheme AlturathAdminMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+cd apple/NativeTests && swift test   # includes MacLogicTests
 ```
 
-This initial Mac target is build-verified before App Store Connect submission.
+Entitlements: App Sandbox, outgoing network, user-selected files (save/open panels), printing. The marketing version follows the iOS app's.
