@@ -1,0 +1,23 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 60; objects = {
+4B2881DD50BA65E624C96FA6 = {isa = PBXBuildFile; fileRef = 307E15C52E3D762DD5511F26; };
+1FAE41B37B7F919151477547 = {isa = PBXBuildFile; fileRef = DEE2D5466D26F6A238BF70AE; };
+307E15C52E3D762DD5511F26 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlturathAdminMacApp.swift; sourceTree = "<group>"; };
+8EFE9037E5F2361D4837BC60 = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AlturathAdminMac.entitlements; sourceTree = "<group>"; };
+DEE2D5466D26F6A238BF70AE = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+AF0A9E9B33317448389F1390 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = AlturathAdminMac-Info.plist; sourceTree = "<group>"; };
+3B1F2C4FA6E98D627BCD0162 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AlturathAdminMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+311138320C311C606C204B36 = {isa = PBXGroup; children = (307E15C52E3D762DD5511F26, 8EFE9037E5F2361D4837BC60, DEE2D5466D26F6A238BF70AE, AF0A9E9B33317448389F1390, 4AB22A2D2CE9B270B84D6797, ); sourceTree = "<group>"; };
+4AB22A2D2CE9B270B84D6797 = {isa = PBXGroup; name = Products; children = (3B1F2C4FA6E98D627BCD0162, ); sourceTree = "<group>"; };
+8D8413D8F4686BC01FA1CD23 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (4B2881DD50BA65E624C96FA6, ); runOnlyForDeploymentPostprocessing = 0; };
+2EDD0C1BC7021D18FA01A084 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+39A35D81C0C78F779B9C7E62 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (1FAE41B37B7F919151477547, ); runOnlyForDeploymentPostprocessing = 0; };
+564874E167AA209E9430A755 = {isa = PBXNativeTarget; buildConfigurationList = 2F399ACD8AD91FA1E24AF9A2; buildPhases = (8D8413D8F4686BC01FA1CD23, 2EDD0C1BC7021D18FA01A084, 39A35D81C0C78F779B9C7E62, ); buildRules = (); dependencies = (); name = AlturathAdminMac; productName = AlturathAdminMac; productReference = 3B1F2C4FA6E98D627BCD0162; productType = "com.apple.product-type.application"; };
+99D615A767D0120BE092753E = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; TargetAttributes = {564874E167AA209E9430A755 = {CreatedOnToolsVersion = 27.0; }; }; }; buildConfigurationList = 4DE0CAD27B0F9B6FA92E00D4; compatibilityVersion = "Xcode 15.0"; developmentRegion = ar; hasScannedForEncodings = 0; knownRegions = (ar, en, Base, ); mainGroup = 311138320C311C606C204B36; productRefGroup = 4AB22A2D2CE9B270B84D6797; projectDirPath = ""; projectRoot = ""; targets = (564874E167AA209E9430A755, ); };
+26E3FA67CBC9F414B46EA360 = {isa = XCBuildConfiguration; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; }; name = Debug; };
+CACD2BCFC30C5650851D87A7 = {isa = XCBuildConfiguration; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; }; name = Release; };
+19EFE1DFE79D3ABD88955EF6 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = AlturathAdminMac.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = AlturathAdminMac-Info.plist; MACOSX_DEPLOYMENT_TARGET = 14.0; MARKETING_VERSION = 1.0.8; PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin; PRODUCT_NAME = AlturathAdminMac; SDKROOT = macosx; SWIFT_VERSION = 5.0; }; name = Debug; };
+9EB4938AAEF743D5FC086447 = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_ENTITLEMENTS = AlturathAdminMac.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = AlturathAdminMac-Info.plist; MACOSX_DEPLOYMENT_TARGET = 14.0; MARKETING_VERSION = 1.0.8; PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin; PRODUCT_NAME = AlturathAdminMac; SDKROOT = macosx; SWIFT_VERSION = 5.0; }; name = Release; };
+4DE0CAD27B0F9B6FA92E00D4 = {isa = XCConfigurationList; buildConfigurations = (26E3FA67CBC9F414B46EA360, CACD2BCFC30C5650851D87A7, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+2F399ACD8AD91FA1E24AF9A2 = {isa = XCConfigurationList; buildConfigurations = (19EFE1DFE79D3ABD88955EF6, 9EB4938AAEF743D5FC086447, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+}; rootObject = 99D615A767D0120BE092753E; }
