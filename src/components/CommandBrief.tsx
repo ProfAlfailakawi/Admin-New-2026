@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AppState } from '../types';
 import { getKitchenNowDecision, getKuwaitiSeasonalMove } from '../lib/ai-engine';
 import { getProductQualityReport } from '../lib/command-quality';
 import { cn, safeFormatCurrency, formatKuwaitiTimeOnly } from '../lib/utils';
-import { buildTodayReceipt } from '../lib/todayReceipt';
+import { buildTodayReceipt, kuwaitDayKey } from '../lib/todayReceipt';
 import { AlertCircle, Target, Users, TrendingUp, Zap, ShieldAlert, ChevronDown, ChevronUp, Coffee, Sun, Utensils } from 'lucide-react';
 
 interface Props {
@@ -204,10 +204,18 @@ export function CommandBrief({ data, dateFilter = 'day', onNavigate, partnerMode
     return lines.slice(0, 6); // Max 6 lines
   }, [data, dateFilter]);
 
-  const receipt = useMemo(() => buildTodayReceipt(data.invoices), [data.invoices]);
+  // The Kuwait day: checked every minute, so the date and the receipt roll over at midnight on an open dashboard.
+  const [dayKey, setDayKey] = useState(() => kuwaitDayKey());
+  useEffect(() => {
+    const tick = () => setDayKey((prev) => { const next = kuwaitDayKey(); return next === prev ? prev : next; });
+    const id = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  const receipt = useMemo(() => buildTodayReceipt(data.invoices, new Date(), data.products), [data.invoices, data.products, dayKey]);
   const todayLabel = useMemo(
     () => new Intl.DateTimeFormat('ar-KW-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kuwait' }).format(new Date()),
-    [],
+    [dayKey],
   );
   const lastAtLabel = receipt.lastAt ? formatKuwaitiTimeOnly(receipt.lastAt) : '—';
   const canOpenPriority = !partnerMode && !!onNavigate;
@@ -257,7 +265,7 @@ export function CommandBrief({ data, dateFilter = 'day', onNavigate, partnerMode
         {!partnerMode && (
           <div className="cb-receipt__cell">
             <span className="cb-receipt__label">مبيعات اليوم</span>
-            <span className="cb-receipt__value">{safeFormatCurrency(receipt.total)} <small>د.ك</small></span>
+            <span className="cb-receipt__value"><span className="cb-receipt__num">{safeFormatCurrency(receipt.total)}</span> <small>د.ك</small></span>
           </div>
         )}
         <div className="cb-receipt__cell">

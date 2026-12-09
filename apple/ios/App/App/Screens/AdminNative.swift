@@ -236,11 +236,6 @@ final class AdminNative: ObservableObject {
         return s
     }
 
-    /// A number asked for from outside (Spotlight): the page's own invoice log searches for it.
-    func focus(record id: String) { pendingRecord = id }
-    /// A record number asked for from outside; the invoice log takes it as its search.
-    @Published var pendingRecord: String?
-
     /// Open the web screen of this destination (the page keeps everything that writes).
     func openInWeb(_ destination: String) { ShellModel.shared.openDestination(destination) }
 }

@@ -86,10 +86,13 @@
 .cb-receipt__cell + .cb-receipt__cell{border-inline-start:1px dashed var(--aw-rule);padding-inline-start:10px}
 .cb-receipt__label{font-size:12px;font-weight:600;color:var(--aw-ink-2);white-space:nowrap}
 .cb-receipt__value{
-  font-size:18px;font-weight:800;color:var(--aw-ink);line-height:1.3;
+  /* Money is never cropped: it shrinks with the screen (320–375) and, if it still does not fit,
+     the currency wraps under the number; the number itself never breaks. */
+  font-size:clamp(14px,4.4vw,18px);font-weight:800;color:var(--aw-ink);line-height:1.3;
   font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1;
-  white-space:nowrap;overflow:hidden;text-overflow:clip;
+  white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:normal;
 }
+.cb-receipt__num{white-space:nowrap}
 .cb-receipt__value small{font-size:12px;font-weight:600;color:var(--aw-ink-2)}
 @media (prefers-reduced-motion:no-preference){
   /* يُطبع الإيصال مرّةً عند الفتح: ينزل من فتحة الدفتر، ثم تظهر الأرقام */
@@ -131,7 +134,11 @@ body:has(.cb-today) .ph .ph-prio{display:none!important}
   html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph::before{display:none!important}
 
   /* لا ترويستان: عنوان الصفحة في الترويسة العلوية، فبطل الصفحة (سطر الوصف) يتنحّى والمحتوى يبدأ أعلى */
-  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-experience-stack > .admin-page-hero{display:none!important}
+  /* The hero leaves the screen but its <h1> stays for screen readers (visually hidden, not display:none). */
+html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-experience-stack > .admin-page-hero{
+  position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;
+  overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;
+}
   html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-experience-stack{gap:12px!important}
   /* المقسّم (الفواتير / طلبات التطبيق): بعرض الشاشة ومضغوط، لا كبسولة عائمة في فراغ */
   html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child{
@@ -161,5 +168,15 @@ html body:not(#x):not(#y):not(#z) .dashboard-executive-shell .dashboard-tab-shel
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
 }
 
-/* ── 3. Type floor: nothing under 12px, anywhere ────────────────────────── */
-html body:not(#x):not(#y) :is(.text-\[7px\],.text-\[8px\],.text-\[9px\],.text-\[10px\],.text-\[11px\]){font-size:12px!important}
+/* ── 3. Type floor: nothing under 12px, anywhere except the invoice-entry / checkout page (its UI is
+   left exactly as it is, portals included: the whole page is skipped while it is open). ──────── */
+html body:not(#x):not(#y):not(:has(.invoice-new-page)) :is(.text-\[7px\],.text-\[8px\],.text-\[9px\],.text-\[10px\],.text-\[11px\]){font-size:12px!important}
+
+/* ── iPhone Duo closed: the native rail capsule already draws search / the bell (html[data-native-rail],
+   set by the app shell only while the tabs run down the side). The page hides its own copies so they
+   never double; everywhere else (web, Android, Duo open) nothing changes. */
+html[data-native-rail~="search"] [data-rail-dup="search"],
+html[data-native-rail~="bell"] [data-rail-dup="bell"]{display:none!important}
+
+/* Rail bar up (iPhone Duo closed): the web view already starts below it, so the page drops its own top safe gap. */
+html[data-duo-rail="1"]{--duo-native-safe-top:0px!important}

@@ -198,6 +198,18 @@ enum AdminRole: String, Codable {
 // MARK: - Logic
 
 enum AdminLogic {
+    /// An invoice or order number asked for from outside the page (Siri, Shortcuts, Spotlight): Arabic-Indic
+    /// digits read as Western, then only digits, Latin letters and «-», at most 32. Anything else opens nothing.
+    static func recordQuery(_ raw: String) -> String? {
+        let map: [Character: Character] = ["٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4", "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+                                           "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4", "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9"]
+        let q = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).map { map[$0] ?? $0 })
+        guard (1...32).contains(q.count),
+              q.unicodeScalars.allSatisfy({ ("0"..."9").contains($0) || ("A"..."Z").contains($0) || ("a"..."z").contains($0) || $0 == "-" })
+        else { return nil }
+        return q
+    }
+
     // MARK: Dates (Kuwait, like the web)
 
     static let kuwait = TimeZone(identifier: "Asia/Kuwait") ?? .current
@@ -860,3 +872,42 @@ enum AppLockPolicy {
         return now.timeIntervalSince(since) >= delay
     }
 }
+
+// MARK: - The web tab's rail capsule (iPhone Duo closed)
+
+/// When a web tab shows its navigation bar, only so the system can lift the rail's top capsule
+/// (search, alerts) above tabs set down the side. Pure, so it is tested without UIKit.
+enum ShellTabRail {
+    /// The tabs sit down the side only on positive evidence: a bar that is visible, in a window,
+    /// and taller than it is wide. Anything unknown (no bar, hidden, not laid out) is «not on the side».
+    static func tabsOnSide(barVisible: Bool, inWindow: Bool, width: Double, height: Double) -> Bool {
+        barVisible && inWindow && width > 0 && height > width
+    }
+    /// The tabs run along the bottom only on the same kind of evidence: visible, in a window, wider than
+    /// tall, and in the lower half of the screen. Never derived as «not on the side».
+    static func tabsAtBottom(barVisible: Bool, inWindow: Bool, width: Double, height: Double,
+                             minY: Double, midY: Double) -> Bool {
+        barVisible && inWindow && height > 0 && width > height && minY > midY
+    }
+    /// How many buttons the capsule draws.
+    static func drawn(search: Bool, alerts: Bool, extra: Int = 0) -> Int {
+        (search ? 1 : 0) + (alerts ? 1 : 0) + max(0, extra)
+    }
+    /// What the capsule draws, as the page reads it on html[data-native-rail] to hide its own copies
+    /// (header search, bell). Empty while the tabs are not on the side: the page keeps its own.
+    static func mark(tabsOnSide: Bool, search: Bool, bell: Bool) -> String {
+        guard tabsOnSide else { return "" }
+        return [search ? "search" : nil, bell ? "bell" : nil].compactMap { $0 }.joined(separator: " ")
+    }
+    /// The script that sets (or clears) that mark on the page. A mark means the rail bar is up: the page
+    /// sits below it (the web view is inset) and drops its own top safe gap under html[data-duo-rail="1"].
+    static func markScript(_ mark: String) -> String {
+        let safe = mark.filter { $0.isLetter || $0 == " " }
+        return safe.isEmpty
+            ? "(function(r){r.removeAttribute('data-native-rail');r.removeAttribute('data-duo-rail')})(document.documentElement)"
+            : "(function(r){r.setAttribute('data-native-rail','\(safe)');r.setAttribute('data-duo-rail','1')})(document.documentElement)"
+    }
+    /// The bar shows only with the tabs on the side AND at least one button to lift: never an empty band.
+    static func showsBar(tabsOnSide: Bool, drawn: Int) -> Bool { tabsOnSide && drawn > 0 }
+}
+
