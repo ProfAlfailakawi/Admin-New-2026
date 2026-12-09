@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10F2B00B1159E7202DCDD37 /* AdminQueueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D11E215516B93B870B2D35C /* AdminQueueWidget.swift */; };
+		E4EB9FC5F59FC29BEE87275E /* AdminWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */; };
+		A0A4AC0ADB5D10452D758BF2 /* AdminWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */; };
+		F822C7C5AAAD5114CEBDED49 /* InvoiceDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C35C501284EEC3E41A7A91FF /* InvoiceDocument.swift */; };
+		6F7AE2571DA738C52CF7A4E9 /* AdminIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5535B0E130295E9FCD04E6B1 /* AdminIntents.swift */; };
 		0DB4ED3BCBB48C42ECAC2446 /* ShellContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07217ADEE763D2937961006 /* ShellContinuity.swift */; };
 		110B5DC9FAB2BD4C4888D9B0 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
 		118F4E1EE2D00EBAEA19BDB9 /* AdminWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19C0728D08979B8A0192B410 /* AdminWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -75,6 +80,10 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0D11E215516B93B870B2D35C /* AdminQueueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminQueueWidget.swift; sourceTree = "<group>"; };
+		A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWidgetIntents.swift; sourceTree = "<group>"; };
+		C35C501284EEC3E41A7A91FF /* InvoiceDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvoiceDocument.swift; sourceTree = "<group>"; };
+		5535B0E130295E9FCD04E6B1 /* AdminIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminIntents.swift; sourceTree = "<group>"; };
 		02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatcher.swift; sourceTree = "<group>"; };
 		0CEE3A01CC0DC2267B3D9593 /* OfflineBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineBanner.swift; sourceTree = "<group>"; };
 		0E4CD13E3F6DFE12DE6CFCBA /* KitTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitTheme.swift; sourceTree = "<group>"; };
@@ -197,6 +206,8 @@
 		9D333768C58B2AFE8F3FACBB /* Screens */ = {
 			isa = PBXGroup;
 			children = (
+				5535B0E130295E9FCD04E6B1 /* AdminIntents.swift */,
+				C35C501284EEC3E41A7A91FF /* InvoiceDocument.swift */,
 				96C6A26679149E62E427803F /* AdminNative.swift */,
 				8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */,
 				BA675BB0D4C7B427D088CDE8 /* AdminScreens.swift */,
@@ -211,6 +222,7 @@
 		ADA44344E3B9EC411D33A7FF /* AdminWidgets */ = {
 			isa = PBXGroup;
 			children = (
+				0D11E215516B93B870B2D35C /* AdminQueueWidget.swift */,
 				BD4FA5B533F214BEDC02DB99 /* AdminWidgets.swift */,
 				1D3021468E226C8CD2631550 /* Info.plist */,
 				72FEE6C7074F0FAA17C5D249 /* AdminWidgets.entitlements */,
@@ -222,6 +234,7 @@
 		BE224AC9EE5877CEE4DE9FEA /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */,
 				DA66D2DAD495FA4B2E07582E /* AdminShared.swift */,
 				F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */,
 				5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */,
@@ -353,6 +366,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A0A4AC0ADB5D10452D758BF2 /* AdminWidgetIntents.swift in Sources */,
+				F822C7C5AAAD5114CEBDED49 /* InvoiceDocument.swift in Sources */,
+				6F7AE2571DA738C52CF7A4E9 /* AdminIntents.swift in Sources */,
 				BED86A6F05E4EA98FF599AC8 /* OfflineBanner.swift in Sources */,
 				66970D0902F466AF04B45B56 /* NetworkWatcher.swift in Sources */,
 				4C944B6079654DA2977D786C /* NativeShell.swift in Sources */,
@@ -387,6 +403,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10F2B00B1159E7202DCDD37 /* AdminQueueWidget.swift in Sources */,
+				E4EB9FC5F59FC29BEE87275E /* AdminWidgetIntents.swift in Sources */,
 				C45D6C166591E337A9EC884A /* AdminWidgets.swift in Sources */,
 				110B5DC9FAB2BD4C4888D9B0 /* AdminShared.swift in Sources */,
 				E82541222831DBDE48462563 /* AdminLive.swift in Sources */,

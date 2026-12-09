@@ -183,14 +183,7 @@ struct AdminToolbar: ToolbarContent {
 struct StateChip: View {
     let state: String
     var text: String?
-    static func title(_ state: String) -> String {
-        switch state {
-        case "paid": return "مدفوع"
-        case "failed": return "فشل"
-        case "cancelled": return "ملغي"
-        default: return "بانتظار الدفع"
-        }
-    }
+    static func title(_ state: String) -> String { AdminOutside.stateTitle(state) }
     static func tint(_ state: String) -> Color {
         switch state {
         case "paid": return KitTheme.success

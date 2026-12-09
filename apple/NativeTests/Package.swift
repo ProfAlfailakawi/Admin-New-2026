@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(name: "NativeKit", path: "Sources/NativeKit"),
         .target(name: "AdminLogic", path: "Sources/AdminLogic"),
-        // The Mac app's own decisions (navigation list, Google sign-in requests, invoice paging): apple/macos/Sources/Logic.
+        // The Mac app's own decisions (navigation list, Google sign-in requests): apple/macos/Sources/Logic.
         .target(name: "MacLogic", path: "Sources/MacLogic"),
         .testTarget(name: "NativeCoreTests", dependencies: ["NativeKit", "AdminLogic", "MacLogic"], path: "Tests/NativeCoreTests"),
     ]

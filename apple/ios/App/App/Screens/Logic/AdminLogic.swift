@@ -461,3 +461,140 @@ enum WALogic {
     static func unreadTotal(_ list: [WAConversation]) -> Int { list.reduce(0) { $0 + $1.unreadCount } }
     static func needsSupportCount(_ list: [WAConversation]) -> Int { list.filter(\.needsSupport).count }
 }
+
+// MARK: - The invoice as a document (iOS Quick Look and the Mac's print/export share it)
+
+/// How an invoice's lines fall on A4 pages: whole rows only, the totals never alone without context when avoidable.
+enum InvoicePaging {
+    struct Page: Equatable {
+        var lines: Range<Int>
+        var showsHeader: Bool
+        var showsTotals: Bool
+    }
+
+    /// - firstCapacity: rows that fit under the header block on page 1 when the totals are NOT on that page.
+    /// - otherCapacity: rows on a continuation page without totals.
+    /// - totalsRows: how many rows of height the totals block takes.
+    static func pages(lineCount: Int, firstCapacity: Int, otherCapacity: Int, totalsRows: Int) -> [Page] {
+        let first = max(1, firstCapacity), other = max(1, otherCapacity), tail = max(0, totalsRows)
+        var out: [Page] = []
+        var start = 0
+        var capacity = first
+        while true {
+            let remaining = lineCount - start
+            if remaining == 0 || remaining + tail <= capacity {
+                out.append(Page(lines: start..<lineCount, showsHeader: out.isEmpty, showsTotals: true))
+                return out
+            }
+            let take = min(remaining, capacity)
+            out.append(Page(lines: start..<(start + take), showsHeader: out.isEmpty, showsTotals: false))
+            start += take
+            capacity = other
+        }
+    }
+
+    /// A file name the Finder accepts for an invoice number.
+    static func fileName(for id: String, isOrder: Bool) -> String {
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t").union(.controlCharacters)
+        let clean = String(String.UnicodeScalarView(id.unicodeScalars.filter { !bad.contains($0) })).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return (isOrder ? "طلب-" : "فاتورة-") + (clean.isEmpty ? "بدون-رقم" : String(clean.prefix(80))) + ".pdf"
+    }
+}
+
+// MARK: - Outside the app: Shortcuts, Siri, Spotlight (what an invoice may show of itself there)
+//
+// An invoice or order seen outside the app carries its kind, number, date and state: never the customer's
+// name or phone, never an amount. Searching from outside matches the number only, for the same reason.
+
+enum AdminOutside {
+    /// The screens a shortcut may open. The page still decides what each person may see (AdminShared.allowedDestination).
+    enum Screen: String, CaseIterable {
+        case dashboard
+        case invoices = "invoices-list"
+        case newInvoice = "new-invoice"
+        case orders
+        case whatsapp = "whatsapp-support"
+        case customers
+
+        var title: String {
+            switch self {
+            case .dashboard: return "الرئيسية"
+            case .invoices: return "سجل الفواتير"
+            case .newInvoice: return "فاتورة جديدة"
+            case .orders: return "طلبات الموقع"
+            case .whatsapp: return "دعم واتساب"
+            case .customers: return "العملاء"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .dashboard: return "house"
+            case .invoices: return "doc.text"
+            case .newInvoice: return "doc.badge.plus"
+            case .orders: return "bag"
+            case .whatsapp: return "bubble.left.and.bubble.right"
+            case .customers: return "person.2"
+            }
+        }
+    }
+
+    /// Stable across launches and devices: the kind and the number the server gave.
+    static func entityID(_ r: AdminRecord) -> String { (r.isOrder ? "order:" : "invoice:") + r.id }
+
+    static func parse(entityID: String) -> (isOrder: Bool, number: String)? {
+        for (prefix, isOrder) in [("order:", true), ("invoice:", false)] where entityID.hasPrefix(prefix) {
+            let n = String(entityID.dropFirst(prefix.count))
+            return n.isEmpty ? nil : (isOrder, n)
+        }
+        return nil
+    }
+
+    /// Every invoice and order of the person's own reading, newest first, once each.
+    static func records(_ s: AdminSnapshot) -> [AdminRecord] {
+        var seen = Set<String>()
+        return (s.invoices + s.orders)
+            .filter { !$0.id.isEmpty && seen.insert(entityID($0)).inserted }
+            .sorted { ($0.when ?? .distantPast) > ($1.when ?? .distantPast) }
+    }
+
+    static func record(entityID: String, in s: AdminSnapshot) -> AdminRecord? {
+        records(s).first { Self.entityID($0) == entityID }
+    }
+
+    /// By number only (Arabic or Latin digits, any case): a customer's name is never a way in from outside.
+    static func matching(_ s: AdminSnapshot, query: String, limit: Int = 30) -> [AdminRecord] {
+        let q = AdminLogic.normalize(query)
+        guard !q.isEmpty else { return Array(records(s).prefix(limit)) }
+        let qd = AdminLogic.digits(query)
+        return Array(records(s).filter { r in
+            AdminLogic.normalize(r.id).contains(q) || (qd.count >= 2 && AdminLogic.digits(r.id).contains(qd))
+        }.prefix(limit))
+    }
+
+    static func title(_ r: AdminRecord) -> String { (r.isOrder ? "طلب " : "فاتورة ") + r.id }
+
+    static func stateTitle(_ state: String) -> String {
+        switch state {
+        case "paid": return "مدفوع"
+        case "failed": return "فشل"
+        case "cancelled": return "ملغي"
+        default: return "بانتظار الدفع"
+        }
+    }
+
+    private static let dayFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.calendar = AdminLogic.calendar; f.timeZone = AdminLogic.kuwait; f.locale = Locale(identifier: "ar-u-nu-latn")
+        f.dateFormat = "d MMMM yyyy"
+        return f
+    }()
+
+    /// «مدفوع · 9 ديسمبر 2026»: the state and the full date (Latin digits), nothing else.
+    static func subtitle(_ r: AdminRecord) -> String {
+        [stateTitle(r.state), r.when.map { dayFormatter.string(from: $0) }].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// The screen that lists this record.
+    static func destination(_ r: AdminRecord) -> String { r.isOrder ? Screen.orders.rawValue : Screen.invoices.rawValue }
+}

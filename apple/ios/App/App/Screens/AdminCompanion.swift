@@ -83,6 +83,7 @@ final class AdminCompanion {
         WidgetCenter.shared.reloadAllTimelines()
         KitSpotlight.clear(domain: Self.spotlightDomain)
         ShellContinuity.shared.stop()
+        InvoiceDocument.clean()
     }
 
     // MARK: Links
@@ -107,27 +108,38 @@ final class AdminCompanion {
     func handle(activity: NSUserActivity) -> Bool {
         guard activity.activityType == CSSearchableItemActionType,
               let raw = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, raw.hasPrefix(Self.recordPrefix) else { return false }
-        let id = String(raw.dropFirst(Self.recordPrefix.count))
-        ShellModel.shared.whenSignedIn {
-            guard AdminNative.shared.role != nil else { return }
-            ShellModel.shared.open("invoices-list")
-            // The native log is on top of the page; the number goes to the page's own search for «افتح في الويب».
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { AdminNative.shared.focus(record: id) }
-        }
+        let key = String(raw.dropFirst(Self.recordPrefix.count))
+        // Entries indexed before orders were indexed carry the bare invoice number.
+        if let parsed = AdminOutside.parse(entityID: key) { open(record: parsed.number, isOrder: parsed.isOrder) }
+        else { open(record: key, isOrder: false) }
         return true
+    }
+
+    /// One invoice or order (Spotlight, Shortcuts, Siri): its list opens with the number as the search. Opens only.
+    func open(record number: String, isOrder: Bool) {
+        ShellModel.shared.whenSignedIn {
+            guard let role = AdminNative.shared.role,
+                  let screen = AdminShared.allowedDestination(isOrder ? AdminOutside.Screen.orders.rawValue : AdminOutside.Screen.invoices.rawValue, role: role.rawValue)
+            else { return }
+            ShellModel.shared.open(screen)
+            // The native log is on top of the page; the number goes to the page's own search for «افتح في الويب».
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { AdminNative.shared.focus(record: number) }
+        }
     }
 
     // MARK: Spotlight
 
     private func indexSpotlight(_ s: AdminSnapshot) {
-        // Only the number and the state: a customer's name and the amount never enter the system-wide index.
+        // Only the number, the state and the date: a customer's name, phone and the amount never enter the system-wide index.
         var items: [CSSearchableItem] = []
-        for r in s.invoices.prefix(30) {
+        let recent = Array(s.invoices.prefix(30)) + Array(s.orders.prefix(20))
+        for r in recent where !r.id.isEmpty {
             let a = CSSearchableItemAttributeSet(contentType: .content)
-            a.title = (r.isOrder ? "طلب " : "فاتورة ") + r.id
-            a.contentDescription = StateChip.title(r.state)
+            a.title = AdminOutside.title(r)
+            a.contentDescription = AdminOutside.subtitle(r)
             a.keywords = [r.id]
-            let it = CSSearchableItem(uniqueIdentifier: Self.recordPrefix + r.id, domainIdentifier: Self.spotlightDomain, attributeSet: a)
+            a.contentCreationDate = r.when
+            let it = CSSearchableItem(uniqueIdentifier: Self.recordPrefix + AdminOutside.entityID(r), domainIdentifier: Self.spotlightDomain, attributeSet: a)
             it.expirationDate = Date().addingTimeInterval(7 * 24 * 3600)
             items.append(it)
         }

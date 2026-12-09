@@ -41,6 +41,21 @@ extension AdminBriefing {
     }
 }
 
+/// What the queue widget and the «ما ينتظر» shortcut show: today's reading only, counts only (no name, number or amount).
+struct AdminQueue: Equatable {
+    var pending: Int
+    /// WhatsApp conversations that need a person; nil for a partner (no inbox) or when not read yet.
+    var support: Int?
+    var updatedAt: Date
+    var total: Int { pending + (support ?? 0) }
+
+    /// Nil: nothing current to show (signed out, or the reading is from an earlier Kuwait day).
+    static func from(_ b: AdminBriefing?, now: Date = Date()) -> AdminQueue? {
+        guard let b, b.isCurrent(now: now) else { return nil }
+        return AdminQueue(pending: max(0, b.pendingOrders), support: b.role == "admin" ? b.needsSupport.map { max(0, $0) } : nil, updatedAt: b.updatedAt)
+    }
+}
+
 enum AdminShared {
     /// No App Group: that capability cannot be registered through the App Store Connect API. The app and the
     /// widget extension share one keychain access group instead; its `$(AppIdentifierPrefix)` form is covered
