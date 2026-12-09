@@ -2,8 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { AppState } from '../types';
 import { getKitchenNowDecision, getKuwaitiSeasonalMove } from '../lib/ai-engine';
 import { getProductQualityReport } from '../lib/command-quality';
-import { cn } from '../lib/utils';
-import { AlertCircle, Target, Users, TrendingUp, Zap, ShieldAlert, ChevronDown, ChevronUp, Sparkles, Gauge, Coffee, Sun, Utensils } from 'lucide-react';
+import { cn, safeFormatCurrency, formatKuwaitiTimeOnly } from '../lib/utils';
+import { buildTodayReceipt } from '../lib/todayReceipt';
+import { AlertCircle, Target, Users, TrendingUp, Zap, ShieldAlert, ChevronDown, ChevronUp, Coffee, Sun, Utensils } from 'lucide-react';
 
 interface Props {
   data: AppState;
@@ -203,140 +204,88 @@ export function CommandBrief({ data, dateFilter = 'day', onNavigate, partnerMode
     return lines.slice(0, 6); // Max 6 lines
   }, [data, dateFilter]);
 
-  return (
-    <section
-      className="w-full max-w-full overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_14px_35px_rgba(15,23,42,0.07)]"
-      dir="rtl"
-      aria-label="مركز القيادة"
-    >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setIsExpanded(!isExpanded)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setIsExpanded(!isExpanded);
-          }
-        }}
-        className="w-full max-w-full p-4 md:p-5 text-right flex flex-col gap-4 md:flex-row md:items-center md:justify-between bg-gradient-to-l from-white via-slate-50 to-amber-50/45 hover:from-slate-50 transition-colors cursor-pointer select-none"
-      >
-        <div className="min-w-0 flex items-start gap-3 md:gap-4">
-          <div className="shrink-0 w-11 h-11 md:w-12 md:h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shadow-sm">
-            <Zap size={21} />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-bold text-amber-700">
-                <Sparkles size={12} /> مركز القيادة
-              </span>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
-                {dateFilter === 'day' ? 'اليوم' :
-                 dateFilter === 'week' ? 'هذا الأسبوع' :
-                 dateFilter === 'month' ? 'هذا الشهر' :
-                 dateFilter === 'year' ? 'هذا العام' : 'كل الأوقات'}
-              </span>
-            </div>
-            <h2 className="flex items-center gap-2 text-base md:text-xl font-bold leading-snug text-slate-900 break-words">
-              <greeting.Icon size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
-              {greeting.title}
-            </h2>
-            <p className="text-xs md:text-sm font-medium leading-7 text-slate-500 break-words">
-              {greeting.sub}
-            </p>
-            <div
-              className={cn(
-                "mt-2.5 max-w-4xl rounded-xl border border-slate-200/60 bg-white/90 px-3 py-2.5 text-right shadow-[0_2px_8px_rgba(15,23,42,0.02)] ring-1 ring-inset ring-slate-900/5",
-                !partnerMode && onNavigate ? "cursor-pointer hover:bg-slate-50 transition-colors active:scale-[0.99]" : "cursor-default"
-              )}
-              role={!partnerMode && onNavigate ? 'button' : undefined}
-              tabIndex={!partnerMode && onNavigate ? 0 : undefined}
-              onClick={(e) => {
-                if (partnerMode || !onNavigate) return;
-                e.stopPropagation();
-                onNavigate('products', { scrollTarget: 'product-quality-board' });
-              }}
-              onKeyDown={(e) => {
-                if (partnerMode || !onNavigate) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onNavigate('products', { scrollTarget: 'product-quality-board' });
-                }
-              }}
-            >
-              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-[11px] font-black text-amber-700">
-                    <Target size={13} /> أولوية الآن
-                  </div>
-                  <p className="mt-1 line-clamp-2 text-xs md:text-sm font-extrabold leading-6 text-slate-800">{qualityReport.decision || nowDecision.decision}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-black text-slate-600"><Gauge size={13} /> جودة المنيو {qualityReport.score}%</span>
-                  <span className="rounded-full bg-slate-950 px-3 py-1 text-[11px] font-black text-white">تفاصيل</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+  const receipt = useMemo(() => buildTodayReceipt(data.invoices), [data.invoices]);
+  const todayLabel = useMemo(
+    () => new Intl.DateTimeFormat('ar-KW-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kuwait' }).format(new Date()),
+    [],
+  );
+  const lastAtLabel = receipt.lastAt ? formatKuwaitiTimeOnly(receipt.lastAt) : '—';
+  const canOpenPriority = !partnerMode && !!onNavigate;
+  const openPriority = (e: React.SyntheticEvent) => {
+    if (!canOpenPriority) return;
+    e.stopPropagation();
+    onNavigate!('products', { scrollTarget: 'product-quality-board' });
+  };
 
-        <span className="shrink-0 inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 shadow-sm md:min-w-[92px]">
-          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          {isExpanded ? 'إغلاق' : 'فتح'}
-        </span>
+  return (
+    <section className="cb-today" dir="rtl" aria-label="اليوم">
+      {/* «اليوم»: سطر واحد بأهم شيء الآن، ثم «إيصال اليوم» بثلاثة أرقام. طبقة واحدة، فعل واحد. */}
+      <div className="cb-today__head">
+        <div className="min-w-0">
+          <p className="cb-today__kicker">اليوم · {todayLabel}</p>
+          <h2 className="cb-today__title">{greeting.title}</h2>
+        </div>
+        <button
+          type="button"
+          className="cb-today__toggle"
+          aria-expanded={isExpanded}
+          aria-label={isExpanded ? 'إخفاء الموجز' : 'عرض الموجز كاملاً'}
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
+      </div>
+
+      <p
+        className={cn('cb-today__line', canOpenPriority && 'is-link')}
+        role={canOpenPriority ? 'button' : undefined}
+        tabIndex={canOpenPriority ? 0 : undefined}
+        onClick={openPriority}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPriority(e); }
+        }}
+      >
+        <Target size={15} className="cb-today__line-icon" aria-hidden="true" />
+        <span>{qualityReport.decision || nowDecision.decision}</span>
+      </p>
+
+      <div className="cb-receipt" aria-label="إيصال اليوم">
+        <div className="cb-receipt__cell">
+          <span className="cb-receipt__label">فواتير اليوم</span>
+          <span className="cb-receipt__value">{receipt.count}</span>
+        </div>
+        {!partnerMode && (
+          <div className="cb-receipt__cell">
+            <span className="cb-receipt__label">مبيعات اليوم</span>
+            <span className="cb-receipt__value">{safeFormatCurrency(receipt.total)} <small>د.ك</small></span>
+          </div>
+        )}
+        <div className="cb-receipt__cell">
+          <span className="cb-receipt__label">آخر فاتورة</span>
+          <span className="cb-receipt__value">{lastAtLabel}</span>
+        </div>
       </div>
 
       {isExpanded && (
-        <div className="w-full max-w-full overflow-hidden border-t border-slate-100 bg-slate-50/70 p-3 md:p-4">
-          <div className="mb-3 rounded-2xl border border-slate-200 bg-white p-3 md:p-4 shadow-sm">
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div className="min-w-0 xl:max-w-xl">
-                <div className="flex items-center gap-2 text-xs font-black text-slate-500"><Target size={15} /> الأهم الآن</div>
-                <h3 className="mt-1 text-base font-black text-slate-900 line-clamp-1">{qualityReport.title}</h3>
-                <p className="mt-1 text-sm font-bold leading-7 text-slate-700 line-clamp-2">{qualityReport.action}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:min-w-[300px]">
-                <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3">
-                  <div className="text-[10px] font-black text-slate-400">فرصة</div>
-                  <div className="mt-1 text-sm font-black text-slate-800 line-clamp-1">{qualityReport.opportunity?.title || 'لا توجد فرصة عاجلة'}</div>
-                </div>
-                <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3">
-                  <div className="text-[10px] font-black text-slate-400">تنبيه</div>
-                  <div className="mt-1 text-sm font-black text-slate-800 line-clamp-1">{qualityReport.risk?.title || 'لا يوجد تنبيه مهم'}</div>
-                </div>
-              </div>
-              {partnerMode ? (
-                <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-slate-50 border border-slate-200 text-slate-900 px-4 py-2 text-[11px] font-black text-white font-mono">
-                  <Gauge size={13} /> جودة المنيو {qualityReport.score}%
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onNavigate?.('products', { scrollTarget: 'product-quality-board' })}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-[11px] font-black text-white hover:bg-slate-50 border border-slate-200 text-slate-800 transition-all active:scale-95 font-mono"
-                >
-                  <Gauge size={13} /> جودة المنيو {qualityReport.score}%
-                </button>
-              )}
-            </div>
+        <div className="cb-today__more">
+          <div className="cb-today__focus">
+            <p className="cb-today__kicker">الأهم الآن</p>
+            <h3 className="cb-today__focus-title">{qualityReport.title}</h3>
+            <p className="cb-today__focus-body">{qualityReport.action}</p>
+            <dl className="cb-today__pair">
+              <div><dt>فرصة</dt><dd>{qualityReport.opportunity?.title || 'لا توجد فرصة عاجلة'}</dd></div>
+              <div><dt>تنبيه</dt><dd>{qualityReport.risk?.title || 'لا يوجد تنبيه مهم'}</dd></div>
+              <div><dt>جودة المنيو</dt><dd className="tabular-nums">{qualityReport.score}%</dd></div>
+            </dl>
           </div>
-          <div className="grid w-full max-w-full grid-cols-1 gap-3 lg:grid-cols-2">
+          <ul className="cb-today__list">
             {brief.map((item, idx) => (
-              <div
-                key={idx}
-                className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3 md:p-4 shadow-sm"
-              >
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="shrink-0 w-9 h-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center">
-                    {item.icon}
-                  </div>
-                  <p className="min-w-0 text-sm md:text-[15px] font-semibold leading-8 text-slate-700 break-words whitespace-normal">
-                    {item.text}
-                  </p>
-                </div>
-              </div>
+              <li key={idx}>
+                <span className="cb-today__list-icon" aria-hidden="true">{item.icon}</span>
+                <span>{item.text}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
     </section>

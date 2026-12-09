@@ -535,11 +535,12 @@ enum AdminLogic {
     /// this only says which of the page's own destinations have a native screen.
     static func nativeDestinations(for role: AdminRole?) -> Set<String> {
         switch role {
-        // دعم واتساب is the page itself: its temperature, diagnosis, smart replies, urgent strip and its rules,
-        // bot texts, ratings and device tabs have no native equal, so the native inbox would show less.
-        case .admin: return ["invoices-list", "orders"]
-        case .partner: return ["invoices-list", "orders"]
-        case nil: return []
+        // Web-first (owner, Dec 9 2026: «كل الويب جميل … التطبيقات تلوث بصري»). Every destination shows the
+        // dashboard's own web page inside the native chrome (tab bar, Duo rail, widgets, Siri, Live Activities):
+        // the web invoice log and orders page carry the insights, add-ons, journey stepper and payment
+        // methods the native lists never had. A destination returns here only when its native screen is
+        // proven, side by side, more beautiful than the page and equal in features.
+        case .admin, .partner, nil: return []
         }
     }
 }

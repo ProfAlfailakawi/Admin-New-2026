@@ -137,10 +137,10 @@ final class AdminLogicTests: XCTestCase {
 
     // MARK: Roles
 
-    func testWhatsAppIsThePageForEveryone() {
-        // The native inbox lacked the page's temperature, diagnosis, smart replies and tabs: دعم واتساب is the page.
-        XCTAssertEqual(AdminLogic.nativeDestinations(for: .admin), ["invoices-list", "orders"])
-        XCTAssertEqual(AdminLogic.nativeDestinations(for: .partner), ["invoices-list", "orders"])
+    func testEveryDestinationIsThePageWebFirst() {
+        // Web-first: the invoice log, orders and دعم واتساب all show the page inside the native chrome.
+        XCTAssertTrue(AdminLogic.nativeDestinations(for: .admin).isEmpty, "web-first: every page is the web page")
+        XCTAssertTrue(AdminLogic.nativeDestinations(for: .partner).isEmpty)
         XCTAssertTrue(AdminLogic.nativeDestinations(for: nil).isEmpty)
     }
 
