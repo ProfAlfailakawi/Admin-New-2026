@@ -131,6 +131,8 @@ struct AdminContent: View {
     @ObservedObject var model: ShellModel
     @ObservedObject private var native = AdminNative.shared
     let id: String
+    /// This tab page's identity as the owner of the page's rail mark (ShellRailMarkOwner).
+    @State private var railOwner = UUID().uuidString
     let placement: ShellPlacement
     var stopsAtBottomBar = false
     var ignoredEdges: Edge.Set = [.top, .bottom]
@@ -147,13 +149,39 @@ struct AdminContent: View {
                 .id(screen)
                 .transition(KitMotion.page(reduce: reduceMotion))
             } else {
-                WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
-                    .ignoresSafeArea(edges: ignoredEdges)
+                webPage
                     .transition(KitMotion.page(reduce: reduceMotion))
             }
         }
         .animation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion), value: native.role)
         .animation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion), value: id)
+    }
+
+    /// The page. On an iPhone tab it also carries the side bar's top capsule (search, alerts): on iPhone
+    /// Duo closed the system lifts that toolbar group above the side tabs, as it did for the native
+    /// screens, so going web-first keeps the rail. Elsewhere the navigation bar stays hidden: one header only.
+    @ViewBuilder private var webPage: some View {
+        #if canImport(UIKit)
+        if placement == .tabs {
+            let railUp = ShellTabRail.showsBar(tabsOnSide: model.tabsOnSide, drawn: ShellRailButtons.drawnCount())
+            NavigationStack {
+                // While the rail bar is up the page starts below it (a clear bar still takes taps across its frame).
+                WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                    .ignoresSafeArea(edges: railUp ? ignoredEdges.subtracting(.top) : ignoredEdges)
+                    .toolbar { ToolbarItemGroup(placement: .primaryAction) { ShellRailButtons() } }
+                    .toolbar(railUp ? .visible : .hidden, for: .navigationBar)
+                    .toolbarBackground(.hidden, for: .navigationBar)
+                    .task(id: ShellRailButtons.railMark()) { model.showRail(railOwner, mark: ShellRailButtons.railMark()) }
+                    .onDisappear { model.hideRail(railOwner) }
+            }
+        } else {
+            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                .ignoresSafeArea(edges: ignoredEdges)
+        }
+        #else
+        WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+            .ignoresSafeArea(edges: ignoredEdges)
+        #endif
     }
 }
 

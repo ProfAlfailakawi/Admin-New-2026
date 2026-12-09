@@ -1,0 +1,183 @@
+/* ==========================================================================
+   «الإبهار» — Admin (Dec 9 2026). Presentation only; loads after every layer.
+   Layer 1 discipline first: one surface, one primary action, quiet header,
+   12px floor. Then «اليوم» with its signature: «إيصال اليوم» — the day's
+   three numbers printed on a ledger receipt with a brass ruler and a torn edge.
+   Payment, checkout and invoice logic are untouched.
+   ========================================================================== */
+
+:root{
+  --aw-surface:#ffffff;
+  --aw-paper:#f8faf9;
+  --aw-rule:#dfe6e3;
+  --aw-ink:#10262c;
+  --aw-ink-2:#46595e;
+  --aw-brass:#b7852f;
+  --aw-brass-deep:#8a6118;
+  --aw-ease:cubic-bezier(.2,.7,.2,1);
+}
+@media screen{
+  :root[data-theme="dark"]{
+    --aw-surface:#141c2b;
+    --aw-paper:#0f1724;
+    --aw-rule:rgba(226,232,240,.11);
+    --aw-ink:#eee8da;
+    --aw-ink-2:#aab2c0;
+    --aw-brass:#e2c264;
+    --aw-brass-deep:#e2c264;
+  }
+}
+
+/* ── 1. «اليوم» (CommandBrief) ─────────────────────────────────────────── */
+.cb-today{
+  position:relative;width:100%;max-width:100%;
+  background:var(--aw-surface);
+  border:1px solid var(--aw-rule);
+  border-radius:14px;
+  padding:16px 16px 0;
+  color:var(--aw-ink);
+  box-shadow:0 1px 2px rgba(11,42,49,.04);
+}
+.cb-today__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.cb-today__kicker{margin:0;font-size:12px;font-weight:700;color:var(--aw-brass-deep);line-height:1.6}
+.cb-today__title{margin:2px 0 0;font-size:19px;font-weight:800;line-height:1.35;color:var(--aw-ink);overflow-wrap:anywhere}
+.cb-today__toggle{
+  flex:none;width:44px;height:44px;margin:-6px -6px 0 0;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:12px;border:0;background:transparent;color:var(--aw-ink-2);cursor:pointer;
+  transition:background-color 120ms var(--aw-ease);
+}
+.cb-today__toggle:hover{background:color-mix(in srgb,var(--aw-ink) 6%,transparent)}
+.cb-today__toggle:focus-visible,.cb-today__line.is-link:focus-visible{outline:2px solid var(--aw-brass);outline-offset:2px}
+.cb-today__line{
+  margin:10px 0 0;display:flex;align-items:flex-start;gap:8px;
+  font-size:14px;font-weight:600;line-height:1.75;color:var(--aw-ink-2);
+}
+.cb-today__line > span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cb-today__line-icon{flex:none;margin-top:5px;color:var(--aw-brass)}
+.cb-today__line.is-link{cursor:pointer;border-radius:8px}
+.cb-today__line.is-link:hover > span{color:var(--aw-ink)}
+
+/* «إيصال اليوم»: مسطرة نحاسية في الأعلى، حافة ممزّقة في الأسفل، أرقام جدولية. */
+.cb-receipt{
+  position:relative;
+  margin:14px -16px 0;
+  padding:16px 16px 20px;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px;
+  background:var(--aw-paper);
+  border-top:1px solid var(--aw-rule);
+  /* الحافة الممزّقة: أسنان 12px */
+  -webkit-mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 6px repeat-x;
+          mask:
+    linear-gradient(#000 0 0) top/100% calc(100% - 6px) no-repeat,
+    conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) bottom/12px 6px repeat-x;
+  border-radius:0 0 13px 13px;
+  transform-origin:top center;
+}
+.cb-receipt::before{
+  /* المسطرة النحاسية: شرطة كل 8px وأطول كل 40px */
+  content:"";position:absolute;inset-inline:16px;top:0;height:7px;pointer-events:none;opacity:.7;
+  background:
+    repeating-linear-gradient(to left,var(--aw-brass) 0 1px,transparent 1px 40px) top/100% 7px no-repeat,
+    repeating-linear-gradient(to left,var(--aw-brass) 0 1px,transparent 1px 8px) top/100% 4px no-repeat;
+}
+.cb-receipt__cell{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cb-receipt__cell + .cb-receipt__cell{border-inline-start:1px dashed var(--aw-rule);padding-inline-start:10px}
+.cb-receipt__label{font-size:12px;font-weight:600;color:var(--aw-ink-2);white-space:nowrap}
+.cb-receipt__value{
+  /* Money is never cropped: it shrinks with the screen (320–375) and, if it still does not fit,
+     the currency wraps under the number; the number itself never breaks. */
+  font-size:clamp(14px,4.4vw,18px);font-weight:800;color:var(--aw-ink);line-height:1.3;
+  font-variant-numeric:tabular-nums lining-nums;font-feature-settings:"tnum" 1,"lnum" 1;
+  white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:normal;
+}
+.cb-receipt__num{white-space:nowrap}
+.cb-receipt__value small{font-size:12px;font-weight:600;color:var(--aw-ink-2)}
+@media (prefers-reduced-motion:no-preference){
+  /* يُطبع الإيصال مرّةً عند الفتح: ينزل من فتحة الدفتر، ثم تظهر الأرقام */
+  .cb-receipt{animation:aw-print 700ms var(--aw-ease) 120ms backwards}
+  .cb-receipt__cell{animation:aw-ink 420ms var(--aw-ease) backwards}
+  .cb-receipt__cell:nth-child(1){animation-delay:520ms}
+  .cb-receipt__cell:nth-child(2){animation-delay:600ms}
+  .cb-receipt__cell:nth-child(3){animation-delay:680ms}
+}
+@keyframes aw-print{from{clip-path:inset(0 0 100% 0);transform:translateY(-6px)}to{clip-path:inset(0 0 0 0);transform:none}}
+@keyframes aw-ink{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+.cb-today__more{padding:4px 0 16px}
+.cb-today__focus{padding:14px 0;border-bottom:1px solid var(--aw-rule)}
+.cb-today__focus-title{margin:2px 0 0;font-size:16px;font-weight:800;color:var(--aw-ink)}
+.cb-today__focus-body{margin:4px 0 0;font-size:14px;line-height:1.8;color:var(--aw-ink-2)}
+.cb-today__pair{margin:10px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:8px 16px}
+.cb-today__pair dt{font-size:12px;font-weight:600;color:var(--aw-ink-2)}
+.cb-today__pair dd{margin:0;font-size:14px;font-weight:700;color:var(--aw-ink)}
+.cb-today__list{list-style:none;margin:0;padding:0}
+.cb-today__list li{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--aw-rule);font-size:14px;line-height:1.8;color:var(--aw-ink-2)}
+.cb-today__list li:last-child{border-bottom:0}
+.cb-today__list-icon{flex:none;margin-top:4px}
+
+/* «أولوية الآن» تظهر مرّة واحدة: في «اليوم». بطاقتها المكرّرة في النبض التنفيذي تتنحّى. */
+body:has(.cb-today) .ph .ph-prio{display:none!important}
+
+/* ── 2. One surface on the phone: no card inside a card ───────────────── */
+@media (max-width:767px){
+  /* النبض التنفيذي: الإطار الأخضر وحده هو البطاقة؛ ما بداخله أقسام بخطٍّ شعري لا زجاج فوق زجاج */
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph .ph-card{
+    background:transparent!important;border:0!important;box-shadow:none!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+    border-radius:0!important;padding:16px 2px!important;
+    border-top:1px solid rgba(243,234,210,.12)!important;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph .ph-grid{gap:0!important}
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph .ph-kpi{min-height:0!important}
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph::before{display:none!important}
+
+  /* لا ترويستان: عنوان الصفحة في الترويسة العلوية، فبطل الصفحة (سطر الوصف) يتنحّى والمحتوى يبدأ أعلى */
+  /* The hero leaves the screen but its <h1> stays for screen readers (visually hidden, not display:none).
+     The invoice-entry / checkout page is skipped: its layout stays exactly as it was. */
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-experience-stack > .admin-page-hero{
+  position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;
+  overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;
+}
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-experience-stack{gap:12px!important}
+  /* المقسّم (الفواتير / طلبات التطبيق): بعرض الشاشة ومضغوط، لا كبسولة عائمة في فراغ */
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child{
+    width:100%!important;padding:4px!important;gap:4px!important;border-radius:12px!important;box-shadow:none!important;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child > button{
+    flex:1 1 0!important;justify-content:center!important;padding:10px 8px!important;min-height:44px!important;border-radius:9px!important;
+  }
+
+  /* بطاقات الأرقام: بلا شريط زخرفي جانبي، بلا تدرّج؛ الرقم وحده يقود */
+  html body:not(#x):not(#y) .admin-content-polish .bp-kpi::before{display:none!important}
+  html body:not(#x):not(#y) .admin-content-polish .bp-kpi{background:var(--aw-surface)!important;box-shadow:0 1px 2px rgba(11,42,49,.04)!important}
+
+  /* الترويسة هادئة: أيقونات بلا أقراص ملوّنة؛ الضغطة وحدها تُظهر الخلفية */
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(#w) .admin-app-header :is(.hdr-search,.hdr-wand,button[aria-label="تنبيهات"],button[aria-label="ملهم الانستغرام"]){
+    background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;
+    backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(#w) .admin-app-header :is(.hdr-search,.hdr-wand,button[aria-label="تنبيهات"],button[aria-label="ملهم الانستغرام"]):active{
+    background:color-mix(in srgb,var(--aw-ink) 8%,transparent)!important;
+  }
+}
+
+/* شريط أقسام لوحة القيادة: بلا إطار داخل إطار — الصفّ وحده، على سطح الصفحة */
+html body:not(#x):not(#y):not(#z) .dashboard-executive-shell .dashboard-tab-shell{
+  background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0!important;
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+
+/* ── 3. Type floor: nothing under 12px, anywhere except the invoice-entry / checkout page (its UI is
+   left exactly as it is, portals included: the whole page is skipped while it is open). ──────── */
+html body:not(#x):not(#y):not(:has(.invoice-new-page)) :is(.text-\[7px\],.text-\[8px\],.text-\[9px\],.text-\[10px\],.text-\[11px\]){font-size:12px!important}
+
+/* ── iPhone Duo closed: the native rail capsule already draws search / the bell (html[data-native-rail],
+   set by the app shell only while the tabs run down the side). The page hides its own copies so they
+   never double; everywhere else (web, Android, Duo open) nothing changes. */
+html[data-native-rail~="search"] [data-rail-dup="search"],
+html[data-native-rail~="bell"] [data-rail-dup="bell"]{display:none!important}
+
+/* Rail bar up (iPhone Duo closed): the web view already starts below it, so the page drops its own top safe gap. */
+html[data-duo-rail="1"]{--duo-native-safe-top:0px!important}

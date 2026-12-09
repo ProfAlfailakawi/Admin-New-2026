@@ -122,9 +122,13 @@ final class AdminCompanion {
             guard let role = AdminNative.shared.role,
                   let screen = AdminShared.allowedDestination(isOrder ? AdminOutside.Screen.orders.rawValue : AdminOutside.Screen.invoices.rawValue, role: role.rawValue)
             else { return }
+            guard let query = AdminLogic.recordQuery(number) else { return }
             ShellModel.shared.open(screen)
-            // The native log is on top of the page; the number goes to the page's own search for «افتح في الويب».
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { AdminNative.shared.focus(record: number) }
+            // Web-first: an order opens on the orders page (OrderPage takes it, as a push does); an invoice
+            // opens the page's invoice log searched by its number.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                if isOrder { AdminDeepLink.open(query, destination: screen) } else { ShellModel.shared.findRecord(query) }
+            }
         }
     }
 

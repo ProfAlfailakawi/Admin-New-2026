@@ -48,14 +48,7 @@ struct RecordsScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { AdminToolbar(openWeb: { openWeb(nil) }, refresh: { Task { await native.refresh() } }) }
         }
-        .task { await native.refresh(force: false); takePending() }
-        .onChange(of: native.pendingRecord) { _ in takePending() }
-    }
-
-    private func takePending() {
-        guard let id = native.pendingRecord else { return }
-        query = id; period = .all; state = .all
-        native.pendingRecord = nil
+        .task { await native.refresh(force: false) }
     }
 
     @ViewBuilder

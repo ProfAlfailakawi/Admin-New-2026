@@ -61,6 +61,7 @@ import { motion, AnimatePresence, useReducedMotion, MotionConfig } from 'motion/
 import { heritageMotion } from './lib/heritageMotion';
 import { TabBar } from 'glisse';
 import { cn, normalizeArabic, formatKuwaitiDateOnly } from './lib/utils';
+import { nativeRecordQuery } from './lib/nativeRecordQuery';
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
 const SystemPulseOrb = React.lazy(() => import('./components/SystemPulseOrb'));
 import LogoEngine from './components/ui/LogoEngine';
@@ -1716,6 +1717,25 @@ const MainApp: React.FC = () => {
     setCurrentPage('invoices-list');
 
     window.history.replaceState({}, '', '/');
+  }, []);
+
+  // Siri / Shortcuts / Spotlight «افتح الفاتورة رقم …» inside the Apple app: the native shell sends the
+  // number here (NativeShell.swift, __nativeShell.find) and the invoice log opens searched by it, the same
+  // way a push deep link does. A number that arrives before this mounts waits in __nativePendingSearch.
+  useEffect(() => {
+    const w = window as any;
+    // Only this consumer clears the waiting number, so a cold launch (event fired before mount) still lands.
+    const take = (raw: unknown) => {
+      w.__nativePendingSearch = null;
+      const q = nativeRecordQuery(raw);
+      if (!q) return;
+      setDeepLinkData({ search: q });
+      setCurrentPage('invoices-list');
+    };
+    const onFind = (e: Event) => take((e as CustomEvent).detail);
+    window.addEventListener('native-record-search', onFind);
+    if (w.__nativePendingSearch) take(w.__nativePendingSearch);
+    return () => window.removeEventListener('native-record-search', onFind);
   }, []);
 
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
@@ -4704,6 +4724,7 @@ const MainApp: React.FC = () => {
                 onClick={(e) => { e.stopPropagation(); setCommandBarOpen(true); }}
                 title="البحث السريع (Ctrl+K)"
                 aria-label="البحث السريع"
+                data-rail-dup="search"
                 className="hdr-search flex min-w-[44px] min-h-[44px] items-center justify-center gap-2 sm:gap-4 glass-surface hover:bg-white p-3 sm:px-5 sm:py-3 rounded-[1rem] sm:rounded-2xl transition-all group overflow-hidden hover:shadow-md hover:border-amber-400"
               >
                   <Search size={16} className="text-slate-500 group-hover:text-amber-500 group-hover:scale-125 transition-all" />
@@ -4770,7 +4791,7 @@ const MainApp: React.FC = () => {
             <ThemeHeaderButton className="shrink-0" />
 
             {/* Notifications */}
-            <div className="max-xs:static relative shrink-0" ref={notifRef}>
+            <div className="max-xs:static relative shrink-0" ref={notifRef} data-rail-dup="bell">
               <button 
                 onClick={(e) => { e.stopPropagation(); setNotifOpen(!notifOpen); }}
                 className={cn(
