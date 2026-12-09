@@ -147,3 +147,21 @@ enum MacThemeScript {
         """
     }
 }
+
+
+// MARK: - Menu bar «ما ينتظر» (pure, tested)
+
+enum MacMenuBarLogic {
+    /// A partner has no inbox, so only the orders count for them (as on the Dock badge before).
+    static func total(pending: Int, support: Int, role: String?) -> Int {
+        max(0, pending) + (role == "partner" ? 0 : max(0, support))
+    }
+
+    /// The menu bar's own label: the number while something waits, nothing otherwise (the icon says the rest).
+    static func label(total: Int) -> String? { total > 0 ? (total > 99 ? "99+" : String(total)) : nil }
+
+    static func headline(total: Int, signedIn: Bool) -> String {
+        guard signedIn else { return "سجّل الدخول في إدارة التراث" }
+        return total == 0 ? "لا شيء ينتظر" : total == 1 ? "أمر واحد ينتظر" : total == 2 ? "أمران ينتظران" : "\(total) أمور تنتظر"
+    }
+}

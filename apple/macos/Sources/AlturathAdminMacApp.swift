@@ -19,6 +19,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 struct AlturathAdminMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     private let arabic = Locale(identifier: "ar-u-nu-latn")
+    @AppStorage("menuBarQueue") private var showsMenuBar = true
 
     init() {
         _ = AdminNative.shared   // the app's address, palette and cache are set before anything draws
@@ -45,6 +46,75 @@ struct AlturathAdminMacApp: App {
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, arabic)
         }
+
+        // «ما ينتظر» in the menu bar: the live queue (site orders waiting for payment, WhatsApp conversations), counts only.
+        MenuBarExtra(isInserted: $showsMenuBar) {
+            MacQueueMenu()
+                .environment(\.layoutDirection, .rightToLeft)
+                .environment(\.locale, arabic)
+        } label: {
+            MacQueueMenuLabel()
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+/// The menu bar icon: a tray, with the count beside it while something waits.
+struct MacQueueMenuLabel: View {
+    @ObservedObject private var queue = AdminCompanion.shared
+    var body: some View {
+        if let n = MacMenuBarLogic.label(total: queue.total) {
+            Label(n, systemImage: "tray.full.fill").labelStyle(.titleAndIcon)
+                .accessibilityLabel("إدارة التراث: \(n) ينتظر")
+        } else {
+            Image(systemName: "tray").accessibilityLabel("إدارة التراث: لا شيء ينتظر")
+        }
+    }
+}
+
+struct MacQueueMenu: View {
+    @ObservedObject private var queue = AdminCompanion.shared
+    @ObservedObject private var shell = ShellModel.shared
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(MacMenuBarLogic.headline(total: queue.total, signedIn: queue.updatedAt != nil)).font(.headline)
+            if queue.updatedAt != nil {
+                row("bag", "طلبات تنتظر الدفع", queue.pendingOrders, destination: "orders")
+                if queue.role != .partner { row("bubble.left.and.bubble.right", "محادثات تحتاج رداً", queue.needsSupport, destination: "whatsapp-support") }
+                if let at = queue.updatedAt {
+                    Text("آخر قراءة \(at.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            HStack {
+                Button("افتح إدارة التراث") { show(nil) }
+                Spacer()
+                Button { shell.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .help("تحديث").accessibilityLabel("تحديث")
+            }
+        }
+        .padding(14)
+        .frame(width: 280)
+    }
+
+    private func row(_ symbol: String, _ title: String, _ n: Int, destination: String) -> some View {
+        Button { show(destination) } label: {
+            HStack {
+                Image(systemName: symbol).foregroundStyle(n > 0 ? Color.orange : Color.secondary)
+                Text(title)
+                Spacer()
+                Text(verbatim: String(n)).monospacedDigit().fontWeight(.semibold)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func show(_ destination: String?) {
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+        if let destination { shell.choose(destination) }
     }
 }
 

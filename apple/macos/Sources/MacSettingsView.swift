@@ -6,6 +6,7 @@ struct MacSettingsView: View {
     @ObservedObject private var shell = ShellModel.shared
     @ObservedObject private var native = AdminNative.shared
     @State private var confirmErase = false
+    @AppStorage("menuBarQueue") private var showsMenuBar = true
     @State private var erasing = false
 
     private var version: String {
@@ -25,6 +26,12 @@ struct MacSettingsView: View {
                 Text("المظهر")
             } footer: {
                 Text("«تلقائي» يتبع مظهر الجهاز. الاختيار نفسه يُطبَّق على الموقع داخل النافذة.")
+            }
+
+            Section {
+                Toggle("أظهر «ما ينتظر» في شريط القوائم", isOn: $showsMenuBar)
+            } footer: {
+                Text("عدد طلبات الموقع التي تنتظر الدفع ومحادثات واتساب التي تحتاج رداً، بلا أسماء ولا مبالغ.")
             }
 
             Section("الحساب") {

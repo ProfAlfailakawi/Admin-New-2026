@@ -189,26 +189,34 @@ final class ShellModel: ObservableObject {
     }
 }
 
-// MARK: - What the iPhone app keeps in widgets and a Live Activity is, on the Mac, the Dock badge
+// MARK: - What the iPhone app keeps in widgets and a Live Activity is, on the Mac, the Dock badge and the menu bar
 
 @MainActor
-final class AdminCompanion {
+final class AdminCompanion: ObservableObject {
     static let shared = AdminCompanion()
-    private var pendingOrders = 0
-    private var needsSupport = 0
+    /// Site orders waiting for payment, and WhatsApp conversations that need a person (admin only). Counts only.
+    @Published private(set) var pendingOrders = 0
+    @Published private(set) var needsSupport = 0
+    @Published private(set) var updatedAt: Date?
+    @Published private(set) var role: AdminRole?
 
     func update(from s: AdminSnapshot, role: AdminRole?) {
         pendingOrders = AdminLogic.pendingOrders(s).count
+        self.role = role
+        if role == .partner { needsSupport = 0 }
+        updatedAt = Date()
         publish()
     }
 
-    func updateInbox(needsSupport n: Int) { needsSupport = n; publish() }
+    func updateInbox(needsSupport n: Int) { needsSupport = n; updatedAt = Date(); publish() }
 
-    /// Signed out: nothing of the last person stays on the Dock.
-    func forget() { pendingOrders = 0; needsSupport = 0; publish() }
+    /// Signed out: nothing of the last person stays on the Dock or in the menu bar.
+    func forget() { pendingOrders = 0; needsSupport = 0; role = nil; updatedAt = nil; publish() }
+
+    var total: Int { MacMenuBarLogic.total(pending: pendingOrders, support: needsSupport, role: role?.rawValue) }
 
     private func publish() {
-        let n = pendingOrders + needsSupport
+        let n = total
         NSApp?.dockTile.badgeLabel = n > 0 ? (n > 99 ? "99+" : String(n)) : nil
     }
 }

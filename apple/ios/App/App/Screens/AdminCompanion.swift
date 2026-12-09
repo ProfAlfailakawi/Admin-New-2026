@@ -142,6 +142,8 @@ final class AdminCompanion {
             a.contentCreationDate = r.when
             let it = CSSearchableItem(uniqueIdentifier: Self.recordPrefix + AdminOutside.entityID(r), domainIdentifier: Self.spotlightDomain, attributeSet: a)
             it.expirationDate = Date().addingTimeInterval(7 * 24 * 3600)
+            // iOS 18: «open it» from Spotlight is the same record Siri and Shortcuts know (AdminRecordEntity).
+            if #available(iOS 18.0, *) { it.associateAppEntity(AdminRecordEntity(r), priority: r.isOrder && r.state == "pending" ? 2 : 1) }
             items.append(it)
         }
         // Only what the current person has: the previous list goes first (an empty list clears the domain).

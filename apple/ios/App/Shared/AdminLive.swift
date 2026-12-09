@@ -36,3 +36,25 @@ enum AdminLiveBuild {
         return AdminLiveState(pending: 0, support: role == "admin" ? 0 : nil, phase: "clear")
     }
 }
+
+/// What the app tells the server about its Live Activity (POST /api/push/live-token): a token and, when it has read them, the
+/// counts, which the server uses as its baseline until the next reading. The server decides the role from the signed-in
+/// account itself (never from this body). Counts only, as on the card.
+enum AdminLivePushReport {
+    struct Reading: Equatable { var role: String; var pending: Int; var support: Int? }
+
+    static func hex(_ token: Data) -> String { token.map { String(format: "%02x", $0) }.joined() }
+
+    static func body(token: String, kind: String, reading: Reading?, end: Bool) -> [String: Any] {
+        var b: [String: Any] = ["token": token, "kind": kind, "end": end]
+        guard let reading, !end else { return b }
+        b["pending"] = reading.pending
+        if reading.role == "admin", let s = reading.support { b["support"] = s }
+        return b
+    }
+
+    /// A stable string for "already sent this".
+    static func signature(_ body: [String: Any]) -> String {
+        body.keys.sorted().map { "\($0)=\(body[$0].map { "\($0)" } ?? "")" }.joined(separator: "&")
+    }
+}
