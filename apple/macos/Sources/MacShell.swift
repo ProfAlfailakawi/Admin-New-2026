@@ -149,7 +149,7 @@ final class ShellModel: ObservableObject {
     func showWeb(_ web: Bool, record: String? = nil) {
         guard let id = selection else { return }
         if web {
-            if let record { AdminDeepLink.search(record) }
+            if let record { AdminDeepLink.open(record, destination: id) }
             webOverride.insert(id)
         } else {
             webOverride.remove(id)

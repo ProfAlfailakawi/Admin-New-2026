@@ -225,8 +225,15 @@ private struct InvoicePage: View {
             ForEach(Array(page.lines), id: \.self) { i in
                 let line = record.lines[i]
                 HStack(spacing: 8) {
-                    Text(line.n).font(.system(size: 10.5, weight: .medium)).lineLimit(2).minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(line.n).font(.system(size: 10.5, weight: .medium)).lineLimit(line.a.isEmpty ? 2 : 1).minimumScaleFactor(0.85)
+                        // The add-ons in one line under the name (the web print lists them there too); their sum is in the totals.
+                        if !line.a.isEmpty {
+                            Text("+ " + line.a.map { $0.q > 1 ? "\($0.n) ×\(AdminLogic.quantity($0.q))" : $0.n }.joined(separator: "، "))
+                                .font(.system(size: 8)).foregroundStyle(Paper.soft).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Text(AdminLogic.quantity(line.q)).frame(width: 52, alignment: .center)
                     Text(AdminLogic.money(line.p)).frame(width: 84, alignment: .trailing)
                     Text(AdminLogic.money(line.total)).fontWeight(.bold).frame(width: 92, alignment: .trailing)
@@ -254,6 +261,7 @@ private struct InvoicePage: View {
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
             VStack(spacing: 6) {
+                if record.addonsSum > 0 { sum("الإضافات", record.addonsSum) }
                 if !record.lines.isEmpty { sum("المجموع الفرعي", record.subtotal) }
                 if record.deliveryFee > 0 { sum("التوصيل", record.deliveryFee) }
                 if record.discount > 0 { sum("الخصم", -record.discount) }
