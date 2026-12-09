@@ -66,6 +66,7 @@ export function readSignedAlertTimer(secret: string, body: unknown): AlertTimer 
 }
 
 const ALERT_COLLECTIONS: Record<string, AlertItemKind> = { invoices: "invoice", orders: "order" };
+const SAFE_DOC_ID = /^[A-Za-z0-9_.@:+-]{1,200}$/;
 
 export type AlertEventTarget = { collection: "invoices" | "orders"; kind: AlertItemKind; docId: string };
 
@@ -91,6 +92,8 @@ export function alertEventTarget(headers: Record<string, unknown>): AlertEventTa
   if (parts.length !== 2) return null;
   const [collection, docId] = parts;
   const kind = ALERT_COLLECTIONS[collection];
-  if (!kind || !docId || docId.length > 200) return null;
+  // Invoice and order ids are plain ASCII (INV-5148, ORD-1794385001961-FQQ1). Anything
+  // else is ignored here (the safety pass still sees it), so the id is safe to log.
+  if (!kind || !SAFE_DOC_ID.test(docId)) return null;
   return { collection: collection as AlertEventTarget["collection"], kind, docId };
 }

@@ -88,5 +88,7 @@ describe('alertEventTarget', () => {
     expect(alertEventTarget({ 'ce-document': 'invoices/INV-5148/items/1' })).toBeNull();
     expect(alertEventTarget({ 'ce-subject': 'invoices/INV-5148' })).toBeNull();
     expect(alertEventTarget({})).toBeNull();
+    expect(alertEventTarget({ 'ce-document': 'invoices/INV 5148\n' })).toBeNull();
+    expect(alertEventTarget({ 'ce-document': `invoices/${'9'.repeat(201)}` })).toBeNull();
   });
 });

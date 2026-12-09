@@ -11337,7 +11337,7 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     const item = { ...data, id: data.id || docId };
     if (kind === "invoice") await alertsCheckInvoice(item, ctx);
     else await alertsCheckOrder(item, ctx);
-    if (ctx.counters.sent > 0) console.log(`[ALERTS] ${collection}/${docId}: sent ${ctx.counters.sent}`);
+    if (ctx.counters.sent > 0) console.log("[ALERTS] Alerts sent after a check of", `${collection}/${docId}:`, ctx.counters.sent);
     return { status: "checked" as const, sent: ctx.counters.sent };
   }
 
@@ -11630,7 +11630,7 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
       alertEventStats.checked += 1;
       return res.json({ ok: true, ...outcome });
     } catch (error: any) {
-      console.warn(`[ALERTS] Check after a change to ${target.collection}/${target.docId} failed; Eventarc retries it:`, error?.message || error);
+      console.warn("[ALERTS] Check after a Firestore change failed; Eventarc retries it:", `${target.collection}/${target.docId}`, error?.message || error);
       return res.status(500).json({ ok: false });
     }
   });
@@ -11656,7 +11656,7 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
       if ((meta as any)?.status === "already-running") return res.status(503).json({ ok: false, retry: true });
       return res.json({ ok: true, status: "pass", sent: Number(meta?.sent || 0) });
     } catch (error: any) {
-      console.warn(`[ALERTS] Wake-up for ${timer.kind} ${timer.id} failed; Cloud Tasks retries it:`, error?.message || error);
+      console.warn("[ALERTS] Wake-up check failed; Cloud Tasks retries it:", timer.kind, timer.id, error?.message || error);
       return res.status(500).json({ ok: false });
     }
   });
