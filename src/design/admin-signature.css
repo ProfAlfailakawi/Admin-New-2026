@@ -80,9 +80,6 @@ html body:not(#x) span.bg-amber-600{background-color:#b45309!important}
 html body:not(#x) .bg-rose-500.text-white,
 html body:not(#x) button.bg-rose-500,
 html body:not(#x) span.bg-rose-500{background-color:#be123c!important}
-html:not([data-device="duo"]) body:not(#x):not(#y) .phone-tab-label{font-size:12px!important;color:#565f5a!important}
-html:not([data-device="duo"]) body:not(#x):not(#y) .phone-tab.is-active .phone-tab-label,
-html:not([data-device="duo"]) body:not(#x):not(#y) [aria-current="page"] .phone-tab-label{color:inherit!important}
 html body:not(#x):not(#y) .admin-page-kicker,
 html body:not(#x) .ai-suggestion-chip,
 html body:not(#x) .dna-count{font-size:12px!important}

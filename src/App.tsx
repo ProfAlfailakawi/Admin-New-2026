@@ -59,6 +59,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion, MotionConfig } from 'motion/react';
 import { heritageMotion } from './lib/heritageMotion';
+import { TabBar } from 'glisse';
 import { cn, normalizeArabic, formatKuwaitiDateOnly } from './lib/utils';
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
 const SystemPulseOrb = React.lazy(() => import('./components/SystemPulseOrb'));
@@ -88,6 +89,26 @@ import { LAYER } from './lib/floatingLayers';
 // book: it is the normal single-column phone/tablet layout. Same query as the `.duo-spread`
 // rules in src/duo-adaptive.css and #preboot-splash in index.html; phones in landscape
 // (height < 520), iPad portrait/landscape and desktop never match.
+/** Pages that own a tab in the phone tab bar («المزيد» opens the drawer and owns none). */
+const PHONE_TAB_PAGES = ['dashboard', 'invoices-list', 'new-invoice', 'customers'];
+/**
+ * «المزيد» in the phone tab bar opens the drawer. The glass bar (glisse) selects a tab when the
+ * finger lifts, before the browser's own click for that tap. Opening at once would put the
+ * drawer's backdrop under that click, which closes the drawer again. So open on that click
+ * (it is already aimed at the tab), or shortly after when none follows (keyboard, drag).
+ */
+function openDrawerAfterTap(open: () => void) {
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    window.removeEventListener('click', go, true);
+    window.clearTimeout(timer);
+    open();
+  };
+  const timer = window.setTimeout(go, 250);
+  window.addEventListener('click', go, true);
+}
 const BOOK_SPREAD_QUERY = 'screen and (min-width:721px) and (max-width:1000px) and (min-height:520px) and (max-height:960px) and (orientation:landscape)';
 const useMediaQueryMatch = (query: string) => {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia(query).matches);
@@ -1708,6 +1729,7 @@ const MainApp: React.FC = () => {
   // panes of the page itself (src/duo-pattern.css) and the index opens from the menu button.
   const bookBand = useMediaQueryMatch(BOOK_SPREAD_QUERY);
   const isSpread = bookBand && !isDuoScreen();
+  const phoneTabPage = currentPage === 'dashboard-ai' ? 'dashboard' : currentPage;
   const [notifOpen, setNotifOpen] = useState(false);
   // Visual only: floating helpers step aside while a drawer or the command bar is open.
   useEffect(() => {
@@ -5146,38 +5168,30 @@ const MainApp: React.FC = () => {
           </nav>
         </div>
       )}
-      {/* Phones (not iPhone Duo, which has its own dock): one glass tab bar for the main destinations.
+      {/* Phones (not iPhone Duo, which has its own dock): the main destinations on one piece of
+          Liquid Glass (glisse TabBar; placed and given the app's colours in src/apple-polish.css).
           Same actions as the drawer and header; tapping the active tab scrolls back to the top. */}
       {userRole !== 'partner' && isAuthenticated && !isSpread && (
         <nav className="phone-tabbar" aria-label="التنقل الرئيسي">
-          {([
-            { page: 'dashboard', label: 'الرئيسية', icon: <Home size={22} /> },
-            { page: 'invoices-list', label: 'الفواتير', icon: <Receipt size={22} /> },
-            { page: 'new-invoice', label: 'فاتورة', icon: <Plus size={24} strokeWidth={2.4} />, primary: true },
-            { page: 'customers', label: 'العملاء', icon: <Users size={22} /> },
-          ] as const).map((t) => {
-            const active = currentPage === t.page || (t.page === 'dashboard' && currentPage === 'dashboard-ai');
-            return (
-              <button
-                key={t.page}
-                type="button"
-                className={cn('phone-tab', active && 'is-active', 'primary' in t && 'is-primary')}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  if (active && t.page !== 'new-invoice') { mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-                  if (t.page === 'dashboard') { setDeepLinkData({ exactId: 'pulse', _t: Date.now() }); setSidebarOpen(false); setCurrentPage('dashboard'); return; }
-                  navigateFromSidebar(t.page, t.page === 'new-invoice' ? { resetInvoice: true } : undefined);
-                }}
-              >
-                <span className="phone-tab-icon">{t.icon}</span>
-                <span className="phone-tab-label">{t.label}</span>
-              </button>
-            );
-          })}
-          <button type="button" className={cn('phone-tab', sidebarOpen && 'is-active')} onClick={() => setSidebarOpen(true)} aria-label="المزيد: كل الأقسام">
-            <span className="phone-tab-icon"><Menu size={22} /></span>
-            <span className="phone-tab-label">المزيد</span>
-          </button>
+          <TabBar
+            // glisse 1.0.2 places the selection lens from the left edge whatever the direction, so the
+            // bar is laid out left-to-right and handed the tabs reversed: the first one stays at the right.
+            dir="ltr"
+            value={PHONE_TAB_PAGES.includes(phoneTabPage) ? phoneTabPage : null}
+            onValueChange={(page) => {
+              if (page === 'more') { openDrawerAfterTap(() => setSidebarOpen(true)); return; }
+              if (page === phoneTabPage && page !== 'new-invoice') { mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+              if (page === 'dashboard') { setDeepLinkData({ exactId: 'pulse', _t: Date.now() }); setSidebarOpen(false); setCurrentPage('dashboard'); return; }
+              navigateFromSidebar(page, page === 'new-invoice' ? { resetInvoice: true } : undefined);
+            }}
+            items={[
+              { value: 'dashboard', label: 'الرئيسية', icon: <Home /> },
+              { value: 'invoices-list', label: 'الفواتير', icon: <Receipt /> },
+              { value: 'new-invoice', label: 'فاتورة', icon: <Plus strokeWidth={2.4} /> },
+              { value: 'customers', label: 'العملاء', icon: <Users /> },
+              { value: 'more', label: 'المزيد', icon: <Menu /> },
+            ].reverse()}
+          />
         </nav>
       )}
       {IS_DEMO_MODE && <DemoBanner />}

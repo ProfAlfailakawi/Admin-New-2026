@@ -4,16 +4,6 @@
 @media screen {
 /* apple-polish.css */
 @media (max-width: 767px) {
-    html[data-theme="dark"]:not([data-device="duo"]) .phone-tabbar {
-        background: hsl(48 18% 13.4% / 0.78) !important
-    }
-}
-@media (max-width: 767px) {
-    html[data-theme="dark"]:not([data-device="duo"]) .phone-tab {
-        color: rgba(238, 232, 218, 1) !important
-    }
-}
-@media (max-width: 767px) {
     html[data-theme="dark"]:not([data-device="duo"]) body:not(#x) .admin-app-header {
         background: hsl(48 18% 13.4% / 0.82) !important
     }
@@ -309,9 +299,6 @@ html[data-theme="dark"] body:not(#x) .text-emerald-600 {
 }
 html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: hsl(224 75% 76.0%) !important
-}
-html[data-theme="dark"]:not([data-device="duo"]) body:not(#x):not(#y) .phone-tab-label {
-    color: rgba(238, 232, 218, 1) !important
 }
 /* duo-pattern.css */
 @media screen and (orientation:portrait) and (min-width:560px) {
