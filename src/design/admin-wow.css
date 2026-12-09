@@ -93,8 +93,8 @@
 .cb-receipt__value small{font-size:12px;font-weight:600;color:var(--aw-ink-2)}
 @media (prefers-reduced-motion:no-preference){
   /* يُطبع الإيصال مرّةً عند الفتح: ينزل من فتحة الدفتر، ثم تظهر الأرقام */
-  .cb-receipt{animation:aw-print 700ms var(--aw-ease) 120ms both}
-  .cb-receipt__cell{animation:aw-ink 420ms var(--aw-ease) both}
+  .cb-receipt{animation:aw-print 700ms var(--aw-ease) 120ms backwards}
+  .cb-receipt__cell{animation:aw-ink 420ms var(--aw-ease) backwards}
   .cb-receipt__cell:nth-child(1){animation-delay:520ms}
   .cb-receipt__cell:nth-child(2){animation-delay:600ms}
   .cb-receipt__cell:nth-child(3){animation-delay:680ms}

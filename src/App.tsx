@@ -60,7 +60,7 @@ import {
 import { motion, AnimatePresence, useReducedMotion, MotionConfig } from 'motion/react';
 import { heritageMotion } from './lib/heritageMotion';
 import { TabBar } from 'glisse';
-import { cn, normalizeArabic, formatKuwaitiDateOnly } from './lib/utils';
+import { cn, normalizeArabic, normalizeArabicNumerals, formatKuwaitiDateOnly } from './lib/utils';
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
 const SystemPulseOrb = React.lazy(() => import('./components/SystemPulseOrb'));
 import LogoEngine from './components/ui/LogoEngine';
@@ -1716,6 +1716,23 @@ const MainApp: React.FC = () => {
     setCurrentPage('invoices-list');
 
     window.history.replaceState({}, '', '/');
+  }, []);
+
+  // Siri / Shortcuts / Spotlight «افتح الفاتورة رقم …» inside the Apple app: the native shell sends the
+  // number here (NativeShell.swift, __nativeShell.find) and the invoice log opens searched by it, the same
+  // way a push deep link does. A number that arrives before this mounts waits in __nativePendingSearch.
+  useEffect(() => {
+    const take = (raw: unknown) => {
+      const q = normalizeArabicNumerals(String(raw ?? '')).trim().slice(0, 40);
+      if (!q) return;
+      setDeepLinkData({ search: q });
+      setCurrentPage('invoices-list');
+    };
+    const onFind = (e: Event) => take((e as CustomEvent).detail);
+    window.addEventListener('native-record-search', onFind);
+    const w = window as any;
+    if (w.__nativePendingSearch) { take(w.__nativePendingSearch); w.__nativePendingSearch = null; }
+    return () => window.removeEventListener('native-record-search', onFind);
   }, []);
 
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);

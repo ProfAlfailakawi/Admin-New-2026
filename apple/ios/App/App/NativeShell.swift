@@ -60,6 +60,10 @@ final class ShellModel: ObservableObject {
 
     let bridge = MainViewController()
 
+    /// The system set the tab bar down the trailing side (iPhone Duo closed). Read by the web tabs,
+    /// which then show the side bar's top capsule (ShellRailButtons) as the native screens did.
+    @Published var tabsOnSide = false
+
     /// Every destination of the teacher's dock, in the web's order, «الرئيسية» first.
     @Published private(set) var destinations: [ShellNavItem] = []
     @Published private(set) var active: String?
@@ -185,6 +189,8 @@ final class ShellModel: ObservableObject {
         else { run("window.__nativeShell && window.__nativeShell.dock(\(Self.quote(id)))") }
     }
     func openSearch() { run("window.__nativeShell && window.__nativeShell.search()") }
+    /// Web-first: a record asked for from outside opens the page's invoice log searched by its number.
+    func findRecord(_ number: String) { run("window.__nativeShell && window.__nativeShell.find(\(Self.quote(number)))") }
 
     /// A destination asked for from outside the page (menu bar, ⌘ shortcut). Selected as a tap would be.
     func open(_ id: String) { whenSignedIn { self.request = ShellRequest(id: id) } }
@@ -307,6 +313,8 @@ enum ShellScript {
         dock: function (id) { act('open', id); },
         search: function () { act('search'); },
         account: function () { act('account'); },
+        // A record number from Siri, Shortcuts or Spotlight: the invoice log opens searched by it (App.tsx).
+        find: function (q) { window.__nativePendingSearch = q; try { window.dispatchEvent(new CustomEvent('native-record-search', { detail: q })); window.__nativePendingSearch = null; } catch (e) {} },
         refresh: function () { last = ''; schedule(); }
       };
       function start() {
@@ -381,6 +389,12 @@ final class WebSlotController: UIViewController {
     }
 
     private func pinBottom() {
+        // Tabs down the side (iPhone Duo closed): the web tabs show the rail's top capsule then.
+        if stopsAtBottomBar, let bar = tabBarController?.tabBar, !bar.isHidden, bar.window != nil {
+            let frame = bar.convert(bar.bounds, to: view)
+            let side = frame.height > frame.width
+            if ShellModel.shared.tabsOnSide != side { DispatchQueue.main.async { ShellModel.shared.tabsOnSide = side } }
+        }
         let web = ShellModel.shared.bridge
         guard web.parent === self, let current = bottom else { return }
         let overBar = bottomOverBar
