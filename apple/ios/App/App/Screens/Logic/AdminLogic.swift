@@ -253,6 +253,9 @@ enum AdminLogic {
         let f = NumberFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.minimumFractionDigits = 3; f.maximumFractionDigits = 3
+        // The site prints amounts with JS `toFixed(3)`, which rounds a tie up (0.0625 → 0.063);
+        // NumberFormatter's default is banker's rounding (0.062), so the PDF would differ by a fils.
+        f.roundingMode = .halfUp
         f.usesGroupingSeparator = true; f.groupingSeparator = ","
         return f
     }()

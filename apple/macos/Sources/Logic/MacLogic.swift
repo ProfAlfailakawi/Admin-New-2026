@@ -35,6 +35,13 @@ enum MacNavigation {
         }
         return externalSchemes.contains(scheme) ? .external : .cancel
     }
+
+    /// A message from the page (print, the shell reader) is answered only when it comes from the main frame of
+    /// the window's own web view, on one of the site's own https hosts: never from a frame inside the page,
+    /// a popup or another origin.
+    static func acceptsMessage(isMainFrame: Bool, fromMainView: Bool, scheme: String, host: String) -> Bool {
+        isMainFrame && fromMainView && scheme.lowercased() == "https" && inAppHosts.contains(host.lowercased())
+    }
 }
 
 /// Google sign-in for the Mac window. Google refuses its sign-in page inside an embedded web view, so the Mac

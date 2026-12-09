@@ -4,6 +4,16 @@ import XCTest
 final class MacLogicTests: XCTestCase {
     // MARK: Navigation: only the window's own page is held to the list
 
+    func testPageMessagesOnlyFromTheWindowsOwnMainFrame() {
+        XCTAssertTrue(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: true, scheme: "https", host: "admin.alturathkw.shop"))
+        XCTAssertTrue(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: true, scheme: "HTTPS", host: "Alturath-Admin-0200723670.web.app"))
+        XCTAssertFalse(MacNavigation.acceptsMessage(isMainFrame: false, fromMainView: true, scheme: "https", host: "admin.alturathkw.shop"))
+        XCTAssertFalse(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: false, scheme: "https", host: "admin.alturathkw.shop"))
+        XCTAssertFalse(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: true, scheme: "http", host: "admin.alturathkw.shop"))
+        XCTAssertFalse(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: true, scheme: "https", host: "evil.example.com"))
+        XCTAssertFalse(MacNavigation.acceptsMessage(isMainFrame: true, fromMainView: true, scheme: "https", host: "x.admin.alturathkw.shop"))
+    }
+
     func testMainFrameStaysOnTheSite() {
         XCTAssertEqual(MacNavigation.decide(url: URL(string: "https://admin.alturathkw.shop/?x=1"), isMainFrame: true), .allow)
         XCTAssertEqual(MacNavigation.decide(url: URL(string: "https://alturath-admin-0200723670.web.app/"), isMainFrame: true), .allow)

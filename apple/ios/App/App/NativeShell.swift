@@ -557,9 +557,6 @@ struct TabsShell: View {
         TabView(selection: Binding(get: { selection }, set: choose)) {
             ForEach(model.tabs) { item in
                 AdminContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
-                    // The first-use hint lives inside the page area of the tab on screen, above the bar:
-                    // it is a plain view (never a presentation), so it cannot cover the bar or hold back a sheet.
-                    .overlay(alignment: .bottom) { if selection == item.id { AppQuickAccessTipCard() } }
                     .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
                     .tag(item.id)
                     .badge(item.badge)
@@ -588,8 +585,6 @@ struct TabsShell: View {
             return
         }
         selection = new
-        // «المزيد» is what the hint points at: once it has been opened the hint is done for good.
-        if new == ShellScript.moreID { AppQuickAccessTipCard.done() }
         selectionHaptic()
         if new == ShellScript.moreID { morePath = NavigationPath() } else { model.openDestination(new) }
     }
@@ -610,6 +605,9 @@ struct MoreView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // The first-use hint is an ordinary row at the top of this list: it never covers a page,
+                // a bar, a button or the tab bar.
+                AppQuickAccessTipRow()
                 ForEach(model.grouped(model.moreItems), id: \.title) { g in
                     Section(g.title) {
                         ForEach(g.items) { item in
@@ -633,6 +631,10 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("المزيد")
+            // Shown once (MaxDisplayCount 1). It is done for good once the list has been seen: this also
+            // covers an app that reopens with «المزيد» already selected, where no tab change fires.
+            .onAppear { AppQuickAccessTipRow.markSeen() }
+            .onDisappear { AppQuickAccessTipRow.done() }
             .navigationDestination(for: String.self) { id in
                 AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     .navigationTitle(model.label(for: id))
@@ -909,22 +911,31 @@ enum ShellDebug {
 @available(iOS 17.0, *)
 private struct AppQuickAccessTip: Tip {
     var title: Text { Text("أقسام إضافية") }
-    var message: Text? { Text("انتقل بين الفواتير والمخزون وطلبات العملاء من «المزيد».") }
+    var message: Text? { Text("هنا الفواتير والمخزون وطلبات العملاء وبقية الأقسام.") }
     var image: Image? { Image(systemName: "ellipsis.circle") }
     /// Shown once in the life of the install, whether or not it was closed.
     var options: [TipOption] { [Tips.MaxDisplayCount(1)] }
 }
 
-/// The hint as an inline card at the bottom of the page area (TipKit's own card, with its close button).
-/// Closing it invalidates the tip (TipKit does that for an inline card); so does opening «المزيد».
-struct AppQuickAccessTipCard: View {
+/// The hint as an inline row at the top of «المزيد» (TipKit's own card, with its close button).
+/// Closing it invalidates the tip (TipKit does that for an inline card); tapping it or leaving the list does too.
+struct AppQuickAccessTipRow: View {
+    private static let seenKey = "AppQuickAccessTipSeen"
+
     var body: some View {
         if #available(iOS 17.0, *) {
             TipView(AppQuickAccessTip())
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
-                .frame(maxWidth: 520)
+                .onTapGesture { Self.done() }
+                .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                .listRowBackground(Color.clear)
         }
+    }
+
+    /// The list is on screen. If it had already been seen in an earlier run (the app reopened with
+    /// «المزيد» selected), the hint is finished now; otherwise this first showing is its one display.
+    static func markSeen() {
+        if UserDefaults.standard.bool(forKey: seenKey) { done() }
+        UserDefaults.standard.set(true, forKey: seenKey)
     }
 
     static func done() {

@@ -61,7 +61,7 @@ final class MacWebHost: NSObject, ObservableObject {
         controller.add(relay, name: Self.printHandler)
         controller.addScriptMessageHandler(relay, contentWorld: .page, name: Self.signInHandler)
         controller.addUserScript(WKUserScript(source: MacPageScripts.signIn, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        controller.addUserScript(WKUserScript(source: MacPageScripts.print, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        controller.addUserScript(WKUserScript(source: MacPageScripts.print, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         controller.addUserScript(WKUserScript(source: MacPageScripts.shell, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         view.navigationDelegate = self
         view.uiDelegate = self
@@ -132,13 +132,14 @@ final class MacWebHost: NSObject, ObservableObject {
     // MARK: Messages from the page
 
     fileprivate func received(_ message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame || message.name == Self.printHandler else { return }
+        let origin = message.frameInfo.securityOrigin
+        guard MacNavigation.acceptsMessage(isMainFrame: message.frameInfo.isMainFrame, fromMainView: message.webView === view,
+                                           scheme: origin.protocol, host: origin.host) else { return }
         switch message.name {
         case Self.shellHandler:
-            guard message.webView === view else { return }
             ShellModel.shared.receive(message.body)
         case Self.printHandler:
-            printPage(message.webView)
+            printPage()
         default: break
         }
     }
@@ -378,16 +379,12 @@ enum MacPageScripts {
     """#
 
     /// window.print() does nothing in a web view on its own: the window's page asks the app for the system
-    /// print panel, and a frame (the invoice preview) asks its window.
+    /// print panel. Injected in the main frame only; the app answers only the main frame of its own window.
     static let print = #"""
     (function () {
       var MH = window.webkit && window.webkit.messageHandlers;
-      if (!MH || !MH.macPrint) return;
-      if (window === window.top) {
-        window.print = function () { try { MH.macPrint.postMessage('print'); } catch (e) {} };
-      } else {
-        window.print = function () { try { window.top.print(); } catch (e) { try { MH.macPrint.postMessage('print'); } catch (e2) {} } };
-      }
+      if (!MH || !MH.macPrint || window !== window.top) return;
+      window.print = function () { try { MH.macPrint.postMessage('print'); } catch (e) {} };
     })();
     """#
 
