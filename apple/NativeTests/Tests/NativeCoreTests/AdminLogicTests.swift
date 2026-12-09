@@ -110,6 +110,10 @@ final class AdminLogicTests: XCTestCase {
         XCTAssertEqual(AdminLogic.money(12.5), "12.500 د.ك")
         XCTAssertEqual(AdminLogic.money(1234.5), "1,234.500 د.ك")
         XCTAssertEqual(AdminLogic.money(0), "0.000 د.ك")
+        // Same rounding as the site's JS toFixed(3): a tie goes up, not to even.
+        let q = 0.5, p = 0.125
+        XCTAssertEqual(AdminLogic.money(q * p), "0.063 د.ك")
+        XCTAssertEqual(AdminLogic.money(1.5 * 0.375), "0.563 د.ك")   // 0.5625
         XCTAssertEqual(AdminLogic.quantity(2), "2"); XCTAssertEqual(AdminLogic.quantity(1.5), "1.5")
     }
 

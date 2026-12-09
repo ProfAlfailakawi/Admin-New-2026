@@ -100,6 +100,7 @@ final class WAThreadModel: ObservableObject {
 
 struct WARoute: Hashable { let phone: String }
 
+#if os(iOS)
 struct WhatsAppScreen: View {
     var openWeb: () -> Void
     var embedded: Bool
@@ -193,6 +194,8 @@ struct WhatsAppScreen: View {
     }
 }
 
+#endif
+
 struct ConversationRow: View {
     let conv: WAConversation
     var body: some View {
@@ -230,6 +233,7 @@ struct ConversationRow: View {
     }
 }
 
+#if os(iOS)
 struct WAThreadView: View {
     let conversation: WAConversation
     var openWeb: () -> Void
@@ -363,6 +367,8 @@ struct WAThreadView: View {
         .background(.bar)
     }
 }
+
+#endif
 
 struct Bubble: View {
     let message: WAMessage

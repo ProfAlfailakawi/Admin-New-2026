@@ -13,6 +13,7 @@ enum RecordsMode {
 
 struct RecordRoute: Hashable { let id: String }
 
+#if os(iOS)
 struct RecordsScreen: View {
     let mode: RecordsMode
     var openWeb: (String?) -> Void
@@ -160,6 +161,8 @@ struct RecordsScreen: View {
     }
 }
 
+#endif
+
 struct RecordRow: View {
     let record: AdminRecord
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -204,6 +207,7 @@ struct RecordRow: View {
     }
 }
 
+#if os(iOS)
 // MARK: - One invoice or order
 
 struct RecordDetail: View {
@@ -360,3 +364,4 @@ struct RecordDetail: View {
         HStack { Text(k).foregroundStyle(KitTheme.textSecondary); Spacer(); MoneyText(value: v) }
     }
 }
+#endif
