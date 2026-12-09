@@ -2,9 +2,10 @@ name: Alerts tick
 
 # Cloud Run scales the API to zero and gives it CPU only while a request is in flight,
 # so the server's own timer cannot send time-based alerts ("not paid after 10 / 30
-# minutes") while nobody has the console open. This wakes it every 5 minutes and runs
-# one alerts pass (/api/push/alerts-tick in server.ts). Free: the repository is public.
-# GitHub may delay scheduled runs under load, so a reminder can land a few minutes late.
+# minutes") while nobody has the console open. The Cloud Scheduler job created in
+# cloudbuild.yaml runs one alerts pass (/api/push/alerts-tick in server.ts) every
+# minute; this workflow is the fallback, every 5 minutes. Free: the repository is
+# public. GitHub may delay scheduled runs under load.
 on:
   schedule:
     - cron: '*/5 * * * *'

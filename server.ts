@@ -2,6 +2,8 @@ import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
 import { alertDelta, applyDelta, isLiveKind, isLiveRole, isLiveToken, liveEventKey, liveRoleFor, MAX_APPLIED_EVENTS, planLiveSends, reportedCounts, type LiveTokenRecord, type QueueCounts } from './src/lib/adminLivePush.ts';
 import { inheritPushRecipientEmail } from './src/lib/pushRecipientIdentity.ts';
 import { isCachedVersionStale, shouldApplyCachedVersion } from './src/lib/cacheFreshness.ts';
+import { isTransientApnsFailure, mergeApnsIntoPushResult, settleWithin, type ApnsFanOutOutcome } from './src/lib/apnsDelivery.ts';
+import { mergeSourceInvoices } from './src/lib/alertsSourceInvoices.ts';
 import express from "express";
 import path from "path";
 import cors from 'cors';
@@ -9310,6 +9312,9 @@ async function sendApnsToToken(
   title: string,
   body: string,
   data: Record<string, string> = {},
+  // collapseId: a resend of the same event replaces the first banner instead of adding one.
+  // ttlSeconds: how long APNs keeps the alert for a phone that is offline (same as the web TTL).
+  options: { collapseId?: string; ttlSeconds?: number; timeoutMs?: number } = {},
 ): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
   const jwt = getApnsJwt();
   if (!jwt || !deviceToken) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
@@ -9329,17 +9334,20 @@ async function sendApnsToToken(
     };
     const client = nodeHttp2.connect(host);
     client.on("error", (e) => finish({ sent: false, reason: `APNS_CONN ${e.message}` }));
-    const timer = setTimeout(() => finish({ sent: false, reason: "APNS_TIMEOUT" }), 15000);
-    const req = client.request({
+    const timer = setTimeout(() => finish({ sent: false, reason: "APNS_TIMEOUT" }), options.timeoutMs ?? 15000);
+    const ttlSeconds = Math.max(60, Math.min(86400, Number(options.ttlSeconds) || 900));
+    const headers: Record<string, string> = {
       ":method": "POST",
       ":path": `/3/device/${deviceToken}`,
       authorization: `bearer ${jwt}`,
       "apns-topic": topic,
       "apns-push-type": "alert",
       "apns-priority": "10",
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 900),
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + ttlSeconds),
       "content-type": "application/json",
-    });
+    };
+    if (options.collapseId) headers["apns-collapse-id"] = options.collapseId.slice(0, 64);
+    const req = client.request(headers);
     let status = 0;
     let text = "";
     req.on("response", (h) => { status = Number(h[":status"] || 0); });
@@ -9446,15 +9454,24 @@ async function pushAdminLiveActivities(alertType: string, eventKey: string) {
 
 // One APNs delivery per (event, device): the smart-alert and new-order paths can both run for the same event.
 const apnsSentEvents = new Map<string, number>();
-async function fanOutApnsAdminAlert(input: { title: string; body: string; url: string; alertType: string; eventId: string; targetRoles?: string[] }) {
-  // The Lock Screen card «ما ينتظر» follows the same alert (its own side path: never blocks or alters the alert below).
-  void pushAdminLiveActivities(input.alertType, liveEventKey(input.alertType, input.eventId, input.url));
+// Each try gets 5 s (APNs answers in well under one), with one more try after a transient failure.
+// The whole fan-out is awaited for at most 10 s, which keeps a payment webhook far from its 25 s deadline.
+const APNS_ATTEMPT_TIMEOUT_MS = 5_000;
+const APNS_FAN_OUT_WAIT_MS = 10_000;
+type ApnsAdminAlertInput = { title: string; body: string; url: string; alertType: string; eventId: string; targetRoles?: string[]; ttlSeconds?: number };
+
+async function deliverApnsAdminAlert(input: ApnsAdminAlertInput): Promise<ApnsFanOutOutcome> {
+  const outcome: ApnsFanOutOutcome = { delivered: 0, failed: 0 };
+  // The Lock Screen card «ما ينتظر» follows the same alert. It runs alongside the alert below and never
+  // blocks or alters it, but it is awaited too, for the same reason (src/lib/apnsDelivery.ts).
+  const live = pushAdminLiveActivities(input.alertType, liveEventKey(input.alertType, input.eventId, input.url));
   try {
-    if (!db || !getApnsJwt()) return;
+    if (!db || !getApnsJwt()) return outcome;
     const snap = await db.collection("apnsAdminTokens").where("active", "==", true).get();
-    if (snap.empty) return;
+    if (snap.empty) return outcome;
     const now = Date.now();
     for (const [key, at] of apnsSentEvents) if (now - at > 10 * 60 * 1000) apnsSentEvents.delete(key);
+    const collapseId = crypto.createHash("sha256").update(input.eventId).digest("hex").slice(0, 40);
     const batch = db.batch();
     let dead = 0;
     await Promise.all(snap.docs.map(async (doc: any) => {
@@ -9467,11 +9484,25 @@ async function fanOutApnsAdminAlert(input: { title: string; body: string; url: s
       const dedupeKey = `${input.eventId}|${token}`;
       if (apnsSentEvents.has(dedupeKey)) return;
       apnsSentEvents.set(dedupeKey, now);
-      const result = await sendApnsToToken(token, input.title, input.body, { url: input.url, alertType: input.alertType, eventId: input.eventId });
-      if (!result.sent && result.dead) {
+      const send = () => sendApnsToToken(token, input.title, input.body, { url: input.url, alertType: input.alertType, eventId: input.eventId }, {
+        collapseId,
+        ttlSeconds: input.ttlSeconds,
+        timeoutMs: APNS_ATTEMPT_TIMEOUT_MS,
+      });
+      let result = await send();
+      // A dropped connection or a busy APNs gets one more try; the collapse id keeps a double delivery to one banner.
+      if (!result.sent && !result.dead && isTransientApnsFailure(result.reason)) result = await send();
+      if (result.sent) {
+        outcome.delivered += 1;
+        return;
+      }
+      outcome.failed += 1;
+      if (result.dead) {
         batch.update(doc.ref, { active: false, invalidReason: result.reason || "dead", invalidatedAt: admin.firestore.FieldValue.serverTimestamp() });
         dead++;
-      } else if (!result.sent) {
+      } else {
+        // Not delivered: a later attempt at this event (the next alerts pass) may reach this device again.
+        apnsSentEvents.delete(dedupeKey);
         console.warn("[APNS ADMIN] send failed:", result.reason);
       }
     }));
@@ -9479,10 +9510,26 @@ async function fanOutApnsAdminAlert(input: { title: string; body: string; url: s
   } catch (error: any) {
     // Never let the iPhone-app path affect the existing FCM alert pipeline.
     console.warn("[APNS ADMIN] fan-out skipped:", error?.message || String(error));
+  } finally {
+    await live;
   }
+  return outcome;
 }
 
-async function sendSmartAlertPushNotification({
+// Never rejects, and settles within APNS_FAN_OUT_WAIT_MS.
+async function fanOutApnsAdminAlert(input: ApnsAdminAlertInput): Promise<ApnsFanOutOutcome> {
+  return settleWithin(
+    deliverApnsAdminAlert(input).catch((): ApnsFanOutOutcome => ({ delivered: 0, failed: 0 })),
+    APNS_FAN_OUT_WAIT_MS,
+    (): ApnsFanOutOutcome => {
+      console.warn("[APNS ADMIN] still sending after 10 s; answering without waiting:", input.eventId);
+      return { delivered: 0, failed: 0, timedOut: true };
+    },
+  );
+}
+
+// The FCM (web) half of sendSmartAlertPushNotification (below).
+async function sendSmartAlertViaFcm({
   title,
   body,
   alertType = "general",
@@ -9513,16 +9560,6 @@ async function sendSmartAlertPushNotification({
       };
     }
 
-    // iPhone app (APNs): independent side path, never blocks or alters the FCM delivery below.
-    void fanOutApnsAdminAlert({
-      title: String(title || "تنبيه"),
-      body: String(body || ""),
-      url: String(url),
-      alertType: String(alertType || "general"),
-      eventId: String(eventId || `manual-smart-alert-${Date.now()}`),
-      targetRoles,
-    });
-
     const snap = await db.collection("pushTokens")
       .where("active", "==", true)
       .get();
@@ -9552,20 +9589,7 @@ async function sendSmartAlertPushNotification({
     const normalizedUrl = String(url);
     const normalizedNotificationTag = String(notificationTag || smartNotificationTag(normalizedAlertType, normalizedUrl, normalizedEventId));
     const shouldRenotify = shouldRenotifyPush(normalizedAlertType);
-    const effectiveTtlSeconds = Number.isFinite(Number(ttlSeconds))
-      ? Math.max(10, Math.min(86400, Number(ttlSeconds)))
-      : (
-          // Pending alerts must expire before the next stage. The previous broad
-          // `includes("payment")` check gave them a 24-hour TTL, so an offline phone
-          // could receive immediate/10/30-minute alerts together much later.
-          normalizedAlertType.includes("pending_10min") ? 900 :
-          normalizedAlertType.includes("pending_immediate") ? 900 :
-          normalizedAlertType.includes("failed") ? 1800 :
-          normalizedAlertType.includes("paid") || normalizedAlertType.includes("captured") || normalizedAlertType.includes("success") ? 86400 :
-          normalizedAlertType.includes("daily") || normalizedAlertType.includes("summary") ? 86400 :
-          normalizedAlertType.includes("qatia") || normalizedAlertType.includes("roulette") ? 3600 :
-          3600
-        );
+    const effectiveTtlSeconds = smartAlertTtlSeconds(normalizedAlertType, ttlSeconds);
 
     // Data-only on purpose — no top-level `notification`, no `webpush.notification`.
     //
@@ -9690,6 +9714,45 @@ async function sendSmartAlertPushNotification({
   }
 }
 
+
+function smartAlertTtlSeconds(alertType: string, ttlSeconds?: number) {
+  const normalizedAlertType = String(alertType || "general");
+  return Number.isFinite(Number(ttlSeconds))
+    ? Math.max(10, Math.min(86400, Number(ttlSeconds)))
+    : (
+        // Pending alerts must expire before the next stage. The previous broad
+        // `includes("payment")` check gave them a 24-hour TTL, so an offline phone
+        // could receive immediate/10/30-minute alerts together much later.
+        normalizedAlertType.includes("pending_10min") ? 900 :
+        normalizedAlertType.includes("pending_immediate") ? 900 :
+        normalizedAlertType.includes("failed") ? 1800 :
+        normalizedAlertType.includes("paid") || normalizedAlertType.includes("captured") || normalizedAlertType.includes("success") ? 86400 :
+        normalizedAlertType.includes("daily") || normalizedAlertType.includes("summary") ? 86400 :
+        normalizedAlertType.includes("qatia") || normalizedAlertType.includes("roulette") ? 3600 :
+        3600
+      );
+}
+
+// Web (FCM) and iPhone app (APNs) together. The APNs send goes out alongside the FCM one and
+// is awaited before answering, so it completes while this request still has CPU instead of
+// freezing until the next request arrives (src/lib/apnsDelivery.ts). It never blocks or alters
+// the FCM delivery, and a device of either kind that accepted the alert counts as delivered.
+async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmartAlertViaFcm>[0]) {
+  if (!firebaseInitialized || !db) return sendSmartAlertViaFcm(input);
+  const alert = { ...input, eventId: String(input.eventId || `manual-smart-alert-${Date.now()}`) };
+  const alertType = String(alert.alertType || "general");
+  const apnsDelivery = fanOutApnsAdminAlert({
+    title: String(alert.title || "تنبيه"),
+    body: String(alert.body || ""),
+    url: String(alert.url ?? "https://alturath-admin-0200723670.web.app"),
+    alertType,
+    eventId: alert.eventId,
+    targetRoles: alert.targetRoles,
+    ttlSeconds: smartAlertTtlSeconds(alertType, alert.ttlSeconds),
+  });
+  const fcmResult = await sendSmartAlertViaFcm(alert);
+  return mergeApnsIntoPushResult(fcmResult, await apnsDelivery);
+}
 
 async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'default', orderNumber = '', testNotificationOnly = false }: any) {
     if (!admin.messaging || !db) return { success: true, mocked: true, error: "Firebase not initialized" };
@@ -11080,8 +11143,8 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
   // The mirror (appData/shared_company_data) lags the real invoices/orders documents.
   // A payment that wakes a sleeping server used to find the mirror still "pending" and
   // send the overdue "not paid" reminder in the same instant as the "paid" alert.
-  // Before any "not paid" reminder, ask the source document; on a read error we keep
-  // the old behaviour and let the reminder go.
+  // Before any "not paid" reminder, ask the source document: paid, deleted or cancelled
+  // there means no reminder. On a read error we keep the old behaviour and let it go.
   async function alertsPaidAtSource(collectionName: "invoices" | "orders", businessId: string, pendingEventIds: string[]) {
     if (pendingEventIds.every((id) => __alertsPushEventsCache.knownIds.has(id))) return false; // nothing left to send, skip the read
     try {
@@ -11092,8 +11155,9 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
         item = byId.docs[0]?.data() || null;
       }
       if (!item) return false;
-      if (item.paid === true) return true;
+      if (item.paid === true || item.isDeleted === true) return true;
       const s = alertsStatusFor(item);
+      if (alertsIsCancelled(s)) return true;
       return alertsIsPaid(s) && !alertsIsPending(s) && !alertsIsFailed(s);
     } catch (e: any) {
       console.warn("[ALERTS] Source paid check failed:", businessId, e?.message || e);
@@ -11101,15 +11165,90 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     }
   }
 
+  // Invoices saved in the last ALERTS_SOURCE_WINDOW_MINUTES, read straight from the invoices
+  // collection and merged into the mirror's list (src/lib/alertsSourceInvoices.ts), so the
+  // "not paid" reminders no longer wait for the admin app to save its mirror. createdAt is
+  // the chosen invoice day at the current Kuwait clock time, so an invoice made now for
+  // tomorrow sits exactly one day ahead: both days are read through the createdAt index,
+  // and only the fields the alerts use are fetched. The window covers the 30-minute stage.
+  const ALERTS_SOURCE_WINDOW_MINUTES = Math.max(35, Number(process.env.ALERTS_SOURCE_WINDOW_MINUTES || "45"));
+  const ALERTS_SOURCE_FIELDS = [
+    "id", "invoiceId", "invoiceNo", "orderId", "orderNo", "number", "tracked_order", "requested_order_id",
+    "status", "paymentStatus", "payment_status", "state", "paid", "isDeleted",
+    "createdAt", "created_at", "date", "issuedAt", "updatedAt", "updatedAtServer", "paymentUpdatedAt", "failedAt", "paidAt",
+    "totalAmount", "total", "amount", "price",
+  ];
+
+  async function alertsLoadRecentSourceInvoices(now: Date) {
+    const windowMs = ALERTS_SOURCE_WINDOW_MINUTES * 60 * 1000;
+    const dayMs = 24 * 60 * 60 * 1000;
+    const snaps = await Promise.all([0, 1].map((days) => {
+      const center = now.getTime() + days * dayMs;
+      return db.collection("invoices")
+        .where("createdAt", ">=", new Date(center - windowMs).toISOString())
+        .where("createdAt", "<=", new Date(center + 2 * 60 * 1000).toISOString())
+        .orderBy("createdAt", "desc")
+        .limit(50)
+        .select(...ALERTS_SOURCE_FIELDS)
+        .get();
+    }));
+    return snaps.flatMap((snap: any) => snap.docs.map((doc: any) => {
+      const data = doc.data() || {};
+      return { ...data, id: data.id || doc.id };
+    }));
+  }
+
+  const alertsInvoiceKey = (inv: any) => {
+    const id = alertsBusinessIdFor(inv, "INV-");
+    return id ? `${id}${paymentAlertEraSuffix(inv)}` : "";
+  };
+
+  // Same order as the invoice loop below: deleted is skipped, failed is checked before paid.
+  function alertsInvoiceRank(inv: any) {
+    if (inv?.isDeleted === true) return 3;
+    const st = alertsStatusFor(inv);
+    if (alertsIsFailed(st)) return 1;
+    if (inv?.paid === true || alertsIsPaid(st) || alertsIsCancelled(st)) return 2;
+    return 0;
+  }
+
+  // A payment can land hours after the invoice was made, past the creation window. Its
+  // "paid" alert still goes out (once: the claim dedupes it), so the iPhone app also hears
+  // about payments that only the order site announced, which it does by web push only.
+  const ALERTS_PAID_RECENT_MINUTES = 30;
+  function alertsPaidRecently(inv: any, st: string, now: Date) {
+    if (!alertsIsPaid(st) || alertsIsFailed(st)) return false;
+    // paidAt is kept from the first payment; paymentUpdatedAt moves with every later sync.
+    const paidAt = alertsDateValue(inv?.paidAt) || alertsDateValue(inv?.paymentUpdatedAt);
+    if (!paidAt) return false;
+    if (ALERTS_START_FROM_ISO && paidAt < new Date(ALERTS_START_FROM_ISO)) return false;
+    const ageMs = now.getTime() - paidAt.getTime();
+    return ageMs >= -2 * 60 * 1000 && ageMs <= ALERTS_PAID_RECENT_MINUTES * 60 * 1000;
+  }
+
   let __alertsReconcileInMemoryLock = false;
+  let __alertsReconcileLockedAt = 0;
+  let __alertsReconcileLockOwner = 0;
+  let __alertsReconcilePassSeq = 0;
+  // A pass frozen between requests or stuck on a network call must not hold the lock forever:
+  // that silenced every later pass, ticks included, until the instance was replaced.
+  const ALERTS_PASS_STALE_LOCK_MS = 3 * 60 * 1000;
 
   async function alertsReconcile({ dryRun = false } = {}) {
     if (!firebaseInitialized || !db) return { meta: { sent: 0, status: "firebase-not-initialized" }, results: [] };
     if (__alertsReconcileInMemoryLock && !dryRun) {
-      return { meta: { sent: 0, status: "already-running" }, results: [] };
+      if (Date.now() - __alertsReconcileLockedAt < ALERTS_PASS_STALE_LOCK_MS) {
+        return { meta: { sent: 0, status: "already-running" }, results: [] };
+      }
+      console.warn("[ALERTS] The previous pass has held the lock for over 3 minutes; starting a new one.");
     }
 
-    __alertsReconcileInMemoryLock = !dryRun;
+    const passId = ++__alertsReconcilePassSeq;
+    if (!dryRun) {
+      __alertsReconcileInMemoryLock = true;
+      __alertsReconcileLockedAt = Date.now();
+      __alertsReconcileLockOwner = passId;
+    }
 
     try {
     const counters = { sent: 0 };
@@ -11122,7 +11261,19 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     if (!dryRun) syncResult = await alertsSyncFailedInvoicesFromPushEvents();
     const failedInvoiceIds = new Set(await alertsGetRecentFailedInvoiceIdsFromPushEvents());
     const shared = await alertsLoadSharedData();
-    const invoices = Array.isArray(shared.invoices) ? shared.invoices : [];
+    let sourceInvoices: any[] = [];
+    try {
+      sourceInvoices = await alertsLoadRecentSourceInvoices(now);
+    } catch (sourceError: any) {
+      if (!String(sourceError?.message || sourceError).includes("PERMISSION_DENIED")) {
+        console.warn("[ALERTS] Recent invoices read failed; using the mirror only:", sourceError?.message || sourceError);
+      }
+    }
+    const mergedInvoices = mergeSourceInvoices(Array.isArray(shared.invoices) ? shared.invoices : [], sourceInvoices, {
+      keyOf: alertsInvoiceKey,
+      rankOf: alertsInvoiceRank,
+    });
+    const invoices = mergedInvoices.items;
     const orders = Array.isArray(shared.orders) ? shared.orders : [];
 
     for (const inv of invoices) {
@@ -11131,8 +11282,9 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
       // and would otherwise keep triggering the 10-min / 30-min pending alerts.
       if (inv?.isDeleted === true) continue;
       const invoiceId = alertsBusinessIdFor(inv, "INV-");
-      if (!invoiceId || !alertsInWindow(inv, now)) continue;
+      if (!invoiceId) continue;
       const st = alertsStatusFor(inv);
+      if (!alertsInWindow(inv, now) && !alertsPaidRecently(inv, st, now)) continue;
       const era = paymentAlertEraSuffix(inv);
       if (failedInvoiceIds.has(invoiceId) || alertsIsFailed(st)) {
         const d = alertsBestDate(inv) || now;
@@ -11184,16 +11336,16 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
         if (d <= thirtyMinutesAgo) await alertsSendOnce(results, `safe-worker-payment-pending-10min-${orderId}${era}`, { title: "⏳ طلب لم يُدفع بعد 30 دقيقة", body: `الطلب ${orderId} لم يُدفع بعد 30 دقيقة${alertsAmountText(order)}`, alertType: "payment_pending_10min", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters);
       }
     }
-    return { meta: { lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, sent: counters.sent, syncFailedInvoices: syncResult }, results };
+    return { meta: { lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, sent: counters.sent, syncFailedInvoices: syncResult, sourceInvoices: { read: sourceInvoices.length, added: mergedInvoices.added, upgraded: mergedInvoices.upgraded } }, results };
     } finally {
-      if (!dryRun) __alertsReconcileInMemoryLock = false;
+      if (!dryRun && __alertsReconcileLockOwner === passId) __alertsReconcileInMemoryLock = false;
     }
   }
 
   app.get("/api/push/alerts-status", async (_req, res) => {
     try {
       if (!firebaseInitialized || !db) return res.status(500).json({ ok: false, error: "Firebase Admin not initialized" });
-      res.json({ ok: true, route: "/api/push/alerts-status", service: "alerts-worker-final-clean-v3-idempotent", lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, lastTickAt: alertsTickLastRunAt ? new Date(alertsTickLastRunAt).toISOString() : null, lastTickSource: alertsTickLastSource || null, uptimeSec: Math.round(process.uptime()) });
+      res.json({ ok: true, route: "/api/push/alerts-status", service: "alerts-worker-final-clean-v3-idempotent", lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, lastTickAt: alertsTickLastRunAt ? new Date(alertsTickLastRunAt).toISOString() : null, lastTickSource: alertsTickLastSource || null, internalRunner: __paymentAlertsAutoRunnerStarted, sourceWindowMinutes: ALERTS_SOURCE_WINDOW_MINUTES, paidRecentMinutes: ALERTS_PAID_RECENT_MINUTES, uptimeSec: Math.round(process.uptime()) });
     } catch (e: any) { res.status(500).json({ ok: false, error: e?.message || String(e) }); }
   });
 
@@ -11235,10 +11387,22 @@ function startPaymentAlertsAutoRunner() {
   setInterval(runAlertsPass, alertsAutoRunnerIntervalMs);
 }
 
-if (String(process.env.ENABLE_INTERNAL_ALERTS_RUNNER || "true").toLowerCase() !== "false") {
+// On Cloud Run (K_SERVICE is set there) the instance has CPU only while a request is in
+// flight, so this timer froze mid-pass between requests while still holding the pass lock,
+// and the Cloud Scheduler tick that came next found "already running" and sent nothing.
+// There the tick (/api/push/alerts-tick, every minute) runs the passes inside its own
+// request; the timer stays for local runs. ENABLE_INTERNAL_ALERTS_RUNNER=true|false still
+// forces either choice.
+function internalAlertsRunnerEnabled() {
+  const setting = String(process.env.ENABLE_INTERNAL_ALERTS_RUNNER || "").trim().toLowerCase();
+  if (setting) return setting !== "false";
+  return !process.env.K_SERVICE;
+}
+
+if (internalAlertsRunnerEnabled()) {
   startPaymentAlertsAutoRunner();
 } else {
-  console.log("[ALERTS] Internal auto runner disabled by ENABLE_INTERNAL_ALERTS_RUNNER=false; Cloud Scheduler is responsible.");
+  console.log("[ALERTS] Internal auto runner off; the Cloud Scheduler tick (/api/push/alerts-tick, every minute) runs the alerts passes.");
 }
 
 
@@ -11273,15 +11437,18 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
   // pressing it repeatedly can never duplicate a notification.
   app.post("/api/push/run-alerts-admin", waRequireConsoleAuth, alertsRunHandler);
 
-  // Wake-up tick for the scheduled job in .github/workflows/alerts-tick.yml. Cloud Run
-  // gives this instance CPU only while a request is in flight and scales it to zero when
-  // idle, so the internal runner above cannot send the time-based reminders ("not paid
-  // after 10 / 30 minutes") while nobody has the console open. Running one pass inside
-  // this request does. It needs no secret: the reply carries only a count, a pass runs
-  // at most once a minute per instance, and the dedupe ledgers make repeats harmless.
+  // Wake-up tick: the Cloud Scheduler job alturath-alerts-tick calls it every minute
+  // (cloudbuild.yaml), and .github/workflows/alerts-tick.yml every 5 minutes as a fallback.
+  // Cloud Run gives this instance CPU only while a request is in flight and scales it to
+  // zero when idle, so nothing else can send the time-based reminders ("not paid after
+  // 10 / 30 minutes") or the alerts the mirror shows late while nobody has the console
+  // open. Running one pass inside this request does, and every send in it is awaited. It
+  // needs no secret: the reply carries only a count, a pass runs at most once per 45 s
+  // per instance (under a minute, so Scheduler jitter cannot skip a tick), and the dedupe
+  // ledgers make repeats harmless.
   app.get("/api/push/alerts-tick", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    if (Date.now() - alertsTickLastRunAt < 60_000) return res.json({ ok: true, ran: false });
+    if (Date.now() - alertsTickLastRunAt < 45_000) return res.json({ ok: true, ran: false });
     alertsTickLastRunAt = Date.now();
     const userAgent = String(req.headers["user-agent"] || "");
     alertsTickLastSource = userAgent.includes("Google-Cloud-Scheduler") ? "cloud-scheduler" : userAgent.startsWith("curl/") ? "curl" : "other";
