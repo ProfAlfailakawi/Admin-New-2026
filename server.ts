@@ -24,6 +24,8 @@ import { runWithDeadlineAndRetry } from "./src/lib/paymentWebhookRetry.ts";
 
 import { upaymentsHmacHeaders, upaymentsWebhookGate } from "./src/lib/upaymentsHmac";
 import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaymentsThrottle";
+import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
+import { createHttpTask } from "./src/lib/cloudTasks";
 let firebaseInitialized = false;
 let db: any = null;
 const PAYMENT_PENDING_GRACE_SECONDS = Math.max(
@@ -8120,6 +8122,10 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
       }
 
       const graceInfo = pendingPaymentGraceInfo(order, resolvedOrderId);
+      // Book the exact "not paid after 10 / 30 minutes" wake-ups now (the Firestore event
+      // for the same item books the same ones, and the queue keeps one of each). "Now" is a
+      // safe birth here, unlike in the pass: this call comes once, when the item is created.
+      await alertsBookPendingWakeUps(isInvoiceAlert ? "invoice" : "order", resolvedOrderId, alertsRecordedBirth(order) || new Date());
       if (graceInfo.shouldDelay) {
         return res.json({
           success: true,
@@ -11234,6 +11240,211 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
   // that silenced every later pass, ticks included, until the instance was replaced.
   const ALERTS_PASS_STALE_LOCK_MS = 3 * 60 * 1000;
 
+  // ── Exact alert moments, and payment changes as they happen ──────────────────────
+  // The "not paid after 10 / 30 minutes" reminders used to wait for a periodic pass, and a
+  // payment the order site recorded itself (it marks some invoices paid on its own, and
+  // its push reaches only the web, not the iPhone app) waited until the console saved the
+  // shared mirror. Now:
+  //  - an unpaid invoice or order books two Cloud Tasks wake-ups, for the exact moments its
+  //    reminders fall due, and a failed payment still inside its grace period books one
+  //    for the end of it;
+  //  - every write to invoices/{id} or orders/{id} raises a Firestore event (Eventarc) that
+  //    reaches /api/push/db-event within seconds, so "paid" and "failed" alert the moment
+  //    either server records them, and a new item books its wake-ups there.
+  // Both run the pass's own per-item check (alertsCheckInvoice / alertsCheckOrder), so the
+  // ledger ids and texts are the same and nothing is sent twice; the Cloud Scheduler pass
+  // every 30 minutes stays as a safety net. Cost: nothing in practice. Cloud Tasks' first
+  // million operations a month are free (an invoice uses about four), Eventarc charges
+  // nothing for Firestore events and its Pub/Sub transport stays far inside the 10 GiB free
+  // tier, and each event or wake-up is one short request and one document read.
+  const ALERT_WAKE_SLACK_MS = 5_000;
+  const ALERT_TIMERS_QUEUE = String(process.env.ALERT_TIMERS_QUEUE || "projects/gen-lang-client-0200723670/locations/europe-west3/queues/alturath-alert-timers");
+  const ALERT_TIMERS_URL = `${String(process.env.ALTURATH_ADMIN_BASE_URL || "https://admin.alturathkw.shop").replace(/\/+$/, "")}/api/push/alerts-timer`;
+  // Cloud Tasks needs Cloud Run's metadata server for its token, and each wake-up is signed
+  // with the server's own secret; without either, the safety pass does the work.
+  const ALERT_TIMERS_ENABLED = Boolean(ALERTS_ADMIN_TEST_SECRET) && Boolean(process.env.K_SERVICE) &&
+    String(process.env.ALERT_TIMERS || "").trim().toLowerCase() !== "off";
+  const alertTimersBooked = new Set<string>();
+  const alertTimerStats = { booked: 0, failed: 0, fired: 0, lastFiredAt: 0, lastSelftestAt: 0, lastError: "" };
+  const alertEventStats = { received: 0, checked: 0, lastAt: 0 };
+
+  // When an item's "not paid yet" clock started, from what the item itself records: the
+  // moment alertsBestDate gives, except that it never falls back to "now". A wake-up booked
+  // from "now" would book the next one from its own "now", forever.
+  function alertsRecordedBirth(x: any): Date | null {
+    for (const id of alertsIdsFor(x)) {
+      const d = alertsDateFromBusinessId(id);
+      if (d) return d;
+    }
+    const best = alertsDateValue(x?.createdAt || x?.created_at || x?.date || x?.updatedAt || x?.paymentUpdatedAt || x?.failedAt || x?.paidAt);
+    if (best && best.getTime() > Date.now() + 2 * 60 * 1000) {
+      return alertsDateValue(x?.issuedAt || x?.updatedAtServer || x?.updatedAt);
+    }
+    return best;
+  }
+
+  function alertsIsoOrNull(ms: number) {
+    return ms ? new Date(ms).toISOString() : null;
+  }
+
+  async function alertsBookWakeUp(kind: AlertTimerKind, id: string, dueAtMs: number) {
+    if (!ALERT_TIMERS_ENABLED) return "disabled" as const;
+    const taskId = alertTimerTaskId(kind, id, dueAtMs);
+    if (alertTimersBooked.has(taskId)) return "exists" as const;
+    const timer = { kind, id, dueAt: new Date(dueAtMs).toISOString() };
+    try {
+      const outcome = await createHttpTask({
+        queuePath: ALERT_TIMERS_QUEUE,
+        taskId,
+        url: ALERT_TIMERS_URL,
+        body: { ...timer, sig: signAlertTimer(ALERTS_ADMIN_TEST_SECRET, timer) },
+        scheduleAtMs: dueAtMs,
+      });
+      if (alertTimersBooked.size > 5_000) alertTimersBooked.clear();
+      alertTimersBooked.add(taskId);
+      if (outcome === "created") alertTimerStats.booked += 1;
+      return outcome;
+    } catch (error: any) {
+      alertTimerStats.failed += 1;
+      alertTimerStats.lastError = String(error?.message || error).slice(0, 200);
+      console.warn("[ALERTS] Could not book a wake-up; the safety pass covers it:", alertTimerStats.lastError);
+      return "failed" as const;
+    }
+  }
+
+  async function alertsBookPendingWakeUps(kind: AlertItemKind, id: string, bornAt: Date | null, now = new Date()) {
+    if (!bornAt || bornAt.getTime() > now.getTime() + 2 * 60 * 1000) return;
+    const stageDelaysMs = [PAYMENT_PENDING_GRACE_MS, 30 * 60 * 1000];
+    for (const at of pendingAlertWakeTimes(bornAt.getTime(), now.getTime(), stageDelaysMs, ALERT_WAKE_SLACK_MS)) {
+      await alertsBookWakeUp(kind, id, at);
+    }
+  }
+
+  async function alertsBookFailureWakeUp(kind: AlertItemKind, id: string, item: any) {
+    const bornAt = alertsRecordedBirth(item);
+    if (!bornAt) return;
+    const at = bornAt.getTime() + PAYMENT_FAILURE_GRACE_MS + ALERT_WAKE_SLACK_MS;
+    if (at > Date.now() + 1_000) await alertsBookWakeUp(kind, id, at);
+  }
+
+  // One invoice or order, read again from Firestore and checked the way the pass checks it.
+  async function alertsCheckDocument(kind: AlertItemKind, docId: string) {
+    const collection = kind === "invoice" ? "invoices" : "orders";
+    const snap = await db.collection(collection).doc(docId).get();
+    if (!snap.exists) return { status: "missing" as const, sent: 0 };
+    const data = snap.data() || {};
+    const item = { ...data, id: data.id || docId };
+    // The pass also treats an invoice as failed when only the alerts ledger records the
+    // failure. That list can only hold long ids (INV-<13 digits>-…), so read it (cached,
+    // and only new entries after the first read) just for an invoice with one of those.
+    let failedInvoiceIds = new Set<string>();
+    if (kind === "invoice" && /^INV-\d{13}-[A-Z0-9]+$/.test(alertsBusinessIdFor(item, "INV-"))) {
+      failedInvoiceIds = new Set(await alertsGetRecentFailedInvoiceIdsFromPushEvents());
+    }
+    const ctx = alertsCheckContext(new Date(), failedInvoiceIds, false);
+    if (kind === "invoice") await alertsCheckInvoice(item, ctx);
+    else await alertsCheckOrder(item, ctx);
+    if (ctx.counters.sent > 0) console.log("[ALERTS] Alerts sent after a check of", `${collection}/${docId}:`, ctx.counters.sent);
+    return { status: "checked" as const, sent: ctx.counters.sent };
+  }
+
+  // One invoice or order, as the alerts pass sees it: the same checks, ledger ids and
+  // texts whether the pass walks every item or a Firestore event / wake-up names one.
+  type AlertsCheckContext = {
+    now: Date;
+    pendingPaymentGraceAgo: Date;
+    paymentFailureGraceAgo: Date;
+    thirtyMinutesAgo: Date;
+    failedInvoiceIds: Set<string>;
+    results: any[];
+    dryRun: boolean;
+    counters: { sent: number };
+  };
+
+  function alertsCheckContext(now: Date, failedInvoiceIds: Set<string>, dryRun: boolean): AlertsCheckContext {
+    return {
+      now,
+      pendingPaymentGraceAgo: new Date(now.getTime() - PAYMENT_PENDING_GRACE_MS),
+      paymentFailureGraceAgo: new Date(now.getTime() - PAYMENT_FAILURE_GRACE_MS),
+      thirtyMinutesAgo: new Date(now.getTime() - 30 * 60 * 1000),
+      failedInvoiceIds,
+      results: [],
+      dryRun,
+      counters: { sent: 0 },
+    };
+  }
+
+  async function alertsCheckInvoice(inv: any, ctx: AlertsCheckContext) {
+    const { now, results, dryRun, counters, failedInvoiceIds, pendingPaymentGraceAgo, paymentFailureGraceAgo, thirtyMinutesAgo } = ctx;
+    // A deleted invoice must never fire "not paid yet" reminders — the owner already
+    // removed it. Deletion is soft (isDeleted: true), so the row stays in the array
+    // and would otherwise keep triggering the 10-min / 30-min pending alerts.
+    if (inv?.isDeleted === true) return;
+    const invoiceId = alertsBusinessIdFor(inv, "INV-");
+    if (!invoiceId) return;
+    const st = alertsStatusFor(inv);
+    if (!alertsInWindow(inv, now) && !alertsPaidRecently(inv, st, now)) return;
+    const era = paymentAlertEraSuffix(inv);
+    if (failedInvoiceIds.has(invoiceId) || alertsIsFailed(st)) {
+      const d = alertsBestDate(inv) || now;
+      if (d > paymentFailureGraceAgo) {
+        if (!dryRun) await alertsBookFailureWakeUp("invoice", invoiceId, inv);
+        return;
+      }
+      await alertsSendOnce(results, `safe-worker-invoice-failed-${invoiceId}${era}`, {
+        title: "❌ فشلت عملية الدفع",
+        body: `فشلت عملية الدفع للفاتورة ${invoiceId}${alertsAmountText(inv)}`,
+        alertType: "invoice_payment_failed",
+        url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}`
+      }, dryRun, counters);
+      return;
+    }
+    if (alertsIsPaid(st)) { await alertsSendOnce(results, `safe-worker-invoice-paid-${invoiceId}${era}`, { title: "✅ تم دفع فاتورة", body: `تم دفع الفاتورة ${invoiceId}${alertsAmountText(inv)}`, alertType: "invoice_paid", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters); return; }
+    if (alertsIsPending(st)) {
+      const d = alertsBestDate(inv) || now;
+      if (!dryRun) await alertsBookPendingWakeUps("invoice", invoiceId, alertsRecordedBirth(inv), now);
+      if (d <= pendingPaymentGraceAgo && await alertsPaidAtSource("invoices", invoiceId, [`safe-worker-invoice-pending-immediate-${invoiceId}${era}`, ...(d <= thirtyMinutesAgo ? [`safe-worker-invoice-pending-10min-${invoiceId}${era}`] : [])])) {
+        results.push({ eventId: `safe-worker-invoice-pending-immediate-${invoiceId}${era}`, skipped: true, reason: "paid-at-source" });
+        return;
+      }
+      if (d <= pendingPaymentGraceAgo) await alertsSendOnce(results, `safe-worker-invoice-pending-immediate-${invoiceId}${era}`, { title: "⏳ فاتورة لم تُدفع", body: `الفاتورة ${invoiceId} لم يتم دفعها بعد ${PAYMENT_PENDING_GRACE_LABEL}${alertsAmountText(inv)}`, alertType: "invoice_pending_immediate", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters);
+      if (d <= thirtyMinutesAgo) await alertsSendOnce(results, `safe-worker-invoice-pending-10min-${invoiceId}${era}`, { title: "⏳ فاتورة لم تُدفع بعد 30 دقيقة", body: `الفاتورة ${invoiceId} لم تُدفع بعد 30 دقيقة${alertsAmountText(inv)}`, alertType: "invoice_pending_10min", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters);
+    }
+  }
+
+  async function alertsCheckOrder(order: any, ctx: AlertsCheckContext) {
+    const { now, results, dryRun, counters, failedInvoiceIds, pendingPaymentGraceAgo, paymentFailureGraceAgo, thirtyMinutesAgo } = ctx;
+    if (order?.isDeleted === true) return; // deleted orders never fire reminders
+    const orderId = alertsBusinessIdFor(order, "ORD-");
+    if (!orderId || !alertsInWindow(order, now)) return;
+    const st = alertsStatusFor(order);
+    const era = paymentAlertEraSuffix(order);
+    const qatia = alertsIsQatiaLike(order, st);
+    if (qatia && alertsIsPaid(st) && !alertsIsQatiaExpired(st)) { await alertsSendOnce(results, `safe-worker-qatia-completed-${orderId}${era}`, { title: "✅ اكتملت القطية", body: `اكتملت القطية للطلب ${orderId} — تم الدفع بنجاح${alertsAmountText(order)}`, alertType: "qatia_completed", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); return; }
+    if (qatia && alertsIsQatiaExpired(st)) { results.push({ eventId: `safe-worker-qatia-expired-${orderId}`, skipped: true, reason: "cancelled-order-alert-disabled" }); return; }
+    if (qatia) return;
+    if (alertsIsFailed(st)) {
+      const d = alertsBestDate(order) || now;
+      if (d > paymentFailureGraceAgo) {
+        if (!dryRun) await alertsBookFailureWakeUp("order", orderId, order);
+        return;
+      }
+      await alertsSendOnce(results, `safe-worker-payment-failed-${orderId}${era}`, { title: "❌ فشل دفع طلب", body: `فشل دفع الطلب ${orderId}${alertsAmountText(order)}`, alertType: "payment_failed", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); return;
+    }
+    if (alertsIsPaid(st)) { await alertsSendOnce(results, `safe-worker-payment-paid-${orderId}${era}`, { title: "✅ تم دفع طلب", body: `تم دفع الطلب ${orderId}${alertsAmountText(order)}`, alertType: "payment_paid", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); return; }
+    if (alertsIsCancelled(st)) { results.push({ eventId: `safe-worker-order-cancelled-admin-${orderId}`, skipped: true, reason: "cancelled-order-alert-disabled" }); return; }
+    if (alertsIsPending(st)) {
+      const d = alertsBestDate(order) || now;
+      if (!dryRun) await alertsBookPendingWakeUps("order", orderId, alertsRecordedBirth(order), now);
+      if (d <= pendingPaymentGraceAgo && await alertsPaidAtSource("orders", orderId, [`safe-worker-payment-pending-immediate-${orderId}${era}`, ...(d <= thirtyMinutesAgo ? [`safe-worker-payment-pending-10min-${orderId}${era}`] : [])])) {
+        results.push({ eventId: `safe-worker-payment-pending-immediate-${orderId}${era}`, skipped: true, reason: "paid-at-source" });
+        return;
+      }
+      if (d <= pendingPaymentGraceAgo) await alertsSendOnce(results, `safe-worker-payment-pending-immediate-${orderId}${era}`, { title: "⏳ طلب لم يدفع", body: `الطلب ${orderId} لم يتم دفعه بعد ${PAYMENT_PENDING_GRACE_LABEL}${alertsAmountText(order)}`, alertType: "payment_pending_immediate", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters);
+      if (d <= thirtyMinutesAgo) await alertsSendOnce(results, `safe-worker-payment-pending-10min-${orderId}${era}`, { title: "⏳ طلب لم يُدفع بعد 30 دقيقة", body: `الطلب ${orderId} لم يُدفع بعد 30 دقيقة${alertsAmountText(order)}`, alertType: "payment_pending_10min", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters);
+    }
+  }
+
   async function alertsReconcile({ dryRun = false } = {}) {
     if (!firebaseInitialized || !db) return { meta: { sent: 0, status: "firebase-not-initialized" }, results: [] };
     if (__alertsReconcileInMemoryLock && !dryRun) {
@@ -11276,66 +11487,9 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     const invoices = mergedInvoices.items;
     const orders = Array.isArray(shared.orders) ? shared.orders : [];
 
-    for (const inv of invoices) {
-      // A deleted invoice must never fire "not paid yet" reminders — the owner already
-      // removed it. Deletion is soft (isDeleted: true), so the row stays in the array
-      // and would otherwise keep triggering the 10-min / 30-min pending alerts.
-      if (inv?.isDeleted === true) continue;
-      const invoiceId = alertsBusinessIdFor(inv, "INV-");
-      if (!invoiceId) continue;
-      const st = alertsStatusFor(inv);
-      if (!alertsInWindow(inv, now) && !alertsPaidRecently(inv, st, now)) continue;
-      const era = paymentAlertEraSuffix(inv);
-      if (failedInvoiceIds.has(invoiceId) || alertsIsFailed(st)) {
-        const d = alertsBestDate(inv) || now;
-        if (d > paymentFailureGraceAgo) continue;
-        await alertsSendOnce(results, `safe-worker-invoice-failed-${invoiceId}${era}`, {
-          title: "❌ فشلت عملية الدفع",
-          body: `فشلت عملية الدفع للفاتورة ${invoiceId}${alertsAmountText(inv)}`,
-          alertType: "invoice_payment_failed",
-          url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}`
-        }, dryRun, counters);
-        continue;
-      }
-      if (alertsIsPaid(st)) { await alertsSendOnce(results, `safe-worker-invoice-paid-${invoiceId}${era}`, { title: "✅ تم دفع فاتورة", body: `تم دفع الفاتورة ${invoiceId}${alertsAmountText(inv)}`, alertType: "invoice_paid", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters); continue; }
-      if (alertsIsPending(st)) {
-        const d = alertsBestDate(inv) || now;
-        if (d <= pendingPaymentGraceAgo && await alertsPaidAtSource("invoices", invoiceId, [`safe-worker-invoice-pending-immediate-${invoiceId}${era}`, ...(d <= thirtyMinutesAgo ? [`safe-worker-invoice-pending-10min-${invoiceId}${era}`] : [])])) {
-          results.push({ eventId: `safe-worker-invoice-pending-immediate-${invoiceId}${era}`, skipped: true, reason: "paid-at-source" });
-          continue;
-        }
-        if (d <= pendingPaymentGraceAgo) await alertsSendOnce(results, `safe-worker-invoice-pending-immediate-${invoiceId}${era}`, { title: "⏳ فاتورة لم تُدفع", body: `الفاتورة ${invoiceId} لم يتم دفعها بعد ${PAYMENT_PENDING_GRACE_LABEL}${alertsAmountText(inv)}`, alertType: "invoice_pending_immediate", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters);
-        if (d <= thirtyMinutesAgo) await alertsSendOnce(results, `safe-worker-invoice-pending-10min-${invoiceId}${era}`, { title: "⏳ فاتورة لم تُدفع بعد 30 دقيقة", body: `الفاتورة ${invoiceId} لم تُدفع بعد 30 دقيقة${alertsAmountText(inv)}`, alertType: "invoice_pending_10min", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters);
-      }
-    }
-
-    for (const order of orders) {
-      if (order?.isDeleted === true) continue; // deleted orders never fire reminders
-      const orderId = alertsBusinessIdFor(order, "ORD-");
-      if (!orderId || !alertsInWindow(order, now)) continue;
-      const st = alertsStatusFor(order);
-      const era = paymentAlertEraSuffix(order);
-      const qatia = alertsIsQatiaLike(order, st);
-      if (qatia && alertsIsPaid(st) && !alertsIsQatiaExpired(st)) { await alertsSendOnce(results, `safe-worker-qatia-completed-${orderId}${era}`, { title: "✅ اكتملت القطية", body: `اكتملت القطية للطلب ${orderId} — تم الدفع بنجاح${alertsAmountText(order)}`, alertType: "qatia_completed", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); continue; }
-      if (qatia && alertsIsQatiaExpired(st)) { results.push({ eventId: `safe-worker-qatia-expired-${orderId}`, skipped: true, reason: "cancelled-order-alert-disabled" }); continue; }
-      if (qatia) continue;
-      if (alertsIsFailed(st)) {
-        const d = alertsBestDate(order) || now;
-        if (d > paymentFailureGraceAgo) continue;
-        await alertsSendOnce(results, `safe-worker-payment-failed-${orderId}${era}`, { title: "❌ فشل دفع طلب", body: `فشل دفع الطلب ${orderId}${alertsAmountText(order)}`, alertType: "payment_failed", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); continue;
-      }
-      if (alertsIsPaid(st)) { await alertsSendOnce(results, `safe-worker-payment-paid-${orderId}${era}`, { title: "✅ تم دفع طلب", body: `تم دفع الطلب ${orderId}${alertsAmountText(order)}`, alertType: "payment_paid", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters); continue; }
-      if (alertsIsCancelled(st)) { results.push({ eventId: `safe-worker-order-cancelled-admin-${orderId}`, skipped: true, reason: "cancelled-order-alert-disabled" }); continue; }
-      if (alertsIsPending(st)) {
-        const d = alertsBestDate(order) || now;
-        if (d <= pendingPaymentGraceAgo && await alertsPaidAtSource("orders", orderId, [`safe-worker-payment-pending-immediate-${orderId}${era}`, ...(d <= thirtyMinutesAgo ? [`safe-worker-payment-pending-10min-${orderId}${era}`] : [])])) {
-          results.push({ eventId: `safe-worker-payment-pending-immediate-${orderId}${era}`, skipped: true, reason: "paid-at-source" });
-          continue;
-        }
-        if (d <= pendingPaymentGraceAgo) await alertsSendOnce(results, `safe-worker-payment-pending-immediate-${orderId}${era}`, { title: "⏳ طلب لم يدفع", body: `الطلب ${orderId} لم يتم دفعه بعد ${PAYMENT_PENDING_GRACE_LABEL}${alertsAmountText(order)}`, alertType: "payment_pending_immediate", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters);
-        if (d <= thirtyMinutesAgo) await alertsSendOnce(results, `safe-worker-payment-pending-10min-${orderId}${era}`, { title: "⏳ طلب لم يُدفع بعد 30 دقيقة", body: `الطلب ${orderId} لم يُدفع بعد 30 دقيقة${alertsAmountText(order)}`, alertType: "payment_pending_10min", url: `https://admin.alturathkw.shop/?order=${encodeURIComponent(orderId)}` }, dryRun, counters);
-      }
-    }
+    const checkContext: AlertsCheckContext = { now, pendingPaymentGraceAgo, paymentFailureGraceAgo, thirtyMinutesAgo, failedInvoiceIds, results, dryRun, counters };
+    for (const inv of invoices) await alertsCheckInvoice(inv, checkContext);
+    for (const order of orders) await alertsCheckOrder(order, checkContext);
     return { meta: { lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, sent: counters.sent, syncFailedInvoices: syncResult, sourceInvoices: { read: sourceInvoices.length, added: mergedInvoices.added, upgraded: mergedInvoices.upgraded } }, results };
     } finally {
       if (!dryRun && __alertsReconcileLockOwner === passId) __alertsReconcileInMemoryLock = false;
@@ -11345,7 +11499,7 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
   app.get("/api/push/alerts-status", async (_req, res) => {
     try {
       if (!firebaseInitialized || !db) return res.status(500).json({ ok: false, error: "Firebase Admin not initialized" });
-      res.json({ ok: true, route: "/api/push/alerts-status", service: "alerts-worker-final-clean-v3-idempotent", lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, lastTickAt: alertsTickLastRunAt ? new Date(alertsTickLastRunAt).toISOString() : null, lastTickSource: alertsTickLastSource || null, internalRunner: __paymentAlertsAutoRunnerStarted, sourceWindowMinutes: ALERTS_SOURCE_WINDOW_MINUTES, paidRecentMinutes: ALERTS_PAID_RECENT_MINUTES, uptimeSec: Math.round(process.uptime()) });
+      res.json({ ok: true, route: "/api/push/alerts-status", service: "alerts-worker-final-clean-v3-idempotent", lookbackMinutes: ALERTS_LOOKBACK_MINUTES, maxSendPerRun: ALERTS_MAX_SEND_PER_RUN, startFromIso: ALERTS_START_FROM_ISO || null, lastTickAt: alertsTickLastRunAt ? new Date(alertsTickLastRunAt).toISOString() : null, lastTickSource: alertsTickLastSource || null, internalRunner: __paymentAlertsAutoRunnerStarted, sourceWindowMinutes: ALERTS_SOURCE_WINDOW_MINUTES, paidRecentMinutes: ALERTS_PAID_RECENT_MINUTES, timers: { enabled: ALERT_TIMERS_ENABLED, booked: alertTimerStats.booked, failed: alertTimerStats.failed, fired: alertTimerStats.fired, lastFiredAt: alertsIsoOrNull(alertTimerStats.lastFiredAt), lastSelftestAt: alertsIsoOrNull(alertTimerStats.lastSelftestAt), lastError: alertTimerStats.lastError || null }, dbEvents: { received: alertEventStats.received, checked: alertEventStats.checked, lastAt: alertsIsoOrNull(alertEventStats.lastAt) }, uptimeSec: Math.round(process.uptime()) });
     } catch (e: any) { res.status(500).json({ ok: false, error: e?.message || String(e) }); }
   });
 
@@ -11390,8 +11544,9 @@ function startPaymentAlertsAutoRunner() {
 // On Cloud Run (K_SERVICE is set there) the instance has CPU only while a request is in
 // flight, so this timer froze mid-pass between requests while still holding the pass lock,
 // and the Cloud Scheduler tick that came next found "already running" and sent nothing.
-// There the tick (/api/push/alerts-tick, every minute) runs the passes inside its own
-// request; the timer stays for local runs. ENABLE_INTERNAL_ALERTS_RUNNER=true|false still
+// There the alerts come from events (Cloud Tasks wake-ups, Firestore change events) and
+// the safety-net tick (/api/push/alerts-tick, every 30 minutes); the timer stays for local
+// runs. ENABLE_INTERNAL_ALERTS_RUNNER=true|false still
 // forces either choice.
 function internalAlertsRunnerEnabled() {
   const setting = String(process.env.ENABLE_INTERNAL_ALERTS_RUNNER || "").trim().toLowerCase();
@@ -11402,7 +11557,7 @@ function internalAlertsRunnerEnabled() {
 if (internalAlertsRunnerEnabled()) {
   startPaymentAlertsAutoRunner();
 } else {
-  console.log("[ALERTS] Internal auto runner off; the Cloud Scheduler tick (/api/push/alerts-tick, every minute) runs the alerts passes.");
+  console.log("[ALERTS] Internal auto runner off; alerts come from Cloud Tasks wake-ups and Firestore events, with the Cloud Scheduler tick (/api/push/alerts-tick, every 30 minutes) as a safety net.");
 }
 
 
@@ -11430,22 +11585,22 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
   app.post("/api/push/run-alerts", alertsRequireSecret, alertsRunHandler);
   app.get("/run-alerts", alertsRequireSecret, alertsRunHandler);
   app.post("/run-alerts", alertsRequireSecret, alertsRunHandler);
-  // In-panel manual trigger: the exact same pass the Cloud Scheduler fires every 5
+  // In-panel manual trigger: the exact same pass the Cloud Scheduler fires every 30
   // minutes, but gated by the admin console identity (Firebase ID token allow-list)
   // instead of the machine secret — so the owner can force a sweep from Settings
   // without ever opening Google Console. All dedupe ledgers apply unchanged, so
   // pressing it repeatedly can never duplicate a notification.
   app.post("/api/push/run-alerts-admin", waRequireConsoleAuth, alertsRunHandler);
 
-  // Wake-up tick: the Cloud Scheduler job alturath-alerts-tick calls it every minute
-  // (cloudbuild.yaml), and .github/workflows/alerts-tick.yml every 5 minutes as a fallback.
-  // Cloud Run gives this instance CPU only while a request is in flight and scales it to
-  // zero when idle, so nothing else can send the time-based reminders ("not paid after
-  // 10 / 30 minutes") or the alerts the mirror shows late while nobody has the console
-  // open. Running one pass inside this request does, and every send in it is awaited. It
-  // needs no secret: the reply carries only a count, a pass runs at most once per 45 s
-  // per instance (under a minute, so Scheduler jitter cannot skip a tick), and the dedupe
-  // ledgers make repeats harmless.
+  // Safety-net tick: the Cloud Scheduler job alturath-alerts-tick calls it every 30 minutes
+  // (cloudbuild.yaml). The alerts themselves come from events: each unpaid item's own
+  // Cloud Tasks wake-ups and the Firestore change events (see "Exact alert moments"
+  // above). This pass catches anything those missed, such as an item kept only in the
+  // shared mirror, and books wake-ups for unpaid items it finds; it also carries the
+  // morning summary. Cloud Run gives this instance CPU only while a request is in flight,
+  // so the pass runs inside this request and every send in it is awaited. It needs no
+  // secret: the reply carries only a count, a pass runs at most once per 45 s per
+  // instance, and the dedupe ledgers make repeats harmless.
   app.get("/api/push/alerts-tick", async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     if (Date.now() - alertsTickLastRunAt < 45_000) return res.json({ ok: true, ran: false });
@@ -11460,6 +11615,65 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
       console.error("[ALERTS] Tick pass failed:", error);
       return res.status(500).json({ ok: false });
     }
+  });
+
+  // Firestore → Eventarc → here, within seconds of any write to invoices/{id} or
+  // orders/{id} (triggers alerts-invoices-events and alerts-orders-events, kept in
+  // cloudbuild.yaml). The event is only a hint: the document is read again and checked the
+  // way the pass checks it, so a forged request costs one read and cannot send an alert the
+  // data does not support, and the ledger makes repeats harmless. An error answers 500, so
+  // Eventarc delivers the event again.
+  app.post("/api/push/db-event", async (req, res) => {
+    const target = alertEventTarget(req.headers as Record<string, unknown>);
+    if (!target) {
+      if (req.headers["ce-type"]) console.log("[ALERTS] Firestore event for another collection ignored:", String(req.headers["ce-document"] || req.headers["ce-subject"] || "").slice(0, 120));
+      return res.status(204).end();
+    }
+    alertEventStats.received += 1;
+    alertEventStats.lastAt = Date.now();
+    if (!firebaseInitialized || !db) return res.status(503).json({ ok: false });
+    try {
+      const outcome = await alertsCheckDocument(target.kind, target.docId);
+      alertEventStats.checked += 1;
+      return res.json({ ok: true, ...outcome });
+    } catch (error: any) {
+      console.warn("[ALERTS] Check after a Firestore change failed; Eventarc retries it:", `${target.collection}/${target.docId}`, error?.message || error);
+      return res.status(500).json({ ok: false });
+    }
+  });
+
+  // Cloud Tasks → here, at the moments alertsBookWakeUp booked. Only this server can book
+  // one: the body is signed with its own secret. An item that is not a Firestore document
+  // (one kept only in the shared mirror) gets a full pass instead. Errors, and a pass that
+  // is already running, answer 5xx so Cloud Tasks tries again shortly.
+  app.post("/api/push/alerts-timer", async (req, res) => {
+    const timer = readSignedAlertTimer(ALERTS_ADMIN_TEST_SECRET, req.body);
+    if (!timer) return res.status(403).json({ ok: false });
+    alertTimerStats.fired += 1;
+    alertTimerStats.lastFiredAt = Date.now();
+    if (timer.kind === "selftest") {
+      alertTimerStats.lastSelftestAt = Date.now();
+      return res.json({ ok: true, selftest: true });
+    }
+    if (!firebaseInitialized || !db) return res.status(503).json({ ok: false });
+    try {
+      const outcome = await alertsCheckDocument(timer.kind, timer.id);
+      if (outcome.status !== "missing") return res.json({ ok: true, ...outcome });
+      const { meta } = await alertsReconcile({ dryRun: false });
+      if ((meta as any)?.status === "already-running") return res.status(503).json({ ok: false, retry: true });
+      return res.json({ ok: true, status: "pass", sent: Number(meta?.sent || 0) });
+    } catch (error: any) {
+      console.warn("[ALERTS] Wake-up check failed; Cloud Tasks retries it:", timer.kind, timer.id, error?.message || error);
+      return res.status(500).json({ ok: false });
+    }
+  });
+
+  // Books a wake-up 10 seconds ahead that only records its arrival (timers.lastSelftestAt
+  // in /api/push/alerts-status): a check of the whole Cloud Tasks path without an invoice.
+  app.post("/api/push/alerts-timer-selftest", alertsRequireSecret, async (_req, res) => {
+    const dueAtMs = Date.now() + 10_000;
+    const outcome = await alertsBookWakeUp("selftest", `selftest-${dueAtMs}`, dueAtMs);
+    res.json({ ok: outcome === "created" || outcome === "exists", outcome, dueAt: new Date(dueAtMs).toISOString() });
   });
   // ALERTS_WORKER_FINAL_CLEAN_V2_ROOT_PUSH_END
 

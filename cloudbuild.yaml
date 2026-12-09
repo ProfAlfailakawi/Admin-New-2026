@@ -51,17 +51,17 @@ steps:
       - '--quiet'
 
   # ---------------------------------------------------------------------------
-  # Keep the time-based push alerts alive ("not paid after 10 / 30 minutes").
+  # Safety net for the push alerts ("paid", "failed", "not paid after 10 / 30 minutes").
   #
-  # Why: Cloud Run gives the API CPU only while a request is in flight and scales
-  # it to zero when idle, so the server's own alerts timer stops whenever nobody
-  # has the console open (on Cloud Run it is now off; see server.ts). This Cloud
-  # Scheduler job calls /api/push/alerts-tick every minute; each call runs one
-  # alerts pass inside the request, so a reminder or a "paid" alert the mirror
-  # shows late goes out within about a minute. Creating it here means nobody has
-  # to set it up by hand in the Google Cloud console. Cost: Cloud Scheduler bills
-  # per job, not per run (3 jobs free per billing account), and a tick pass is a
-  # fraction of a second of request time, inside the Cloud Run free tier.
+  # The alerts come from events (the 'alert-events' step below): each unpaid item's
+  # own Cloud Tasks wake-ups and the Firestore change events. This Cloud Scheduler
+  # job calls /api/push/alerts-tick every 30 minutes to catch anything those missed;
+  # each call runs one alerts pass inside the request (Cloud Run gives the API CPU
+  # only while a request is in flight, so the server's own timer is off there; see
+  # server.ts). Creating it here means nobody has to set it up by hand in the Google
+  # Cloud console. Cost: Cloud Scheduler bills per job, not per run (3 jobs free per
+  # billing account), and a tick pass is a fraction of a second of request time,
+  # inside the Cloud Run free tier.
   #
   # Never fatal, and it starts with the build (waitFor '-') instead of after the
   # deploy steps, so a failing hosting step cannot keep it from running. Check it at
@@ -79,19 +79,60 @@ steps:
         gcloud services enable cloudscheduler.googleapis.com --quiet || echo "WARN: could not enable the Cloud Scheduler API"
         for LOC in europe-west3 europe-west1; do
           if gcloud scheduler jobs describe "$$JOB" --location="$$LOC" >/dev/null 2>&1; then
-            gcloud scheduler jobs update http "$$JOB" --location="$$LOC" --schedule='* * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet || echo "WARN: could not update $$JOB"
+            gcloud scheduler jobs update http "$$JOB" --location="$$LOC" --schedule='*/30 * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet || echo "WARN: could not update $$JOB"
             gcloud scheduler jobs resume "$$JOB" --location="$$LOC" --quiet >/dev/null 2>&1 || true
             echo "Cloud Scheduler job $$JOB ready in $$LOC"
             exit 0
           fi
         done
         for LOC in europe-west3 europe-west1; do
-          if gcloud scheduler jobs create http "$$JOB" --location="$$LOC" --schedule='* * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet; then
+          if gcloud scheduler jobs create http "$$JOB" --location="$$LOC" --schedule='*/30 * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet; then
             echo "Cloud Scheduler job $$JOB created in $$LOC"
             exit 0
           fi
         done
-        echo "WARN: could not create Cloud Scheduler job $$JOB; the GitHub workflow alerts-tick.yml remains the fallback."
+        echo "WARN: could not create Cloud Scheduler job $$JOB; the event-driven alerts still run."
+        exit 0
+
+  # ---------------------------------------------------------------------------
+  # Event sources of the push alerts (server.ts, "Exact alert moments"):
+  #  - the Cloud Tasks queue alturath-alert-timers, which delivers each unpaid
+  #    item's "not paid after 10 / 30 minutes" wake-ups to /api/push/alerts-timer;
+  #  - the Eventarc triggers alerts-invoices-events and alerts-orders-events, which
+  #    send every write to invoices/{id} and orders/{id} in the app's Firestore
+  #    database to /api/push/db-event within seconds, so "paid" and "failed" alert
+  #    the moment either server records them.
+  # Creates only what is missing; never fatal. Cost: Cloud Tasks' first million
+  # operations a month are free, Eventarc charges nothing for Firestore events, and
+  # their Pub/Sub transport stays far inside its 10 GiB monthly free tier.
+  # ---------------------------------------------------------------------------
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'alert-events'
+    waitFor: ['-']
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        REGION=europe-west3
+        DATABASE=ai-studio-7058254a-1b06-4783-89b7-2b95cb116681
+        QUEUE=alturath-alert-timers
+        RUNTIME_SA="$$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')-compute@developer.gserviceaccount.com"
+        gcloud services enable cloudtasks.googleapis.com eventarc.googleapis.com --quiet || echo "WARN: could not enable Cloud Tasks / Eventarc"
+        if ! gcloud tasks queues describe "$$QUEUE" --location="$$REGION" >/dev/null 2>&1; then
+          gcloud tasks queues create "$$QUEUE" --location="$$REGION" --max-attempts=8 --min-backoff=10s --max-backoff=120s --max-doublings=3 --max-concurrent-dispatches=2 --max-dispatches-per-second=2 --quiet || echo "WARN: could not create queue $$QUEUE"
+        fi
+        for COLLECTION in invoices orders; do
+          TRIGGER="alerts-$$COLLECTION-events"
+          if gcloud eventarc triggers describe "$$TRIGGER" --location="$$REGION" >/dev/null 2>&1; then
+            echo "Eventarc trigger $$TRIGGER ready"
+            continue
+          fi
+          gcloud eventarc triggers create "$$TRIGGER" --location="$$REGION" \
+            --destination-run-service=service --destination-run-region="$$REGION" --destination-run-path=/api/push/db-event \
+            --event-filters="type=google.cloud.firestore.document.v1.written" --event-filters="database=$$DATABASE" \
+            --event-filters-path-pattern="document=$$COLLECTION/{docId}" --event-data-content-type="application/protobuf" \
+            --service-account="$$RUNTIME_SA" --quiet || echo "WARN: could not create Eventarc trigger $$TRIGGER"
+        done
         exit 0
 
 timeout: '1800s'
