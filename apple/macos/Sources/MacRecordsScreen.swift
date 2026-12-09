@@ -18,6 +18,8 @@ struct MacRecordsScreen: View {
     @State private var searching = false
     @State private var period: AdminLogic.Period = .all
     @State private var state: AdminLogic.StateFilter = .all
+    @State private var rangeFrom = AdminLogic.calendar.date(byAdding: .day, value: -6, to: Date()) ?? Date()
+    @State private var rangeTo = Date()
     @State private var selected: String?
 
     var body: some View {
@@ -41,7 +43,7 @@ struct MacRecordsScreen: View {
     @ViewBuilder
     private func content(_ snapshot: AdminSnapshot) -> some View {
         let all = mode.list(snapshot)
-        let rows = AdminLogic.filter(all, query: query, period: period, state: state)
+        let rows = AdminLogic.filter(all, query: query, period: period, state: state, range: (rangeFrom, rangeTo), orders: mode == .orders)
         let open = record(in: snapshot)
         GeometryReader { geo in
         HStack(spacing: 0) {
@@ -75,8 +77,10 @@ struct MacRecordsScreen: View {
     }
 
     private func log(rows: [AdminRecord], all: [AdminRecord]) -> some View {
-        let sum = AdminLogic.summary(rows)
+        let sum = AdminLogic.summary(rows, orders: mode == .orders)
         let groups = AdminLogic.groupByDay(rows)
+        let insights = mode == .invoices ? AdminLogic.insights(rows) : nil
+        let isPartner = native.role == .partner
         return VStack(spacing: 0) {
             VStack(spacing: KitTheme.Space.m) {
                 HStack(spacing: KitTheme.Space.m) {
@@ -85,12 +89,21 @@ struct MacRecordsScreen: View {
                     StatTile(title: "بانتظار الدفع", value: AdminLogic.money(sum.pendingTotal), tint: KitTheme.warning)
                 }
                 .kitCard(padding: KitTheme.Space.m)
+                // «إجمالي الربح» and the insights strip (ReportsInsights): the profit is the admin's alone.
+                if let insights {
+                    if !isPartner, let profit = insights.profitTotal {
+                        StatTile(title: "إجمالي الربح", value: AdminLogic.money(profit), tint: KitTheme.success).kitCard(padding: KitTheme.Space.m)
+                    }
+                    DisclosureGroup("مؤشرات السجل") { RecordsInsightsCard(insights: insights).padding(.top, 6) }
+                        .font(.subheadline.weight(.semibold))
+                }
                 Picker("الفترة", selection: $period) {
                     ForEach(AdminLogic.Period.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented).labelsHidden()
-                FilterChips(items: AdminLogic.StateFilter.allCases.map {
-                    .init(id: $0, title: $0.title, count: $0 == .all ? nil : all.filter($0.accepts).count)
+                if period == .custom { CustomRangePicker(from: $rangeFrom, to: $rangeTo) }
+                FilterChips(items: AdminLogic.StateFilter.offered(in: all, orders: mode == .orders).map { f in
+                    .init(id: f, title: f.title, count: f == .all ? nil : all.filter { f.accepts($0, orders: mode == .orders) }.count)
                 }, selection: $state)
                 .padding(.horizontal, -KitTheme.Space.l)
             }
@@ -107,7 +120,7 @@ struct MacRecordsScreen: View {
                     ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                         Section(AdminLogic.dayTitle(group.day)) {
                             ForEach(group.rows) { rec in
-                                RecordRow(record: rec).tag(rec.id)
+                                RecordRow(record: rec, showsJourney: mode == .orders).tag(rec.id)
                             }
                         }
                     }
@@ -170,6 +183,7 @@ struct MacRecordDetail: View {
         ScrollView {
             VStack(alignment: .leading, spacing: KitTheme.Space.l) {
                 hero.kitReveal()
+                if record.isOrder { JourneyStepper(steps: AdminLogic.journey(record)).kitCard().kitReveal(delay: 0.02) }
                 Group {
                     if compact {
                         VStack(spacing: KitTheme.Space.l) { customer; if hasDelivery { delivery } }
@@ -179,6 +193,7 @@ struct MacRecordDetail: View {
                 }
                 .kitReveal(delay: 0.04)
                 items.kitReveal(delay: 0.08)
+                if let split = record.split { SplitCard(split: split).kitReveal(delay: 0.09) }
                 if !record.paymentLink.isEmpty { link.kitReveal(delay: 0.1) }
                 if !record.notes.isEmpty { notes.kitReveal(delay: 0.12) }
                 Text("التعديل والدفع والحذف تبقى في الموقع نفسه لأنها تحدّث المخزون وحسابات الموردين.")
@@ -190,7 +205,7 @@ struct MacRecordDetail: View {
         }
     }
 
-    private var hasDelivery: Bool { !record.deliveryDate.isEmpty || !record.address.isEmpty || !record.deliveryType.isEmpty || !record.paymentMethod.isEmpty }
+    private var hasDelivery: Bool { !record.deliveryDate.isEmpty || !record.address.isEmpty || !record.deliveryLabel.isEmpty || !record.zone.isEmpty || !record.paymentText.isEmpty }
 
     // The record's face: what it is worth, where it stands, and what the Mac can do with it.
     private var hero: some View {
@@ -277,9 +292,11 @@ struct MacRecordDetail: View {
     private var delivery: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("التوصيل والدفع").font(KitTheme.headline())
+            if !record.deliveryLabel.isEmpty { labeled("النوع", record.deliveryLabel) }
+            if !record.zone.isEmpty { labeled("المنطقة", record.zone) }
             if !record.deliveryDate.isEmpty { labeled("الموعد", [record.deliveryDate, record.deliveryTime].filter { !$0.isEmpty }.joined(separator: " — ")) }
             if !record.address.isEmpty { labeled("العنوان", record.address) }
-            if !record.paymentMethod.isEmpty { labeled("الدفع", record.paymentMethod) }
+            if !record.paymentText.isEmpty { labeled("الدفع", record.paymentText) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -304,7 +321,11 @@ struct MacRecordDetail: View {
                 Divider()
                 ForEach(Array(record.lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(line.n).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(line.n).lineLimit(2).textSelection(.enabled)
+                            LineExtras(line: line)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Text(AdminLogic.quantity(line.q)).monospacedDigit().frame(width: 64, alignment: .center)
                         MoneyText(value: line.p, font: .callout).foregroundStyle(KitTheme.textSecondary).frame(width: 110, alignment: .trailing)
                         MoneyText(value: line.total, font: .callout.weight(.semibold)).frame(width: 120, alignment: .trailing)
@@ -315,8 +336,12 @@ struct MacRecordDetail: View {
                 }
             }
             VStack(spacing: 6) {
+                if record.addonsSum > 0 {
+                    totalRow("الأصناف", record.linesTotal)
+                    totalRow("الإضافات", record.addonsSum)
+                }
                 if !record.lines.isEmpty { totalRow("المجموع الفرعي", record.subtotal) }
-                if record.deliveryFee > 0 { totalRow("التوصيل", record.deliveryFee) }
+                if record.deliveryFee > 0 { totalRow(record.deliveryLabel.isEmpty ? "التوصيل" : "التوصيل (\(record.deliveryLabel))", record.deliveryFee) }
                 if record.discount > 0 { totalRow("الخصم", -record.discount) }
                 HStack {
                     Text("الإجمالي").font(KitTheme.headline())
@@ -324,6 +349,9 @@ struct MacRecordDetail: View {
                     MoneyText(value: record.total, font: KitTheme.number(.title3)).foregroundStyle(KitTheme.accent)
                 }
                 .padding(.top, 4)
+                if !isPartner, let profit = record.profit {
+                    HStack { Text("الربح").foregroundStyle(KitTheme.textSecondary); Spacer(); MoneyText(value: profit, font: .body.weight(.semibold)).foregroundStyle(KitTheme.success) }
+                }
             }
             .frame(maxWidth: 320)
             .frame(maxWidth: .infinity, alignment: .trailing)

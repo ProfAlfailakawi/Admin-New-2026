@@ -40,6 +40,8 @@ enum AdminScreen: String, CaseIterable, Identifiable {
 /// native screen leaves to the page (edit, pay, convert, delete, print).
 struct AdminHost<Content: View>: View {
     let placement: ShellPlacement
+    /// The page destination underneath: «في الويب» for one record opens it there (an order on the orders page).
+    var destination: String = ""
     var stopsAtBottomBar = false
     var ignoredEdges: Edge.Set = [.top, .bottom]
     @ViewBuilder var native: (_ openWeb: @escaping (_ recordID: String?) -> Void) -> Content
@@ -77,7 +79,7 @@ struct AdminHost<Content: View>: View {
 
     private func toggle(_ web: Bool, record: String?) {
         KitHaptics.select()
-        if web, let record { AdminDeepLink.search(record) }
+        if web, let record { AdminDeepLink.open(record, destination: destination) }
         withAnimation(KitMotion.animation(KitMotion.pageAnimation, reduce: reduceMotion)) { showWeb = web }
         // Back from the page: what the person did there (edit, pay, delete) is read again.
         if !web { Task { await AdminNative.shared.refresh() } }
@@ -90,6 +92,23 @@ struct AdminHost<Content: View>: View {
 /// (`adminPushDeepLink`, read when the log mounts): the page goes elsewhere and back so it mounts again.
 @MainActor
 enum AdminDeepLink {
+    /// One record in the page: an order on the orders page (OrderPage opens it), anything else in the invoice log.
+    static func open(_ id: String, destination: String) {
+        if destination == AdminScreen.orders.destination { order(id) } else { search(id) }
+    }
+
+    /// Leaves the order for OrderPage (`takeNativeOrderDeepLink`, src/native/nativeData.ts) and mounts the page again.
+    static func order(_ id: String) {
+        guard let webView = ShellModel.shared.bridge.webView else { return }
+        let payload = (try? JSONSerialization.data(withJSONObject: ["id": id, "at": Date().timeIntervalSince1970 * 1000])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        let js = """
+        try { sessionStorage.setItem('nativeOrderDeepLink', \(quoted(payload))); } catch (e) {}
+        window.__nativeShell && window.__nativeShell.dock('dashboard');
+        setTimeout(function () { window.__nativeShell && window.__nativeShell.dock('orders'); }, 220);
+        """
+        webView.evaluateJavaScript(js, completionHandler: nil)
+    }
+
     static func search(_ id: String) {
         guard let webView = ShellModel.shared.bridge.webView else { return }
         let payload = (try? JSONSerialization.data(withJSONObject: ["search": id])).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
@@ -124,7 +143,7 @@ struct AdminContent: View {
         // A calm change between native and web (and between screens): a soft fade, none when Reduce Motion is on.
         Group {
             if let screen = AdminScreen.screen(for: id, role: native.role) {
-                AdminHost(placement: placement, stopsAtBottomBar: stopsAtBottomBar, ignoredEdges: ignoredEdges) { openWeb in
+                AdminHost(placement: placement, destination: screen.destination, stopsAtBottomBar: stopsAtBottomBar, ignoredEdges: ignoredEdges) { openWeb in
                     AdminScreens.view(screen, openWeb: openWeb, embedded: embedded)
                 }
                 .id(screen)

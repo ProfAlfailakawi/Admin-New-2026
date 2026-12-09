@@ -137,10 +137,144 @@ final class AdminLogicTests: XCTestCase {
 
     // MARK: Roles
 
-    func testPartnerHasNoWhatsApp() {
-        XCTAssertTrue(AdminLogic.nativeDestinations(for: .admin).contains("whatsapp-support"))
-        XCTAssertFalse(AdminLogic.nativeDestinations(for: .partner).contains("whatsapp-support"))
+    func testWhatsAppIsThePageForEveryone() {
+        // The native inbox lacked the page's temperature, diagnosis, smart replies and tabs: دعم واتساب is the page.
+        XCTAssertEqual(AdminLogic.nativeDestinations(for: .admin), ["invoices-list", "orders"])
+        XCTAssertEqual(AdminLogic.nativeDestinations(for: .partner), ["invoices-list", "orders"])
         XCTAssertTrue(AdminLogic.nativeDestinations(for: nil).isEmpty)
+    }
+
+    // MARK: What the page now sends (add-ons, notes, supplier, split, stage, profit)
+
+    func testAddOnsNotesSupplierAndSplitDecode() {
+        let json = """
+        {"invoices":[{"id":"INV-1","total":12.5,"deliveryFee":1.5,"state":"paid","countedPaid":true,"profit":4.25,
+          "paymentMethod":"Cash","paymentLabel":"نقدي","deliveryLabel":"بربح","zone":"الجهراء","addonsTotal":1,
+          "lines":[{"n":"مجبوس","q":2,"p":5,"note":"بدون بصل","prep":"حار","s":"مطبخ الديرة",
+                    "a":[{"n":"صوص","q":2,"p":1},{"n":"خبز","q":1,"p":0}]}],
+          "split":{"kind":"roulette","participants":["علي (5000)","سالم"],"payments":[],"loser":"علي"}}]}
+        """
+        let r = AdminSnapshot.decode(json)!.invoices[0]
+        let line = r.lines[0]
+        XCTAssertEqual(line.a.count, 2)
+        XCTAssertEqual(line.addonsTotal, 1)
+        XCTAssertEqual(line.note, "بدون بصل")
+        XCTAssertEqual(line.s, "مطبخ الديرة")
+        XCTAssertEqual(line.prep, "حار")
+        XCTAssertEqual(r.split?.isRoulette, true)
+        XCTAssertEqual(r.split?.title, "المشاركون باللعب")
+        XCTAssertEqual(r.split?.loser, "علي")
+        XCTAssertEqual(r.profit, 4.25)
+        XCTAssertEqual(r.paymentText, "نقدي")
+        XCTAssertEqual(r.deliveryLabel, "بربح")
+        XCTAssertEqual(r.zone, "الجهراء")
+    }
+
+    func testSubtotalCountsAddOnsSoItExplainsTheTotal() {
+        // The bug: the native subtotal stopped at the lines (10) while the total was 12.5.
+        var r = record("INV-1", total: 12.5)
+        r.deliveryFee = 1.5
+        var line = AdminLine(n: "مجبوس", q: 2, p: 5)
+        line.a = [AdminAddon(n: "صوص", q: 2, p: 1)]
+        r.lines = [line]
+        XCTAssertEqual(r.linesTotal, 10)
+        XCTAssertEqual(r.addonsSum, 1)
+        XCTAssertEqual(r.subtotal, 11)
+        XCTAssertEqual(r.subtotal + r.deliveryFee - r.discount, r.total, accuracy: 0.0001)
+        // An older page sent only the record's add-on sum.
+        var old = record("INV-2"); old.lines = [AdminLine(n: "x", q: 1, p: 4)]; old.addonsTotal = 0.5
+        XCTAssertEqual(old.subtotal, 4.5)
+    }
+
+    func testOlderPageWithoutNewFieldsStillReads() {
+        let r = AdminSnapshot.decode(#"{"invoices":[{"id":"X","state":"paid","paymentMethod":"Cash","lines":[{"n":"a","q":1,"p":2}]}]}"#)!.invoices[0]
+        XCTAssertNil(r.profit)
+        XCTAssertNil(r.split)
+        XCTAssertTrue(r.countedPaid)
+        XCTAssertEqual(r.paymentText, "Cash")
+        XCTAssertEqual(r.lines[0].a, [])
+        XCTAssertEqual(r.subtotal, 2)
+    }
+
+    func testSplitFilterAndPendingAsTheWeb() {
+        var split = record("ORD-1", state: "pending", kind: "order"); split.splitPending = true
+        let waiting = record("ORD-2", state: "pending", kind: "order")
+        XCTAssertTrue(AdminLogic.StateFilter.split.accepts(split))
+        XCTAssertFalse(AdminLogic.StateFilter.pending.accepts(split))
+        XCTAssertTrue(AdminLogic.StateFilter.pending.accepts(waiting))
+        XCTAssertTrue(AdminLogic.StateFilter.offered(in: [waiting], orders: true).contains(.split))
+        XCTAssertFalse(AdminLogic.StateFilter.offered(in: [waiting], orders: false).contains(.split))
+        XCTAssertTrue(AdminLogic.StateFilter.offered(in: [split], orders: false).contains(.split))
+    }
+
+    func testAwaitingPaymentTileAgreesWithTheChipAsTheWeb() {
+        var split = record("ORD-1", total: 7, state: "pending", kind: "order"); split.splitPending = true
+        let waiting = record("ORD-2", total: 5, state: "pending", kind: "order")
+        let failed = record("ORD-3", total: 3, state: "failed", kind: "order")
+        let paid = record("ORD-4", total: 2, state: "paid", kind: "order")
+        let list = [split, waiting, failed, paid]
+        // Orders (OrderPage): pending or failed, never a split still collecting.
+        let orders = AdminLogic.summary(list, orders: true)
+        XCTAssertEqual(orders.pendingCount, 2)
+        XCTAssertEqual(orders.pendingTotal, 8)
+        let chip = AdminLogic.filter(list, query: "", period: .all, state: .pending, orders: true)
+        XCTAssertEqual(chip.map(\.id), ["ORD-2", "ORD-3"])
+        XCTAssertEqual(chip.reduce(0) { $0 + $1.total }, orders.pendingTotal)
+        // The invoice log: pending only, still without the split.
+        let invoices = AdminLogic.summary(list)
+        XCTAssertEqual(invoices.pendingCount, 1)
+        XCTAssertEqual(invoices.pendingTotal, 5)
+        XCTAssertEqual(AdminLogic.filter(list, query: "", period: .all, state: .pending).map(\.id), ["ORD-2"])
+    }
+
+    func testCustomRangeIsWholeKuwaitDays() {
+        let from = AdminLogic.parseDate("2026-12-01T10:00:00Z")!
+        let to = AdminLogic.parseDate("2026-12-03T01:00:00Z")!
+        let range = (from: from, to: to)
+        XCTAssertTrue(AdminLogic.Period.custom.contains(AdminLogic.parseDate("2026-11-30T22:00:00Z"), range: range))   // 1 Dec 01:00 Kuwait
+        XCTAssertTrue(AdminLogic.Period.custom.contains(AdminLogic.parseDate("2026-12-03T20:00:00Z"), range: range))   // 3 Dec 23:00 Kuwait
+        XCTAssertFalse(AdminLogic.Period.custom.contains(AdminLogic.parseDate("2026-12-03T21:30:00Z"), range: range))  // 4 Dec
+        XCTAssertTrue(AdminLogic.Period.custom.contains(AdminLogic.parseDate("2026-12-02T08:00:00Z"), range: (from: to, to: from)))
+        XCTAssertTrue(AdminLogic.Period.custom.contains(nil))   // no range yet: nothing is hidden
+    }
+
+    func testInsightsMatchTheWebStrip() {
+        var a = record("INV-1", total: 10, state: "paid"); a.countedPaid = true; a.profit = 4; a.paymentMethod = "Cash"; a.paymentLabel = "نقدي"
+        var b = record("INV-2", total: 6, state: "paid", date: "2026-12-04T08:00:00.000Z"); b.countedPaid = true; b.profit = 1; b.paymentMethod = "Link"; b.paymentLabel = "رابط دفع"
+        var c = record("INV-3", total: 50, state: "pending"); c.profit = 20; c.paymentMethod = "Cash"; c.paymentLabel = "نقدي"
+        let i = AdminLogic.insights([a, b, c], now: now)
+        XCTAssertEqual(i.count, 3)
+        XCTAssertEqual(i.paidCount, 2)
+        XCTAssertEqual(i.salesTotal, 16)
+        XCTAssertEqual(i.profitTotal, 5)
+        XCTAssertEqual(i.marginPercent!, 31.25, accuracy: 0.001)
+        XCTAssertEqual(i.paidPercent!, 200.0 / 3, accuracy: 0.001)
+        XCTAssertEqual(i.daily.count, 30)
+        XCTAssertEqual(i.daily.last, 10)
+        XCTAssertEqual(i.daily[27], 6)
+        XCTAssertTrue(i.hasTrend)
+        XCTAssertEqual(i.methods, [.init(label: "نقدي", count: 2), .init(label: "رابط دفع", count: 1)])
+        // A partner's reading has no profit at all: no margin ring value.
+        var p = a; p.profit = nil
+        XCTAssertNil(AdminLogic.insights([p], now: now).profitTotal)
+        XCTAssertNil(AdminLogic.insights([p], now: now).marginPercent)
+    }
+
+    func testOrderJourneyFollowsTheWebStepper() {
+        var o = record("ORD-1", state: "pending", kind: "order")
+        XCTAssertEqual(AdminLogic.journey(o).map(\.state), [.done, .current, .pending])
+        o.splitPending = true
+        XCTAssertEqual(AdminLogic.journey(o)[1].title, "قيد تجميع القطية")
+        o.state = "paid"; o.splitPending = false; o.needsSupplier = true
+        XCTAssertEqual(AdminLogic.journey(o).map(\.state), [.done, .done, .current])
+        XCTAssertEqual(AdminLogic.journey(o)[1].title, "مدفوع – يحتاج اختيار المورد")
+        o.converted = true
+        XCTAssertEqual(AdminLogic.journey(o).map(\.state), [.done, .done, .done])
+        XCTAssertEqual(AdminLogic.journey(o)[1].title, "تم الدفع بنجاح")
+        o.state = "failed"; o.converted = false
+        XCTAssertEqual(AdminLogic.journey(o).map(\.state), [.done, .blocked, .pending])
+        o.state = "cancelled"
+        XCTAssertEqual(AdminLogic.journey(o)[1].state, .returned)
     }
 
     func testPendingOrdersIgnoreConverted() {

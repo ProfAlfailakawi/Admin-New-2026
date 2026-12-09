@@ -2,14 +2,64 @@ import Foundation
 
 // MARK: - What the native screens read (pure Foundation: no UI, no web view; unit-tested)
 //
-// The page (src/native/nativeData.ts) hands over the invoices and orders it already shows, with no
-// cost and no profit. Everything below only reads that and the WhatsApp inbox answers.
+// The page (src/native/nativeData.ts) hands over the invoices and orders it already shows, never with a
+// cost; the profit only in an admin's reading. Everything below only reads that and the WhatsApp inbox answers.
+
+/// One add-on of a line: its name, the quantity chosen and its total price (0 = free).
+struct AdminAddon: Codable, Hashable {
+    var n: String = ""
+    var q: Double = 1
+    var p: Double = 0
+    init(n: String = "", q: Double = 1, p: Double = 0) { self.n = n; self.q = q; self.p = p }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        n = (try? c.decodeIfPresent(String.self, forKey: .n)) ?? ""
+        q = (try? c.decodeIfPresent(Double.self, forKey: .q)) ?? 1
+        p = (try? c.decodeIfPresent(Double.self, forKey: .p)) ?? 0
+    }
+}
 
 struct AdminLine: Codable, Hashable {
     var n: String = ""
     var q: Double = 1
     var p: Double = 0
+    /// Add-ons («تفاصيل الإضافات»), the line's note, preparation instructions and supplier, as the web detail shows them.
+    var a: [AdminAddon] = []
+    var note: String = ""
+    var prep: String = ""
+    var s: String = ""
     var total: Double { q * p }
+    var addonsTotal: Double { a.reduce(0) { $0 + $1.p } }
+}
+
+/// «القطية» (traditional: who paid what) or «الروليت» (who played, who paid).
+struct AdminSplit: Codable, Hashable {
+    struct Payment: Codable, Hashable {
+        var name: String = ""
+        var phone: String = ""
+        var amount: Double = 0
+        init(name: String = "", phone: String = "", amount: Double = 0) { self.name = name; self.phone = phone; self.amount = amount }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+            phone = (try? c.decodeIfPresent(String.self, forKey: .phone)) ?? ""
+            amount = (try? c.decodeIfPresent(Double.self, forKey: .amount)) ?? 0
+        }
+    }
+    var kind: String = ""
+    var participants: [String] = []
+    var payments: [Payment] = []
+    var loser: String = ""
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? ""
+        participants = (try? c.decodeIfPresent([String].self, forKey: .participants)) ?? []
+        payments = (try? c.decodeIfPresent([Payment].self, forKey: .payments)) ?? []
+        loser = (try? c.decodeIfPresent(String.self, forKey: .loser)) ?? ""
+    }
+    var isRoulette: Bool { kind == "roulette" }
+    var title: String { isRoulette ? "المشاركون باللعب" : "المشاركون بالقطية" }
 }
 
 struct AdminRecord: Codable, Identifiable, Hashable {
@@ -35,6 +85,16 @@ struct AdminRecord: Codable, Identifiable, Hashable {
     var converted: Bool = false
     var linkedInvoiceId: String = ""
     var lines: [AdminLine] = []
+    var addonsTotal: Double = 0
+    var paymentLabel: String = ""
+    var deliveryLabel: String = ""
+    var zone: String = ""
+    var splitPending: Bool = false
+    var needsSupplier: Bool = false
+    var countedPaid: Bool = false
+    var split: AdminSplit? = nil
+    /// Only in an admin's reading (the page never sends it to a partner).
+    var profit: Double? = nil
 
     init() {}
 
@@ -52,20 +112,44 @@ struct AdminRecord: Codable, Identifiable, Hashable {
         converted = (try? c.decodeIfPresent(Bool.self, forKey: .converted)) ?? false
         linkedInvoiceId = s(.linkedInvoiceId)
         lines = (try? c.decodeIfPresent([AdminLine].self, forKey: .lines)) ?? []
+        addonsTotal = d(.addonsTotal)
+        paymentLabel = s(.paymentLabel); deliveryLabel = s(.deliveryLabel); zone = s(.zone)
+        splitPending = (try? c.decodeIfPresent(Bool.self, forKey: .splitPending)) ?? false
+        needsSupplier = (try? c.decodeIfPresent(Bool.self, forKey: .needsSupplier)) ?? false
+        // An older page does not send it: the paid state is the closest reading.
+        countedPaid = (try? c.decodeIfPresent(Bool.self, forKey: .countedPaid)) ?? (state == "paid" && !splitPending)
+        split = try? c.decodeIfPresent(AdminSplit.self, forKey: .split)
+        profit = try? c.decodeIfPresent(Double.self, forKey: .profit)
     }
 
     var isOrder: Bool { kind == "order" }
     var when: Date? { AdminLogic.parseDate(date) }
     var title: String { customerName.isEmpty ? "عميل" : customerName }
-    var subtotal: Double { lines.reduce(0) { $0 + $1.total } }
+    /// The lines alone, before add-ons.
+    var linesTotal: Double { lines.reduce(0) { $0 + $1.total } }
+    /// Add-ons of every line (what the lines carry; the page's own sum when an older page sent no add-on detail).
+    var addonsSum: Double {
+        let fromLines = lines.reduce(0) { $0 + $1.addonsTotal }
+        return fromLines > 0 ? fromLines : addonsTotal
+    }
+    /// Lines plus add-ons, as the web print counts it: with delivery and discount it explains the total.
+    var subtotal: Double { linesTotal + addonsSum }
+    /// Payment method in Arabic (the page's own label; the raw value from an older page).
+    var paymentText: String { paymentLabel.isEmpty ? paymentMethod : paymentLabel }
 }
 
 extension AdminLine {
+    init(n: String, q: Double, p: Double) { self.n = n; self.q = q; self.p = p }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         n = (try? c.decodeIfPresent(String.self, forKey: .n)) ?? ""
         q = (try? c.decodeIfPresent(Double.self, forKey: .q)) ?? 1
         p = (try? c.decodeIfPresent(Double.self, forKey: .p)) ?? 0
+        a = (try? c.decodeIfPresent([AdminAddon].self, forKey: .a)) ?? []
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+        prep = (try? c.decodeIfPresent(String.self, forKey: .prep)) ?? ""
+        s = (try? c.decodeIfPresent(String.self, forKey: .s)) ?? ""
     }
 }
 
@@ -148,18 +232,28 @@ enum AdminLogic {
     }
 
     enum Period: String, CaseIterable, Identifiable {
-        case all, today, week, month
+        case all, today, week, month, custom
         var id: String { rawValue }
         var title: String {
-            switch self { case .all: return "الكل"; case .today: return "اليوم"; case .week: return "الأسبوع"; case .month: return "الشهر" }
+            switch self {
+            case .all: return "الكل"; case .today: return "اليوم"; case .week: return "الأسبوع"; case .month: return "الشهر"
+            case .custom: return "مخصص"
+            }
         }
 
-        func contains(_ date: Date?, now: Date = Date()) -> Bool {
+        /// - range: the «مخصص» days (from and to, whole Kuwait days, either order). Ignored by the other periods.
+        func contains(_ date: Date?, now: Date = Date(), range: (from: Date, to: Date)? = nil) -> Bool {
             if self == .all { return true }
+            if self == .custom && range == nil { return true }
             guard let date else { return false }
             let cal = AdminLogic.calendar
             switch self {
             case .all: return true
+            case .custom:
+                guard let range else { return true }
+                let a = cal.startOfDay(for: min(range.from, range.to))
+                let b = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: max(range.from, range.to))) ?? .distantFuture
+                return date >= a && date < b
             case .today: return cal.isDate(date, inSameDayAs: now)
             case .week: return cal.dateInterval(of: .weekOfYear, for: now)?.contains(date) ?? false
             case .month: return cal.dateInterval(of: .month, for: now)?.contains(date) ?? false
@@ -200,19 +294,39 @@ enum AdminLogic {
     // MARK: Filters
 
     enum StateFilter: String, CaseIterable, Identifiable {
-        case all, pending, paid, failed, cancelled
+        case all, split, pending, paid, failed, cancelled
         var id: String { rawValue }
         var title: String {
             switch self {
-            case .all: return "الكل"; case .pending: return "بانتظار الدفع"; case .paid: return "مدفوع"
+            case .all: return "الكل"; case .split: return "القطية"; case .pending: return "بانتظار الدفع"; case .paid: return "مدفوع"
             case .failed: return "فشل"; case .cancelled: return "ملغي"
             }
         }
-        func accepts(_ r: AdminRecord) -> Bool { self == .all || r.state == rawValue }
+        /// - orders: the site-orders list, where «بانتظار الدفع» also holds failed payments (OrderPage's filter and count).
+        func accepts(_ r: AdminRecord, orders: Bool = false) -> Bool {
+            switch self {
+            case .all: return true
+            case .split: return r.splitPending
+            // As the web: a split still collecting is «القطية», not an ordinary wait for payment.
+            case .pending: return AdminLogic.isAwaitingPayment(r, orders: orders)
+            default: return r.state == rawValue
+            }
+        }
+        /// The chips a list offers: «القطية» only where there is one (the web shows it on the orders bar).
+        static func offered(in list: [AdminRecord], orders: Bool) -> [StateFilter] {
+            allCases.filter { $0 != .split || orders || list.contains(where: \.splitPending) }
+        }
     }
 
-    static func filter(_ list: [AdminRecord], query: String, period: Period, state: StateFilter, now: Date = Date()) -> [AdminRecord] {
-        list.filter { period.contains($0.when, now: now) && state.accepts($0) && matches($0, query: query) }
+    /// «بانتظار الدفع», the chip and the tile alike: pending and not a split still collecting; on the orders list
+    /// a failed payment counts too (OrderPage: `(isPending || isFailed) && !split`).
+    static func isAwaitingPayment(_ r: AdminRecord, orders: Bool) -> Bool {
+        (r.state == "pending" || (orders && r.state == "failed")) && !r.splitPending
+    }
+
+    static func filter(_ list: [AdminRecord], query: String, period: Period, state: StateFilter, now: Date = Date(),
+                       range: (from: Date, to: Date)? = nil, orders: Bool = false) -> [AdminRecord] {
+        list.filter { period.contains($0.when, now: now, range: range) && state.accepts($0, orders: orders) && matches($0, query: query) }
     }
 
     // MARK: Totals
@@ -225,14 +339,101 @@ enum AdminLogic {
         var pendingTotal = 0.0
     }
 
-    static func summary(_ list: [AdminRecord]) -> Summary {
+    static func summary(_ list: [AdminRecord], orders: Bool = false) -> Summary {
         var s = Summary()
         for r in list {
             s.count += 1
             if r.state == "paid" { s.paidCount += 1; s.paidTotal += r.total }
-            else if r.state == "pending" { s.pendingCount += 1; s.pendingTotal += r.total }
+            else if isAwaitingPayment(r, orders: orders) { s.pendingCount += 1; s.pendingTotal += r.total }
         }
         return s
+    }
+
+    // MARK: Insights (ReportsInsights.tsx: paid ratio, margin, 30-day paid sales, payment methods)
+
+    struct Insights: Equatable {
+        struct Method: Equatable { var label: String; var count: Int }
+        var count = 0
+        var paidCount = 0
+        var salesTotal = 0.0
+        /// nil when the reading has no profit (a partner, or an older page).
+        var profitTotal: Double? = nil
+        /// Paid sales per Kuwait day, the last 30 days, oldest first.
+        var daily: [Double] = []
+        var methods: [Method] = []
+        var paidPercent: Double? { count > 0 ? Double(paidCount) / Double(count) * 100 : nil }
+        var marginPercent: Double? {
+            guard let profitTotal, salesTotal > 0 else { return nil }
+            return profitTotal / salesTotal * 100
+        }
+        /// As the web: the line is drawn only when at least two days had sales.
+        var hasTrend: Bool { daily.filter { $0 > 0 }.count >= 2 }
+    }
+
+    static func insights(_ list: [AdminRecord], now: Date = Date()) -> Insights {
+        var out = Insights()
+        out.count = list.count
+        let paid = list.filter(\.countedPaid)
+        out.paidCount = paid.count
+        out.salesTotal = paid.reduce(0) { $0 + max(0, $1.total) }
+        let profits = paid.compactMap(\.profit)
+        if list.contains(where: { $0.profit != nil }) { out.profitTotal = profits.reduce(0) { $0 + max(0, $1) } }
+        let cal = calendar
+        let today = cal.startOfDay(for: now)
+        var daily = [Double](repeating: 0, count: 30)
+        for r in paid {
+            guard let d = r.when else { continue }
+            let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: today).day ?? 99
+            if (0..<30).contains(days) { daily[29 - days] += max(0, r.total) }
+        }
+        out.daily = daily
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for r in list where !r.paymentMethod.isEmpty {
+            let k = r.paymentText
+            if counts[k] == nil { order.append(k) }
+            counts[k, default: 0] += 1
+        }
+        out.methods = order.map { Insights.Method(label: $0, count: counts[$0] ?? 0) }.sorted { $0.count > $1.count }
+        return out
+    }
+
+    // MARK: Order journey (OrderPage getOrderJourneySteps: received → payment → invoice)
+
+    struct JourneyStep: Equatable, Identifiable {
+        enum State: String { case done, current, pending, blocked, returned }
+        var key: String
+        var title: String
+        var short: String
+        var state: State
+        var id: String { key }
+    }
+
+    /// The web's status wording for an order («تم الدفع بنجاح», «قيد تجميع القطية», …).
+    static func orderStatusTitle(_ r: AdminRecord) -> String {
+        switch r.state {
+        case "cancelled": return r.statusText.contains("انتهى وقت القطية") ? "ملغي - انتهى وقت القطية" : "ملغي"
+        case "paid": return r.needsSupplier && !r.converted ? "مدفوع – يحتاج اختيار المورد" : "تم الدفع بنجاح"
+        case "failed": return "فشل في عملية الدفع"
+        default: return r.splitPending ? "قيد تجميع القطية" : "بانتظار الدفع"
+        }
+    }
+
+    static func journey(_ r: AdminRecord) -> [JourneyStep] {
+        let payment: JourneyStep.State = {
+            switch r.state {
+            case "cancelled": return .returned
+            case "paid": return .done
+            case "failed": return .blocked
+            default: return .current
+            }
+        }()
+        let invoice: JourneyStep.State = r.converted ? .done : (r.state == "paid" ? .current : .pending)
+        return [
+            JourneyStep(key: "received", title: "استلام الطلب", short: "استلام", state: .done),
+            JourneyStep(key: "payment", title: orderStatusTitle(r), short: "الدفع", state: payment),
+            JourneyStep(key: "invoice", title: "تحويل لفاتورة", short: "فاتورة", state: invoice),
+        ]
     }
 
     /// Calendar-day buckets, newest first (rows already newest first keep their order inside).
@@ -334,7 +535,9 @@ enum AdminLogic {
     /// this only says which of the page's own destinations have a native screen.
     static func nativeDestinations(for role: AdminRole?) -> Set<String> {
         switch role {
-        case .admin: return ["invoices-list", "orders", "whatsapp-support"]
+        // دعم واتساب is the page itself: its temperature, diagnosis, smart replies, urgent strip and its rules,
+        // bot texts, ratings and device tabs have no native equal, so the native inbox would show less.
+        case .admin: return ["invoices-list", "orders"]
         case .partner: return ["invoices-list", "orders"]
         case nil: return []
         }

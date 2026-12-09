@@ -44,6 +44,7 @@ import {
 } from "../lib/invoice-calculations";
 // import { getDeduplicatedProducts } from '../lib/deduplication';
 import { db, auth } from "../firebase";
+import { takeNativeOrderDeepLink } from "../native/nativeData";
 import { getPublicUrl, getWebhookUrl } from "../lib/urlUtils";
 import {
   collection,
@@ -209,6 +210,19 @@ const OrderPage: React.FC<OrderPageProps> = ({
   useEffect(() => {
     setVisibleCount(30);
   }, [searchTerm, filterStatus]);
+
+  // «في الويب» from the Apple app's native orders screen: open exactly that order (nothing happens on the web).
+  // Tried again when the orders arrive, in case they were not loaded yet at mount; the link is still read once.
+  useEffect(() => {
+    let storage: Storage | null = null;
+    try { storage = window.sessionStorage; } catch {}
+    const order = takeNativeOrderDeepLink(storage, (data?.orders || []) as Order[]);
+    if (order) {
+      setFilterStatus("all");
+      setSearchTerm(String(order.id));
+      setSelectedOrder(order);
+    }
+  }, [data?.orders]);
 
   const isReadOnly =
     selectedOrder?.isConvertedToInvoice ||
