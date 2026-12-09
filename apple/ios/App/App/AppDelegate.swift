@@ -9,6 +9,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         if #available(iOS 17.0, *) { try? Tips.configure() }
+        // Invoice PDFs from an earlier run (Quick Look) are temporary: none survives a launch.
+        InvoiceDocument.clean()
         // Override point for customization after application launch.
         ShellNotifications.registerCategories()
         return true

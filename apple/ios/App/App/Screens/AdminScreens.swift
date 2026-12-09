@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import QuickLook
+#endif
 
 // MARK: - سجل الفواتير and طلبات الموقع (one list, two sources)
 
@@ -214,6 +217,8 @@ struct RecordDetail: View {
     let record: AdminRecord
     let isPartner: Bool
     var openWeb: (String?) -> Void
+    /// The invoice as a PDF in Quick Look (made on demand, temporary): its own share button sends it on.
+    @State private var document: URL?
 
     var body: some View {
         ScrollView {
@@ -242,10 +247,13 @@ struct RecordDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                Button { document = InvoiceDocument.file(for: record) } label: { Image(systemName: "doc.richtext") }
+                    .accessibilityLabel(record.isOrder ? "الطلب كملف PDF" : "الفاتورة كملف PDF")
                 ShareLink(item: AdminLogic.shareText(record)) { Image(systemName: "square.and.arrow.up") }
                     .accessibilityLabel("مشاركة")
             }
         }
+        .quickLookPreview($document)
     }
 
     private var header: some View {

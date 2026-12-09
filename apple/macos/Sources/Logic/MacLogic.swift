@@ -133,43 +133,6 @@ enum MacGoogleOAuth {
     }
 }
 
-/// How an invoice's lines fall on A4 pages: whole rows only, the totals never alone without context when avoidable.
-enum MacInvoicePaging {
-    struct Page: Equatable {
-        var lines: Range<Int>
-        var showsHeader: Bool
-        var showsTotals: Bool
-    }
-
-    /// - firstCapacity: rows that fit under the header block on page 1 when the totals are NOT on that page.
-    /// - otherCapacity: rows on a continuation page without totals.
-    /// - totalsRows: how many rows of height the totals block takes.
-    static func pages(lineCount: Int, firstCapacity: Int, otherCapacity: Int, totalsRows: Int) -> [Page] {
-        let first = max(1, firstCapacity), other = max(1, otherCapacity), tail = max(0, totalsRows)
-        var out: [Page] = []
-        var start = 0
-        var capacity = first
-        while true {
-            let remaining = lineCount - start
-            if remaining == 0 || remaining + tail <= capacity {
-                out.append(Page(lines: start..<lineCount, showsHeader: out.isEmpty, showsTotals: true))
-                return out
-            }
-            let take = min(remaining, capacity)
-            out.append(Page(lines: start..<(start + take), showsHeader: out.isEmpty, showsTotals: false))
-            start += take
-            capacity = other
-        }
-    }
-
-    /// A file name the Finder accepts for an invoice number.
-    static func fileName(for id: String, isOrder: Bool) -> String {
-        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|\n\r\t").union(.controlCharacters)
-        let clean = String(String.UnicodeScalarView(id.unicodeScalars.filter { !bad.contains($0) })).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        return (isOrder ? "طلب-" : "فاتورة-") + (clean.isEmpty ? "بدون-رقم" : String(clean.prefix(80))) + ".pdf"
-    }
-}
-
 /// The site's theme choice as the page stores it (src/lib/theme.ts: localStorage «ktk_theme», absent = auto).
 enum MacThemeScript {
     static func apply(_ mode: String) -> String {

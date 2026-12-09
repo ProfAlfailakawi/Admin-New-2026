@@ -1,5 +1,6 @@
 import XCTest
 @testable import MacLogic
+@testable import AdminLogic
 
 final class MacLogicTests: XCTestCase {
     // MARK: Navigation: only the window's own page is held to the list
@@ -118,14 +119,14 @@ final class MacLogicTests: XCTestCase {
     // MARK: Invoice paging: whole rows, every line exactly once, totals once
 
     func testShortInvoiceIsOnePage() {
-        let p = MacInvoicePaging.pages(lineCount: 3, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
+        let p = InvoicePaging.pages(lineCount: 3, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
         XCTAssertEqual(p, [.init(lines: 0..<3, showsHeader: true, showsTotals: true)])
-        XCTAssertEqual(MacInvoicePaging.pages(lineCount: 0, firstCapacity: 13, otherCapacity: 20, totalsRows: 7),
+        XCTAssertEqual(InvoicePaging.pages(lineCount: 0, firstCapacity: 13, otherCapacity: 20, totalsRows: 7),
                        [.init(lines: 0..<0, showsHeader: true, showsTotals: true)])
     }
 
     func testTotalsMoveToANewPageWhenTheyDoNotFit() {
-        let p = MacInvoicePaging.pages(lineCount: 10, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
+        let p = InvoicePaging.pages(lineCount: 10, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
         XCTAssertEqual(p.count, 2)
         XCTAssertEqual(p[0], .init(lines: 0..<10, showsHeader: true, showsTotals: false))
         XCTAssertEqual(p[1], .init(lines: 10..<10, showsHeader: false, showsTotals: true))
@@ -133,7 +134,7 @@ final class MacLogicTests: XCTestCase {
 
     func testEveryLineAppearsOnceForAnyLength() {
         for n in 0...120 {
-            let p = MacInvoicePaging.pages(lineCount: n, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
+            let p = InvoicePaging.pages(lineCount: n, firstCapacity: 13, otherCapacity: 20, totalsRows: 7)
             XCTAssertEqual(p.flatMap { Array($0.lines) }, Array(0..<n), "\(n)")
             XCTAssertEqual(p.filter(\.showsTotals).count, 1)
             XCTAssertEqual(p.last?.showsTotals, true)
@@ -147,13 +148,13 @@ final class MacLogicTests: XCTestCase {
     }
 
     func testPagingNeverLoopsOnOddCapacities() {
-        XCTAssertEqual(MacInvoicePaging.pages(lineCount: 2, firstCapacity: 0, otherCapacity: 0, totalsRows: 50).last?.showsTotals, true)
+        XCTAssertEqual(InvoicePaging.pages(lineCount: 2, firstCapacity: 0, otherCapacity: 0, totalsRows: 50).last?.showsTotals, true)
     }
 
     func testFileNameIsSafeForTheFinder() {
-        XCTAssertEqual(MacInvoicePaging.fileName(for: "INV-2026/12:7", isOrder: false), "فاتورة-INV-2026127.pdf")
-        XCTAssertEqual(MacInvoicePaging.fileName(for: "ORD-1", isOrder: true), "طلب-ORD-1.pdf")
-        XCTAssertEqual(MacInvoicePaging.fileName(for: "..", isOrder: false), "فاتورة-بدون-رقم.pdf")
+        XCTAssertEqual(InvoicePaging.fileName(for: "INV-2026/12:7", isOrder: false), "فاتورة-INV-2026127.pdf")
+        XCTAssertEqual(InvoicePaging.fileName(for: "ORD-1", isOrder: true), "طلب-ORD-1.pdf")
+        XCTAssertEqual(InvoicePaging.fileName(for: "..", isOrder: false), "فاتورة-بدون-رقم.pdf")
     }
 
     // MARK: Theme script
