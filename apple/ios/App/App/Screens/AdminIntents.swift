@@ -212,30 +212,25 @@ struct AdminQueueSnippet: View {
     }
 }
 
-// MARK: Shortcuts app and Siri (Arabic and English phrases; each must name the app)
+// MARK: Shortcuts app and Siri (English phrases here, Arabic in ar.lproj/AppShortcuts.strings; each must name the app)
 
 @available(iOS 16.0, *)
 struct AdminShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: ShowAdminQueueIntent(), phrases: [
-            "ماذا ينتظر في \(.applicationName)",
-            "ما الذي ينتظر في \(.applicationName)",
             "What's waiting in \(.applicationName)",
+            "What is waiting in \(.applicationName)",
         ], shortTitle: "ما ينتظر", systemImageName: "tray.full")
         AppShortcut(intent: OpenAdminScreenIntent(screen: .orders), phrases: [
-            "افتح طلبات الموقع في \(.applicationName)",
             "Open site orders in \(.applicationName)",
         ], shortTitle: "طلبات الموقع", systemImageName: "bag")
         AppShortcut(intent: OpenAdminScreenIntent(screen: .newInvoice), phrases: [
-            "فاتورة جديدة في \(.applicationName)",
             "New invoice in \(.applicationName)",
         ], shortTitle: "فاتورة جديدة", systemImageName: "doc.badge.plus")
         AppShortcut(intent: OpenAdminScreenIntent(), phrases: [
-            "افتح \(\.$screen) في \(.applicationName)",
             "Open \(\.$screen) in \(.applicationName)",
         ], shortTitle: "افتح شاشة", systemImageName: "square.grid.2x2")
         AppShortcut(intent: OpenAdminRecordIntent(), phrases: [
-            "افتح فاتورة في \(.applicationName)",
             "Open an invoice in \(.applicationName)",
         ], shortTitle: "افتح فاتورة", systemImageName: "doc.text.magnifyingglass")
     }

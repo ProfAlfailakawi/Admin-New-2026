@@ -53,6 +53,7 @@
 		E82541222831DBDE48462563 /* AdminLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */; };
 		F1BE40811DCDE7FB84C6064E /* AdminComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */; };
 		F6C48B1D043ECF3EB20EBBC2 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
+		5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -127,6 +128,7 @@
 		F16F37B7E8CE1505BCA6B514 /* AdminCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCompanion.swift; sourceTree = "<group>"; };
 		F64D7F2E861EA1615F34101E /* KitSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitSession.swift; sourceTree = "<group>"; };
 		F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLive.swift; sourceTree = "<group>"; };
+		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -192,6 +194,7 @@
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
+				5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */,
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
@@ -322,6 +325,7 @@
 			knownRegions = (
 				en,
 				Base,
+				ar,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -344,6 +348,7 @@
 			files = (
 				52291BD97167DCE56A902628 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -439,6 +444,14 @@
 				504EC3111FED79650016851F /* Base */,
 			);
 			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				5A1A0E0A5C0000000000A002 /* ar */,
+			);
+			name = AppShortcuts.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

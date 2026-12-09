@@ -1,0 +1,7 @@
+/* Arabic phrases for Siri and Shortcuts (AdminShortcuts in AdminIntents.swift). */
+"What's waiting in ${applicationName}" = "ماذا ينتظر في ${applicationName}";
+"What is waiting in ${applicationName}" = "ما الذي ينتظر في ${applicationName}";
+"Open site orders in ${applicationName}" = "افتح طلبات الموقع في ${applicationName}";
+"New invoice in ${applicationName}" = "فاتورة جديدة في ${applicationName}";
+"Open ${screen} in ${applicationName}" = "افتح ${screen} في ${applicationName}";
+"Open an invoice in ${applicationName}" = "افتح فاتورة في ${applicationName}";
