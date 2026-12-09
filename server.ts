@@ -1,5 +1,5 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
-import { alertDelta, applyDelta, isLiveKind, isLiveRole, isLiveToken, MAX_APPLIED_EVENTS, planLiveSends, reportedCounts, type LiveTokenRecord, type QueueCounts } from './src/lib/adminLivePush.ts';
+import { alertDelta, applyDelta, isLiveKind, isLiveRole, isLiveToken, liveEventKey, liveRoleFor, MAX_APPLIED_EVENTS, planLiveSends, reportedCounts, type LiveTokenRecord, type QueueCounts } from './src/lib/adminLivePush.ts';
 import { inheritPushRecipientEmail } from './src/lib/pushRecipientIdentity.ts';
 import { isCachedVersionStale, shouldApplyCachedVersion } from './src/lib/cacheFreshness.ts';
 import express from "express";
@@ -8805,8 +8805,10 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
       const email = String(decoded?.email || "").trim().toLowerCase();
       if (!decoded || !ALLOWED_PUSH_RECIPIENT_EMAILS.has(email)) return res.status(403).json({ error: "recipient not allowed" });
       if (!db) return res.status(503).json({ error: "unavailable" });
-      const { token, kind, role, end } = req.body || {};
-      if (!isLiveToken(token) || !isLiveKind(kind) || !isLiveRole(role)) return res.status(400).json({ error: "invalid" });
+      const { token, kind, end } = req.body || {};
+      if (!isLiveToken(token) || !isLiveKind(kind)) return res.status(400).json({ error: "invalid" });
+      // The role comes from the verified account (as firestore.rules isAdmin), never from the body.
+      const role = liveRoleFor({ uid: decoded.uid, email: decoded.email });
       const id = crypto.createHash("sha256").update(token).digest("hex").slice(0, 40);
       await db.collection("apnsAdminLiveTokens").doc(id).set({
         token, kind, role, email, active: end !== true, updatedAtMs: Date.now(),
@@ -8816,8 +8818,8 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
       const previous = (await queueRef.get()).data() || {};
       const counts = reportedCounts(req.body, { pending: Number(previous.pending) || 0, support: Number(previous.support) || 0 });
       if (counts) {
-        // A partner's reading has no inbox count: it keeps the admin's support count.
-        const next = role === "admin" ? counts : { pending: counts.pending, support: Number(previous.support) || 0 };
+        // Only the admin's reading sets the WhatsApp baseline; a partner's sets the orders count alone.
+        const next = role === "admin" ? counts : { pending: counts.pending };
         await queueRef.set({ ...next, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
       }
       return res.json({ success: true });
@@ -9402,7 +9404,7 @@ function sendApnsLiveActivity(token: string, payload: unknown): Promise<{ sent: 
   });
 }
 
-async function pushAdminLiveActivities(alertType: string, eventId: string) {
+async function pushAdminLiveActivities(alertType: string, eventKey: string) {
   try {
     const delta = alertDelta(alertType);
     if (!delta || !db || !getApnsJwt()) return;
@@ -9410,9 +9412,9 @@ async function pushAdminLiveActivities(alertType: string, eventId: string) {
     const counts = await db.runTransaction(async (tx: any) => {
       const data = (await tx.get(queueRef)).data() || {};
       const applied: string[] = Array.isArray(data.applied) ? data.applied : [];
-      if (applied.includes(eventId)) return null;
+      if (applied.includes(eventKey)) return null;
       const next = applyDelta({ pending: Number(data.pending) || 0, support: Number(data.support) || 0 }, delta);
-      tx.set(queueRef, { ...next, applied: [...applied, eventId].slice(-MAX_APPLIED_EVENTS), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      tx.set(queueRef, { ...next, applied: [...applied, eventKey].slice(-MAX_APPLIED_EVENTS), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
       return next as QueueCounts;
     });
     if (!counts) return;
@@ -9446,7 +9448,7 @@ async function pushAdminLiveActivities(alertType: string, eventId: string) {
 const apnsSentEvents = new Map<string, number>();
 async function fanOutApnsAdminAlert(input: { title: string; body: string; url: string; alertType: string; eventId: string; targetRoles?: string[] }) {
   // The Lock Screen card «ما ينتظر» follows the same alert (its own side path: never blocks or alters the alert below).
-  void pushAdminLiveActivities(input.alertType, input.eventId);
+  void pushAdminLiveActivities(input.alertType, liveEventKey(input.alertType, input.eventId, input.url));
   try {
     if (!db || !getApnsJwt()) return;
     const snap = await db.collection("apnsAdminTokens").where("active", "==", true).get();

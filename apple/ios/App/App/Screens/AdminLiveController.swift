@@ -92,8 +92,9 @@ final class AdminLive {
     }
 
     /// Sends what the server does not have yet. Needs the signed-in person (the request carries their ID token through the page).
+    /// Without a reading yet (a launch in the background for a card the server started) the token goes alone: the server must
+    /// know that card is running, or the next alert would start another one.
     private func flushReports() {
-        guard let reading else { return }
         var bodies: [(key: String, body: [String: Any])] = []
         if let t = startToken { bodies.append(("start", AdminLivePushReport.body(token: t, kind: "start", reading: reading, end: false))) }
         for (id, t) in activityTokens { bodies.append((id, AdminLivePushReport.body(token: t, kind: "activity", reading: reading, end: false))) }
@@ -127,7 +128,7 @@ final class AdminLive {
     private func forgetToken(of a: Activity<AdminLiveAttributes>) {
         guard let token = activityTokens.removeValue(forKey: a.id) else { return }
         reported[a.id] = nil
-        let body = AdminLivePushReport.body(token: token, kind: "activity", reading: reading ?? .init(role: a.attributes.identity.role, pending: 0, support: nil), end: true)
+        let body = AdminLivePushReport.body(token: token, kind: "activity", reading: nil, end: true)
         Task { try? await AdminNative.shared.api.sendIgnoringBody("POST", "/api/push/live-token", json: body) }
     }
 

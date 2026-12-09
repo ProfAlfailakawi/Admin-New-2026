@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alertDelta, applyDelta, contentFor, isLiveToken, planLiveSends, reportedCounts, type LiveTokenRecord } from '../lib/adminLivePush';
+import { alertDelta, applyDelta, contentFor, isLiveToken, liveEventKey, liveRoleFor, planLiveSends, reportedCounts, type LiveTokenRecord } from '../lib/adminLivePush';
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const rec = (over: Partial<LiveTokenRecord>): LiveTokenRecord => ({ token: 'ab'.repeat(40), kind: 'activity', role: 'admin', email: 'a@x.com', active: true, updatedAtMs: NOW, ...over });
@@ -53,5 +53,22 @@ describe('admin Live Activity push', () => {
     // A WhatsApp alert never reaches a partner; old tokens are skipped.
     expect(planLiveSends([rec({ role: 'partner' })], { pending: 0, support: 1 }, { support: 1 }, NOW)).toEqual([]);
     expect(planLiveSends([rec({ updatedAtMs: NOW - 13 * 3600 * 1000 })], { pending: 1, support: 0 }, { pending: 1 }, NOW)).toEqual([]);
+  });
+
+  it('the role comes from the verified account, as firestore.rules isAdmin', () => {
+    expect(liveRoleFor({ uid: '2KVrKwyvmVaKQYc9iiw87xoztrA3' })).toBe('admin');
+    expect(liveRoleFor({ uid: 'x', email: 'volcanokw@gmail.com' })).toBe('admin');
+    expect(liveRoleFor({ uid: 'x', email: 'partner@example.com' })).toBe('partner');
+    expect(liveRoleFor({})).toBe('partner');
+  });
+
+  it('one order counts once, whichever path announced it', () => {
+    const a = liveEventKey('payment_pending_immediate', 'safe-worker-payment-pending-immediate-ORD-1', '/?invoice=ORD-1');
+    const b = liveEventKey('payment_pending_immediate', 'safe-worker-payment-pending-immediate-ORD-1@202612091200', 'https://admin.alturathkw.shop/?order=ORD-1');
+    const c = liveEventKey('payment_pending_immediate', 'manual-smart-alert-123', '/?order=ORD-1');
+    expect(a).toBe(b);
+    expect(c).toBe(a);
+    expect(liveEventKey('payment_paid', 'x', '/?order=ORD-1')).not.toBe(a);
+    expect(liveEventKey('whatsapp_support', 'wa-9@202612091200')).toBe('whatsapp_support:wa-9');
   });
 });

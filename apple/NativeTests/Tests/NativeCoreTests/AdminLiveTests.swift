@@ -34,7 +34,9 @@ final class AdminLiveTests: XCTestCase {
         let admin = AdminLivePushReport.body(token: AdminLivePushReport.hex(Data([0x0A, 0xFF])), kind: "start",
                                              reading: .init(role: "admin", pending: 2, support: 3), end: false)
         XCTAssertEqual(admin["token"] as? String, "0aff")
-        XCTAssertEqual(Set(admin.keys), ["token", "kind", "role", "pending", "support", "end"])
+        XCTAssertEqual(Set(admin.keys), ["token", "kind", "pending", "support", "end"])
+        // Before any reading (a background launch): the token alone, so the server knows the card runs.
+        XCTAssertEqual(Set(AdminLivePushReport.body(token: "ab", kind: "activity", reading: nil, end: false).keys), ["token", "kind", "end"])
         let partner = AdminLivePushReport.body(token: "ab", kind: "activity", reading: .init(role: "partner", pending: 1, support: 4), end: false)
         XCTAssertNil(partner["support"])
         XCTAssertEqual(AdminLivePushReport.signature(admin), AdminLivePushReport.signature(admin))

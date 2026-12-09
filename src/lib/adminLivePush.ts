@@ -22,6 +22,31 @@ export const LIVE_STALE_SECONDS = 45 * 60;
 export const LIVE_CLEAR_STAYS_SECONDS = 5 * 60;
 export const MAX_APPLIED_EVENTS = 100;
 
+/**
+ * The admin, exactly as firestore.rules `isAdmin()` defines it (keep both in step). Anyone else on the push allow-list is a
+ * partner. The role is never taken from what the app sends.
+ */
+const ADMIN_UIDS = new Set(['2KVrKwyvmVaKQYc9iiw87xoztrA3', 'abi4lzKo4VfiLkrBAkYfK8NjtLS2']);
+const ADMIN_EMAILS = new Set(['volcanokw@gmail.com', 'Volcanokw@gmail.com']);
+export function liveRoleFor(identity: { uid?: string; email?: string | null }): LiveRole {
+  return ADMIN_UIDS.has(String(identity.uid || '')) || ADMIN_EMAILS.has(String(identity.email || '')) ? 'admin' : 'partner';
+}
+
+/**
+ * One key per piece of work, whichever path raised the alert: the same order waiting for payment is announced under
+ * `safe-worker-payment-pending-immediate-<id>` by one path and `…-<id>@<era>` by another, so the count keys on the alert type
+ * and the order or invoice in its link, falling back to the event id without its era suffix.
+ */
+export function liveEventKey(alertType: string, eventId: string, url?: string): string {
+  const match = /[?&](?:order|invoice)=([^&#]+)/.exec(String(url || ''));
+  if (match) {
+    let id = match[1];
+    try { id = decodeURIComponent(id); } catch { /* keep as is */ }
+    return `${alertType}:${id}`;
+  }
+  return `${alertType}:${String(eventId).replace(/@\d{12}$/, '')}`;
+}
+
 export const isLiveToken = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{32,400}$/i.test(value);
 export const isLiveRole = (value: unknown): value is LiveRole => value === 'admin' || value === 'partner';
 export const isLiveKind = (value: unknown): value is LiveTokenKind => value === 'start' || value === 'activity';
