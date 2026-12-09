@@ -5001,6 +5001,13 @@ app.use("/api/whatsapp", (req, res, next) => {
 // said so. Stale after 3 minutes: long enough to ride out a blip, short enough that
 // a dead bridge is caught in minutes instead of a working day.
 const WA_BRIDGE_STALE_MS = 3 * 60 * 1000;
+// How long one look at the console's WhatsApp page keeps an unlinked bridge showing a
+// live QR. The console re-arms it every minute while the page stays open.
+const WA_BRIDGE_QR_WANTED_MS = 4 * 60 * 1000;
+// One "the console wants a QR" write per minute per instance, not one per poll.
+let waBridgeQrWantedWrittenAt = 0;
+// Last time this instance checked the hourly "needs re-link" push claim.
+let waBridgeAuthAlertCheckedAt = 0;
 
 async function waBridgeStatus() {
   if (!db || !firebaseInitialized) return { connected: false, reason: "firestore_unavailable" as const };
@@ -5058,6 +5065,11 @@ async function waBridgeStatus() {
       qr: needsAuthScan && waDateMs(freshest.qrAt) > Date.now() - 120_000 ? waString(freshest.qr) : "",
       qrArt: needsAuthScan && waDateMs(freshest.qrAt) > Date.now() - 120_000 ? waString(freshest.qrArt) : "",
       qrAgeSeconds: freshest.qrAt ? Math.max(0, Math.round((Date.now() - waDateMs(freshest.qrAt)) / 1000)) : null,
+      // "Link with phone number" code: valid only while WhatsApp keeps that link
+      // attempt open (a few minutes), so an older one is not shown.
+      pairingCode: needsAuthScan && waDateMs(freshest.pairingCodeAt) > Date.now() - 300_000 ? waString(freshest.pairingCode) : "",
+      pairingPhoneKnown: waDigits(freshest.lastAccount).length >= 8,
+      authReason: needsAuthScan ? waString(freshest.authReason) : "",
       deviceId: waString(freshest.deviceId),
       account: waMaskPhone(waString(freshest.account)),
       clientVersion: waString(freshest.clientVersion),
@@ -5550,7 +5562,46 @@ app.post("/api/whatsapp/relink-bridge", async (_req, res) => {
 
 app.get("/api/whatsapp/bridge-status", async (_req, res) => {
   const bridge = await waBridgeStatus();
+  // Someone is looking at the WhatsApp page while the bridge is unlinked: ask it for a
+  // live QR. An unlinked bridge no longer cycles QR codes nobody is there to scan.
+  if ((bridge as any)?.needsAuthScan && db && firebaseInitialized && Date.now() - waBridgeQrWantedWrittenAt > 60_000) {
+    waBridgeQrWantedWrittenAt = Date.now();
+    const qrWantedAt = waNowIso();
+    waBridgeNoteControlWrite({ qrWantedAt });
+    db.collection("whatsappSettings").doc("bridgeControl").set({ qrWantedAt }, { merge: true })
+      .catch((error: any) => console.warn("[WHATSAPP-BRIDGE] qrWanted write failed:", error?.message || error));
+  }
   return res.json({ success: true, bridge, transport: WHATSAPP_TRANSPORT() });
+});
+
+// "Link with phone number" instead of scanning: the bridge asks WhatsApp for an
+// 8-character code that is typed into the restaurant phone (Linked devices → Link a
+// device → Link with phone number instead). It exists for the owner whose console is on
+// the same phone as the restaurant's WhatsApp, where a QR on screen cannot be scanned.
+app.post("/api/whatsapp/pair-by-phone", async (req, res) => {
+  if (!db || !firebaseInitialized) return res.status(503).json({ success: false, error: "Firestore Admin is not ready" });
+  try {
+    let phone = waDigits(req.body?.phone);
+    if (phone.length === 8 && /^[569]/.test(phone)) phone = `965${phone}`;
+    if (!phone) {
+      const snap = await db.collection("whatsappBridgeDevices").get();
+      const freshest = snap.docs
+        .map((d: any) => d.data() || {})
+        .filter((d: any) => waDigits(d?.lastAccount).length >= 8)
+        .sort((a: any, b: any) => (waDateMs(b?.lastSeenAt) || 0) - (waDateMs(a?.lastSeenAt) || 0))[0];
+      phone = waDigits(freshest?.lastAccount);
+    }
+    if (phone.length < 10 || phone.length > 15) {
+      return res.status(400).json({ success: false, error: "need_phone", message: "اكتب رقم واتساب المطعم كاملًا (مثل 965XXXXXXXX)." });
+    }
+    const requestedAt = waNowIso();
+    const fields = { pairingRequestedAt: requestedAt, pairingPhone: phone, qrWantedAt: requestedAt };
+    await db.collection("whatsappSettings").doc("bridgeControl").set(fields, { merge: true });
+    waBridgeNoteControlWrite(fields);
+    return res.json({ success: true, queued: true, phone: waMaskPhone(phone), note: "يظهر رمز الربط هنا خلال نصف دقيقة تقريبًا" });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: error?.message || String(error) });
+  }
 });
 
 // One owner-facing answer to "what exactly stopped?". This is intentionally read-only:
@@ -6464,9 +6515,19 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       qr: req.body?.needsAuthScan === true ? waString(req.body?.qr).slice(0, 4000) : "",
       qrArt: req.body?.needsAuthScan === true ? waString(req.body?.qrArt).slice(0, 12000) : "",
       qrAt: req.body?.needsAuthScan === true ? waString(req.body?.qrAt) : "",
+      // The 8-character "link with phone number" code, the alternative to scanning.
+      // Same rule as the QR: only while a link is pending, never kept afterwards.
+      pairingCode: req.body?.needsAuthScan === true ? waString(req.body?.pairingCode).toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12) : "",
+      pairingCodeAt: req.body?.needsAuthScan === true && waString(req.body?.pairingCode) ? waString(req.body?.pairingCodeAt) : "",
+      // Why a link is needed (logged_out / never_linked / ...), for the console only.
+      authReason: req.body?.needsAuthScan === true ? waString(req.body?.authReason).replace(/[^a-z_]/g, "").slice(0, 40) : "",
       account: waDigits(req.body?.account),
       clientVersion: waString(req.body?.clientVersion).slice(0, 80),
     });
+    // The restaurant's own number survives an unlink here, so "link with phone number"
+    // works without anyone typing it. `account` above is cleared while unlinked.
+    const reportedAccount = waDigits(req.body?.account) || waDigits(req.body?.lastAccount);
+    if (reportedAccount.length >= 8) (deviceRecord as any).lastAccount = reportedAccount;
     // Cost control (2026-12-02): write the device row only when its reported state
     // changes, or once WA_BRIDGE_HEARTBEAT_REFRESH_MS has passed so lastSeenAt stays well
     // inside the 3-minute staleness window the console uses. Was one write per beat.
@@ -6485,7 +6546,10 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     // A QR scan is the one fault nothing can self-heal, and it silences the bot until
     // a person acts. Ping the owner once per outage instead of letting it wait to be
     // noticed — the 25-hour silence on 2026-07-19 is exactly this failure mode.
-    if (req.body?.needsAuthScan === true) {
+    // Cost control: an unlinked bridge beats every 15-30 s; the hourly claim below needs
+    // checking at most every 5 minutes per instance, not on every beat.
+    if (req.body?.needsAuthScan === true && Date.now() - waBridgeAuthAlertCheckedAt >= 5 * 60 * 1000) {
+      waBridgeAuthAlertCheckedAt = Date.now();
       void (async () => {
         try {
           const ref = db!.collection("whatsappSettings").doc("bridgeAuthAlert");
@@ -6503,7 +6567,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
           if (!claimed) return;
           await sendSmartAlertPushNotification({
             title: "🔑 واتساب يحتاج إعادة ربط",
-            body: "البوت متوقف عن الرد. افتح مركز الواتساب وامسح رمز QR.",
+            body: "البوت متوقف عن الرد. افتح مركز الواتساب وامسح رمز QR، أو اطلب رمز ربط برقم الهاتف.",
             alertType: "whatsapp_needs_auth",
             url: waAdminSupportInboxUrl(""),
             eventId: `wa-needs-auth-${Math.floor(Date.now() / (60 * 60 * 1000))}`,
@@ -6525,6 +6589,12 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
     let restartRequested = false;
     // Wipes the stored session so WhatsApp issues a new pairing code.
     let relinkRequested = false;
+    // The console is open on the WhatsApp page right now: an unlinked bridge should
+    // show a live QR. Otherwise it stays idle instead of cycling QR codes for days.
+    let qrWanted = false;
+    // "Link with phone number": the bridge asks WhatsApp for an 8-character code.
+    let pairingRequested = false;
+    let pairingPhone = "";
     // Cost control (2026-12-02): the control flags and the "replies waiting" hint come
     // from in-memory state fed by Firestore listeners (a read only when something
     // changes) instead of two reads on every beat. See waBridgeHeartbeatState.
@@ -6540,6 +6610,13 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
         waBridgeLiveState.control = { ...(waBridgeLiveState.control || {}), restartRequestedAt: "" };
         await db.collection("whatsappSettings").doc("bridgeControl").set({ restartRequestedAt: "", servedAt: waNowIso() }, { merge: true });
       }
+      qrWanted = Date.now() - waDateMs(ctl?.qrWantedAt) < WA_BRIDGE_QR_WANTED_MS;
+      if (waString(ctl?.pairingRequestedAt)) {
+        pairingRequested = true;
+        pairingPhone = waDigits(ctl?.pairingPhone);
+        waBridgeLiveState.control = { ...(waBridgeLiveState.control || {}), pairingRequestedAt: "", pairingPhone: "" };
+        await db.collection("whatsappSettings").doc("bridgeControl").set({ pairingRequestedAt: "", pairingPhone: "", pairingServedAt: waNowIso() }, { merge: true });
+      }
     } catch { /* a control read failure must never break the heartbeat */ }
 
     // Cost control: tell the bridge whether replies are waiting so it can stay idle
@@ -6549,7 +6626,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       pendingOutbox = await hbDeadline(waBridgePendingOutboxHint());
     } catch { /* a hint failure must never break the heartbeat */ }
 
-    return res.json({ success: true, serverTime: waNowIso(), restartRequested, relinkRequested, pendingOutbox });
+    return res.json({ success: true, serverTime: waNowIso(), restartRequested, relinkRequested, qrWanted, pairingRequested, pairingPhone, pendingOutbox });
   } catch (error: any) {
     return res.status(500).json({ success: false, error: error?.message || String(error) });
   }
