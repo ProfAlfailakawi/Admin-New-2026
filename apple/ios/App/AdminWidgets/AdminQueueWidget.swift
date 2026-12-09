@@ -91,6 +91,14 @@ struct AdminQueueView: View {
             Label("ما ينتظر", systemImage: "tray.full").font(.caption.weight(.semibold)).foregroundStyle(AdminPalette.mint)
             Spacer(minLength: 0)
             if #available(iOS 17.0, *) {
+                // «فاتورة جديدة»: opens the app on the new-invoice form (nothing is created from the widget).
+                Button(intent: OpenAdminDestinationIntent("new-invoice")) {
+                    Image(systemName: "doc.badge.plus").font(.caption.weight(.bold)).foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(.white.opacity(0.16)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("فاتورة جديدة")
                 Button(intent: RefreshAdminWidgetsIntent()) {
                     Image(systemName: "arrow.clockwise").font(.caption.weight(.bold)).foregroundStyle(.white)
                         .frame(width: 26, height: 26)

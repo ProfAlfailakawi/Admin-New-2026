@@ -166,3 +166,21 @@ final class MacLogicTests: XCTestCase {
         XCTAssertTrue(MacThemeScript.apply("');alert(1);('").contains("var want = 'auto'"))
     }
 }
+
+final class MacMenuBarLogicTests: XCTestCase {
+    func testAPartnerHasNoInboxCount() {
+        XCTAssertEqual(MacMenuBarLogic.total(pending: 2, support: 3, role: "admin"), 5)
+        XCTAssertEqual(MacMenuBarLogic.total(pending: 2, support: 3, role: "partner"), 2)
+        XCTAssertEqual(MacMenuBarLogic.total(pending: 2, support: -1, role: nil), 2)
+    }
+
+    func testLabelAndHeadline() {
+        XCTAssertNil(MacMenuBarLogic.label(total: 0))
+        XCTAssertEqual(MacMenuBarLogic.label(total: 7), "7")
+        XCTAssertEqual(MacMenuBarLogic.label(total: 120), "99+")
+        XCTAssertEqual(MacMenuBarLogic.headline(total: 0, signedIn: true), "لا شيء ينتظر")
+        XCTAssertEqual(MacMenuBarLogic.headline(total: 2, signedIn: true), "أمران ينتظران")
+        XCTAssertEqual(MacMenuBarLogic.headline(total: 4, signedIn: true), "4 أمور تنتظر")
+        XCTAssertEqual(MacMenuBarLogic.headline(total: 4, signedIn: false), "سجّل الدخول في إدارة التراث")
+    }
+}

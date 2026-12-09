@@ -68,6 +68,10 @@ struct AdminRecordEntity: AppEntity {
     }
 }
 
+/// iOS 18: the Spotlight result for an invoice or order is the same record Siri and Shortcuts know.
+@available(iOS 18.0, *)
+extension AdminRecordEntity: IndexedEntity {}
+
 @available(iOS 16.0, *)
 struct AdminRecordQuery: EntityStringQuery {
     func entities(for identifiers: [AdminRecordEntity.ID]) async throws -> [AdminRecordEntity] {
@@ -104,7 +108,10 @@ enum AdminIntentData {
 struct OpenAdminScreenIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح شاشة في إدارة التراث"
     static let description = IntentDescription("يفتح التطبيق على الشاشة المختارة. لا يُنشئ ولا يغيّر شيئاً.")
+    @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = true
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "الشاشة", default: .orders) var screen: AdminScreenOption
 
@@ -124,7 +131,10 @@ struct OpenAdminScreenIntent: AppIntent {
 struct OpenAdminRecordIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح فاتورة أو طلباً"
     static let description = IntentDescription("يفتح سجل الفواتير أو طلبات الموقع على هذا الرقم. التعديل والدفع يبقيان في التطبيق.")
+    @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = true
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "الفاتورة أو الطلب") var record: AdminRecordEntity
 
@@ -144,17 +154,24 @@ struct OpenAdminRecordIntent: AppIntent {
 struct FindAdminInvoiceIntent: AppIntent {
     static let title: LocalizedStringResource = "ابحث عن فاتورة بالرقم"
     static let description = IntentDescription("يفتح سجل الفواتير والبحث فيه على هذا الرقم.")
+    @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = true
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
-    @Parameter(title: "رقم الفاتورة") var number: String
+    /// Optional (no intent asks for a value before it runs): without a number the log opens on its own search.
+    @Parameter(title: "رقم الفاتورة") var number: String?
 
     init() {}
 
     static var parameterSummary: some ParameterSummary { Summary("ابحث عن \(\.$number)") }
 
     func perform() async throws -> some IntentResult {
-        let q = number.trimmingCharacters(in: .whitespacesAndNewlines)
-        await MainActor.run { AdminCompanion.shared.open(record: q, isOrder: false) }
+        let q = (number ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        await MainActor.run {
+            if q.isEmpty { _ = AdminCompanion.shared.open(destination: AdminOutside.Screen.invoices.rawValue) }
+            else { AdminCompanion.shared.open(record: q, isOrder: false) }
+        }
         return .result()
     }
 }
@@ -165,7 +182,10 @@ struct FindAdminInvoiceIntent: AppIntent {
 struct ShowAdminQueueIntent: AppIntent {
     static let title: LocalizedStringResource = "ما الذي ينتظر؟"
     static let description = IntentDescription("طلبات الموقع التي تنتظر الدفع ومحادثات واتساب التي تحتاج رداً، كما قرأها التطبيق اليوم. أرقام فقط.")
+    @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
 
     func perform() async throws -> some IntentResult & ShowsSnippetView {
         let queue = AdminQueue.from(AdminShared.readBriefing())

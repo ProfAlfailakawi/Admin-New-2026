@@ -9,6 +9,22 @@ struct AdminWidgetsBundle: WidgetBundle {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) { AdminLiveActivity() }
         #endif
+        if #available(iOS 18.0, *) { AdminAlertsControl() }
+    }
+}
+
+/// Control Center, the Lock Screen and the Action button: «التنبيهات» opens the site orders waiting for payment.
+@available(iOS 18.0, *)
+struct AdminAlertsControl: ControlWidget {
+    static let kind = "com.dralfailakawi.alturath.admin.alerts-control"
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: Self.kind) {
+            ControlWidgetButton(action: OpenAdminAlertsIntent()) {
+                Label("التنبيهات", systemImage: "bell.badge")
+            }
+        }
+        .displayName("تنبيهات إدارة التراث")
+        .description("افتح طلبات الموقع التي تنتظر الدفع.")
     }
 }
 
