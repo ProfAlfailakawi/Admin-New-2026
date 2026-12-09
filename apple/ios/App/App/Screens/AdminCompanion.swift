@@ -91,7 +91,8 @@ final class AdminCompanion {
     @discardableResult
     func open(destination id: String) -> Bool {
         ShellModel.shared.whenSignedIn {
-            let role = AdminNative.shared.role?.rawValue ?? "admin"
+            // Until the role is known (cold launch from an intent), treat the person as the least-privileged role.
+            let role = AdminNative.shared.role?.rawValue ?? "partner"
             guard let allowed = AdminShared.allowedDestination(id, role: role) else { return }
             ShellModel.shared.open(allowed)
         }
