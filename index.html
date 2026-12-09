@@ -15,6 +15,8 @@
         r.setAttribute('data-theme-pref', pref);
         r.style.colorScheme = dark ? 'dark' : 'light';
         window.__ktkThemeColor = dark ? '#0b111c' : '#faf9f5';
+        // Glass tab bar (glisse): Android Chrome pays most for refraction, so it keeps frost and tint only.
+        if (/Android/i.test(navigator.userAgent)) r.setAttribute('data-glisse-refraction', 'off');
       })();
     </script>
     <meta

@@ -10,7 +10,7 @@
 :root {
   --ap-green: #1f6b4f;
   --ap-gold: #b7852f;
-  --ap-tabbar-h: 58px;
+  --ap-tabbar-h: 68px;
 }
 
 /* ---- 1. calm canvas: drop the 40px ruled grid -------------------------------- */
@@ -30,30 +30,28 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
 
 /* ---- 2. phones (not Duo) ------------------------------------------------------ */
 @media (max-width: 767px) {
+  /* The tab bar is one piece of Liquid Glass (glisse TabBar, App.tsx). The glass is glisse's;
+     this only places it and hands it the app's colours. --ap-tabbar-h is the room it takes
+     from the bottom edge: the bar (about 60px) and its 8px gap. */
   html:not([data-device="duo"]) .phone-tabbar {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 120;
-    display: grid; grid-template-columns: repeat(5, 1fr);
-    height: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px));
-    padding: 4px 6px env(safe-area-inset-bottom, 0px);
-    background: rgba(250, 249, 245, .78);
-    -webkit-backdrop-filter: saturate(180%) blur(22px);
-    backdrop-filter: saturate(180%) blur(22px);
-    border-top: .5px solid rgba(20, 32, 27, .14);
+    display: flex; justify-content: center;
+    padding: 0 max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    pointer-events: none; /* only the glass takes presses; the page shows and scrolls beside it */
   }
-  html:not([data-device="duo"]) .phone-tab {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    min-height: 48px; background: none; border: 0; padding: 0;
-    color: #6b7570; -webkit-tap-highlight-color: transparent;
-    transition: color .18s ease, transform .12s ease;
+  .phone-tabbar .lg-tab-bar[data-icons] {
+    pointer-events: auto;
+    --lg-fill: var(--ap-green);
+    --lg-foreground: #14201b;
+    --lg-tab-width: min(72px, calc((100vw - 32px) / 5)); /* five tabs fit a 320px screen */
   }
-  html:not([data-device="duo"]) .phone-tab:active { transform: scale(.94); }
-  html:not([data-device="duo"]) .phone-tab.is-active { color: var(--ap-green); }
-  html:not([data-device="duo"]) .phone-tab-label { font-size: 11px; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
-  html:not([data-device="duo"]) .phone-tab.is-primary .phone-tab-icon {
-    width: 40px; height: 30px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
-    background: var(--ap-green); color: #fff;
+  html[data-theme="dark"] .phone-tabbar .lg-tab-bar[data-icons] {
+    --lg-fill: var(--d-green);
+    --lg-foreground: var(--d-ink);
   }
-  html:not([data-device="duo"]) .phone-tab.is-primary { color: var(--ap-green); }
+  /* glisse draws tab labels at 10px; the panel's floor is 12px */
+  .phone-tabbar .lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) { font-size: 12px; font-weight: 700; }
+  .phone-tabbar .lg-tab:focus-visible { outline: 2px solid var(--ap-green); outline-offset: 2px; }
 
   /* room for the tab bar */
   html:not([data-device="duo"]) body:not(#x) .admin-app-main {
