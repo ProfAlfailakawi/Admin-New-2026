@@ -4,7 +4,7 @@ import WebKit
 // MARK: - Which web destination each native screen replaces
 
 enum AdminScreen: String, CaseIterable, Identifiable {
-    case invoices, orders, whatsapp
+    case invoices, orders
     var id: String { rawValue }
 
     /// The destination id the page announces in its dock (src/App.tsx `publishNativeNav`).
@@ -12,7 +12,6 @@ enum AdminScreen: String, CaseIterable, Identifiable {
         switch self {
         case .invoices: return "invoices-list"
         case .orders: return "orders"
-        case .whatsapp: return "whatsapp-support"
         }
     }
 
@@ -20,7 +19,6 @@ enum AdminScreen: String, CaseIterable, Identifiable {
         switch self {
         case .invoices: return "سجل الفواتير"
         case .orders: return "طلبات الموقع"
-        case .whatsapp: return "دعم واتساب"
         }
     }
 
@@ -166,7 +164,6 @@ enum AdminScreens {
         switch screen {
         case .invoices: RecordsScreen(mode: .invoices, openWeb: openWeb, embedded: embedded)
         case .orders: RecordsScreen(mode: .orders, openWeb: openWeb, embedded: embedded)
-        case .whatsapp: WhatsAppScreen(openWeb: { openWeb(nil) }, embedded: embedded)
         }
     }
 }

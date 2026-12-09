@@ -60,6 +60,8 @@
 	<string>يُستخدم لحفظ الصور أو الملفات التي تختار حفظها فقط.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>يُستخدم للوصول إلى الصور والملفات التي تختارها بنفسك لرفعها داخل التطبيق، ولا يُقرأ شيء آخر من مكتبتك.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>يُستخدم Face ID لقفل «إدارة التراث» على هذا الجهاز عندما تفعّل قفل التطبيق من الإعدادات، فلا تُعرض البيانات المالية إلا لك. لا يُرسل شيء خارج الجهاز.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>يُستخدم الميكروفون عند اختيارك الإملاء الصوتي أو التسجيل داخل التطبيق فقط.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

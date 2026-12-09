@@ -11,7 +11,7 @@ A real Mac app in one window, target `AlturathAdminMac` (bundle id `com.dralfail
 | دعم واتساب (`whatsapp-support`) | The site (its temperature, diagnosis, smart replies, urgent strip and rules / bot texts / ratings / device tabs have no native equal) |
 | Everything else (dashboard, new invoice, customers, products, expenses, suppliers, AI, reports, settings) | The site, inside the same window |
 
-The sidebar lists the destinations the page itself publishes for the signed-in account (`window.__nativeNav`), so roles stay decided by the site. The native screens compile the iOS app's own files (`../ios/App/App/NativeKit`, `Screens/AdminNative.swift`, `Screens/Logic/AdminLogic.swift`, the models and rows of `AdminScreens.swift` / `WhatsAppScreens.swift`) and read the same data through the page (`window.__nativeData`): nothing is mocked. Editing, paying, converting and deleting stay in the site («افتح في الويب», ⇧⌘O).
+The sidebar lists the destinations the page itself publishes for the signed-in account (`window.__nativeNav`), so roles stay decided by the site. The native screens compile the iOS app's own files (`../ios/App/App/NativeKit`, `Screens/AdminNative.swift`, `Screens/Logic/AdminLogic.swift`, the models and rows of `AdminScreens.swift`, and the WhatsApp inbox count of `WhatsAppInbox.swift`) and read the same data through the page (`window.__nativeData`): nothing is mocked. Editing, paying, converting and deleting stay in the site («افتح في الويب», ⇧⌘O).
 
 ## Sign-in
 

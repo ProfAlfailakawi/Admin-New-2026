@@ -8,7 +8,7 @@
 | الفئة | Business |
 | معرّف الحزمة | `com.dralfailakawi.alturath.admin` |
 | الإصدار | 1.0.0 (1) |
-| رابط الخصوصية | https://admin.alturathkw.shop/privacy — OWNER-TODO: تأكد أنه يعمل |
+| رابط الخصوصية | https://admin.alturathkw.shop/privacy (يحوَّل إلى /privacy-policy.html بعد نشر firebase.json) |
 | رابط الدعم | https://admin.alturathkw.shop — OWNER-TODO: صفحة دعم/تواصل |
 | حقوق النشر | © 2026 OWNER-TODO: اسم المالك القانوني كما في حساب Apple |
 | طريقة التوزيع | غير مدرج Unlisted / TestFlight داخلي فقط — ليست للعامة |

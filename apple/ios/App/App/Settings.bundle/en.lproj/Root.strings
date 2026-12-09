@@ -1,0 +1,8 @@
+"الأمان" = "Security";
+"عند التفعيل يُطلب Face ID أو Touch ID أو رمز الجهاز لفتح التطبيق عند كل تشغيل، وبعد بقائه في الخلفية المدة المختارة. يبقى التحقق على الجهاز." = "When on, Face ID, Touch ID or the device passcode is needed to open the app at every launch and after it has been in the background for the chosen time. Checking stays on this device.";
+"قفل التطبيق" = "App Lock";
+"القفل بعد" = "Lock After";
+"فورًا" = "Immediately";
+"دقيقة" = "1 minute";
+"5 دقائق" = "5 minutes";
+"15 دقيقة" = "15 minutes";

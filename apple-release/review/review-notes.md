@@ -5,3 +5,4 @@
 - حساب التجربة: يتطلب طلب Unlisted App Distribution من Apple.
 - المدفوعات: لا يوجد.
 - مخاطر المراجعة: لا تُنشر للعامة.
+- قفل التطبيق (Face ID / رمز الجهاز): **متوقف افتراضيًا**، ويُفعَّل فقط من تطبيق الإعدادات ← إدارة التراث ← «قفل التطبيق». لا يظهر للمراجع ولا يمنع الدخول التجريبي. (EN: App Lock is off by default; it is only enabled by the user in the iOS Settings app, so review/demo access is unaffected.)

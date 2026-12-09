@@ -1,0 +1,5 @@
+# إدارة التراث
+
+> أداة داخلية خاصة بموظفي شركة مطبخ التراث الكويتي وشركائها لإدارة الطلبات والفواتير. تتطلب تسجيل الدخول، ولا تحتوي محتوى عامًا للفهرسة أو التلخيص.
+
+Private internal staff tool (orders and invoices) for Alturath Kuwaiti Kitchen. Sign-in required; there is no public content to index or summarise.

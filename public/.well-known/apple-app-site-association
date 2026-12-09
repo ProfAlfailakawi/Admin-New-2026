@@ -1,0 +1,24 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["55V8UB9X3H.com.dralfailakawi.alturath.admin"],
+        "components": [
+          { "/": "/api/*", "exclude": true, "comment": "الخادم" },
+          { "/": "/run-alerts", "exclude": true },
+          { "/": "/track*", "exclude": true, "comment": "تتبّع الطلب للعميل يبقى في المتصفح" },
+          { "/": "/invoice/*", "exclude": true, "comment": "صفحة دفع الفاتورة للعميل تبقى في المتصفح" },
+          { "/": "/success*", "exclude": true },
+          { "/": "/cancel*", "exclude": true },
+          { "/": "/failed*", "exclude": true },
+          { "/": "/error*", "exclude": true },
+          { "/": "*", "?": { "payment_id": "*" }, "exclude": true },
+          { "/": "*", "?": { "result": "*" }, "exclude": true },
+          { "/": "*.html", "exclude": true },
+          { "/": "/.well-known/*", "exclude": true },
+          { "/": "/", "comment": "لوحة الإدارة (ومنها روابط الإشعارات ?invoice= و?order= و?page=)" }
+        ]
+      }
+    ]
+  }
+}

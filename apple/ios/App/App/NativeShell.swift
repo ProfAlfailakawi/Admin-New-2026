@@ -161,7 +161,7 @@ final class ShellModel: ObservableObject {
     static func handle(activity: NSUserActivity) -> Bool {
         _ = AdminNative.shared   // the app's address and name are set before a continued page is checked
         if let id = KitSpotlight.routeID(from: activity) { shared.open(id); return true }
-        return ShellContinuity.shared.continueActivity(activity)
+        return ShellContinuity.shared.continueActivity(activity) || ShellContinuity.shared.openUniversalLink(activity)
     }
 
     /// The page's theme choice (account menu): «تلقائي» (the default) follows the
@@ -639,6 +639,13 @@ struct MoreView: View {
                 AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     .navigationTitle(model.label(for: id))
                     .navigationBarTitleDisplayMode(.inline)
+                    // A web page opened from «المزيد» carries the rail's top capsule (search, alerts), as in الجدول.
+                    // A native screen has its own (AdminToolbar), so it is not doubled.
+                    .toolbar {
+                        if AdminScreen.screen(for: id, role: AdminNative.shared.role) == nil {
+                            ToolbarItemGroup(placement: .primaryAction) { ShellRailButtons() }
+                        }
+                    }
                     .onAppear {
                         selectionHaptic()
                         // The account sheet and search open over the page the teacher was on.
