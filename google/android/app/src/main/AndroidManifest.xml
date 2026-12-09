@@ -22,6 +22,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Android App Links: same paths as apple-app-site-association, verified by
+                 https://admin.alturathkw.shop/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="admin.alturathkw.shop" />
+                <data android:path="/" />
+                <!-- Android 15+: payment returns (?payment_id, ?result) stay in the browser -->
+                <uri-relative-filter-group android:allow="false">
+                    <data android:queryPattern=".*payment_id=.*" />
+                </uri-relative-filter-group>
+                <uri-relative-filter-group android:allow="false">
+                    <data android:queryPattern=".*result=.*" />
+                </uri-relative-filter-group>
+            </intent-filter>
+
         </activity>
 
         <provider
