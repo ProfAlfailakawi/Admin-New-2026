@@ -134,17 +134,18 @@ body:has(.cb-today) .ph .ph-prio{display:none!important}
   html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .ph::before{display:none!important}
 
   /* لا ترويستان: عنوان الصفحة في الترويسة العلوية، فبطل الصفحة (سطر الوصف) يتنحّى والمحتوى يبدأ أعلى */
-  /* The hero leaves the screen but its <h1> stays for screen readers (visually hidden, not display:none). */
-html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-experience-stack > .admin-page-hero{
+  /* The hero leaves the screen but its <h1> stays for screen readers (visually hidden, not display:none).
+     The invoice-entry / checkout page is skipped: its layout stays exactly as it was. */
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-experience-stack > .admin-page-hero{
   position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;
   overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;
 }
-  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-experience-stack{gap:12px!important}
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-experience-stack{gap:12px!important}
   /* المقسّم (الفواتير / طلبات التطبيق): بعرض الشاشة ومضغوط، لا كبسولة عائمة في فراغ */
-  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child{
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child{
     width:100%!important;padding:4px!important;gap:4px!important;border-radius:12px!important;box-shadow:none!important;
   }
-  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child > button{
+  html:not([data-device="duo"]) body:not(#x):not(#y):not(#z):not(:has(.invoice-new-page)) .admin-content-polish .space-y-6 > .w-fit.shadow-inner:first-child > button{
     flex:1 1 0!important;justify-content:center!important;padding:10px 8px!important;min-height:44px!important;border-radius:9px!important;
   }
 
