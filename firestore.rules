@@ -33,8 +33,19 @@ service cloud.firestore {
       return isAdmin() || isPartner();
     }
 
-    match /{document=**} {
-      allow read, write: if isAuthorized();
+    // Rules that match the same document are OR'ed, so the collections below that are narrower than «any staff member» are
+    // left out of this catch-all rather than only given their own match.
+    match /{collection}/{document=**} {
+      allow read, write: if isAuthorized() && !(collection in ['adminLive', 'apnsAdminLiveTokens']);
+    }
+
+    // The iPhone Live Activity «ما ينتظر» (server.ts, Admin SDK): the queue counts (the WhatsApp count is the admin's only)
+    // and the cards' push tokens. No client reads them; only the admin may, never a partner.
+    match /adminLive/{doc} {
+      allow read, write: if isAdmin();
+    }
+    match /apnsAdminLiveTokens/{doc} {
+      allow read, write: if isAdmin();
     }
 
     // ── Public, read-only catalogue (the storefront reads these directly) ──

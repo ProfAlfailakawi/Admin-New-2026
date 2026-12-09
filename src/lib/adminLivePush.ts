@@ -26,8 +26,8 @@ export const MAX_APPLIED_EVENTS = 100;
  * The admin, exactly as firestore.rules `isAdmin()` defines it (keep both in step). Anyone else on the push allow-list is a
  * partner. The role is never taken from what the app sends.
  */
-const ADMIN_UIDS = new Set(['2KVrKwyvmVaKQYc9iiw87xoztrA3', 'abi4lzKo4VfiLkrBAkYfK8NjtLS2']);
-const ADMIN_EMAILS = new Set(['volcanokw@gmail.com', 'Volcanokw@gmail.com']);
+export const ADMIN_UIDS = new Set(['2KVrKwyvmVaKQYc9iiw87xoztrA3', 'abi4lzKo4VfiLkrBAkYfK8NjtLS2']);
+export const ADMIN_EMAILS = new Set(['volcanokw@gmail.com', 'Volcanokw@gmail.com']);
 export function liveRoleFor(identity: { uid?: string; email?: string | null }): LiveRole {
   return ADMIN_UIDS.has(String(identity.uid || '')) || ADMIN_EMAILS.has(String(identity.email || '')) ? 'admin' : 'partner';
 }

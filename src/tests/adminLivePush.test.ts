@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { alertDelta, applyDelta, contentFor, isLiveToken, liveEventKey, liveRoleFor, planLiveSends, reportedCounts, type LiveTokenRecord } from '../lib/adminLivePush';
+import { ADMIN_EMAILS, ADMIN_UIDS, alertDelta, applyDelta, contentFor, isLiveToken, liveEventKey, liveRoleFor, planLiveSends, reportedCounts, type LiveTokenRecord } from '../lib/adminLivePush';
 
 const NOW = Date.UTC(2026, 11, 9, 12);
 const rec = (over: Partial<LiveTokenRecord>): LiveTokenRecord => ({ token: 'ab'.repeat(40), kind: 'activity', role: 'admin', email: 'a@x.com', active: true, updatedAtMs: NOW, ...over });
@@ -70,5 +71,17 @@ describe('admin Live Activity push', () => {
     expect(c).toBe(a);
     expect(liveEventKey('payment_paid', 'x', '/?order=ORD-1')).not.toBe(a);
     expect(liveEventKey('whatsapp_support', 'wa-9@202612091200')).toBe('whatsapp_support:wa-9');
+  });
+
+  it('the admin list is exactly firestore.rules isAdmin(), and the Live Activity data is admin-only there', () => {
+    const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
+    const body = /function isAdmin\(\)\s*\{([\s\S]*?)\n\s*\}/.exec(rules)?.[1] ?? '';
+    const uids = [...body.matchAll(/request\.auth\.uid == "([^"]+)"/g)].map(m => m[1]);
+    const emails = [...body.matchAll(/request\.auth\.token\.email == "([^"]+)"/g)].map(m => m[1]);
+    expect(uids.length).toBeGreaterThan(0);
+    expect(new Set(uids)).toEqual(ADMIN_UIDS);
+    expect(new Set(emails)).toEqual(ADMIN_EMAILS);
+    expect(rules).toMatch(/match \/adminLive\/\{doc\} \{\s*allow read, write: if isAdmin\(\);/);
+    expect(rules).toMatch(/!\(collection in \['adminLive', 'apnsAdminLiveTokens'\]\)/);
   });
 });
