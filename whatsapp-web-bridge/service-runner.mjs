@@ -19,7 +19,7 @@ let secret = String(process.env.WHATSAPP_BRIDGE_SECRET || '').trim();
 const deviceId = String(process.env.WHATSAPP_BRIDGE_DEVICE_ID || 'alturath-mac-main').trim();
 const sessionPath = path.resolve(bridgeDir, String(process.env.WHATSAPP_SESSION_PATH || '.session'));
 const profileDir = path.join(sessionPath, `session-${deviceId}`);
-const dependencyMarker = path.join(bridgeDir, 'node_modules', 'whatsapp-web.js', 'package.json');
+const dependencyMarker = path.join(bridgeDir, 'node_modules', 'baileys', 'package.json');
 const gcloudBin = String(process.env.GCLOUD_BIN || '/opt/homebrew/share/google-cloud-sdk/bin/gcloud').trim();
 const secretProject = String(process.env.WHATSAPP_SECRET_PROJECT || '').trim();
 const secretName = String(process.env.WHATSAPP_SECRET_NAME || '').trim();
@@ -106,7 +106,7 @@ function runGcloud(args) {
   }
   const result = spawnSync(gcloudBin, args, {
     encoding: 'utf8',
-    timeout: 25_000,
+    timeout: 120_000,
     maxBuffer: 2 * 1024 * 1024,
   });
   if (result.error) throw result.error;
@@ -198,10 +198,8 @@ async function waitForInternet() {
   }
 }
 
-// A bridge crash can orphan its Chrome child; the leftover process (or its stale
-// Singleton* files) then deadlocks every future boot with "The browser is already
-// running". Sweep both before each start - anything holding the profile at this
-// point is stale by definition, because the previous bridge has already exited.
+// Bridge 1.x ran a hidden Chrome on this profile; a crash could orphan it and deadlock
+// the next boot. 2.x uses no browser, so this only sweeps leftovers of an old install.
 function cleanStaleChromeLocks() {
   try {
     spawnSync('pkill', ['-9', '-f', profileDir], { stdio: 'ignore' });

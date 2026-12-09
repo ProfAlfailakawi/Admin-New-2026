@@ -838,6 +838,31 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
     }
   };
 
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [pairingPhoneInput, setPairingPhoneInput] = useState('');
+  // The alternative to scanning: WhatsApp issues an 8-character code that is typed into
+  // the restaurant phone. Needed when the console is open on that same phone, where a QR
+  // on its own screen cannot be scanned. The code arrives on the next status check.
+  const requestPairingCode = async () => {
+    if (pairingBusy) return;
+    setPairingBusy(true);
+    try {
+      const phone = pairingPhoneInput.replace(/\D/g, '');
+      const res = await waAuthFetch('/api/whatsapp/pair-by-phone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(phone ? { phone } : {}),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.message || json.error || 'تعذر طلب رمز الربط');
+      showNotice('success', json.note || 'يظهر رمز الربط هنا خلال نصف دقيقة تقريبًا');
+    } catch (e: any) {
+      showNotice('error', e?.message || 'تعذر طلب رمز الربط');
+    } finally {
+      setPairingBusy(false);
+    }
+  };
+
   const runDataCheck = async () => {
     setDataCheck({ loading: true, result: null });
     try {
@@ -1975,9 +2000,54 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
         ) : bridge?.reason === 'needs_auth' ? (
           <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-6 text-center mb-4">
             <div className="text-[12px] font-black text-amber-800"><KeyRound size={14} className="inline-block align-[-2px]" aria-hidden="true" /> الجهاز يحتاج ربط — جاري إحضار الرمز…</div>
-            <div className="mt-1 text-[11px] font-bold text-amber-600">يظهر خلال ثوانٍ. اضغط تحديث لو تأخر.</div>
+            <div className="mt-1 text-[11px] font-bold text-amber-600">يظهر خلال نصف دقيقة تقريبًا ما دامت هذه الصفحة مفتوحة.</div>
           </div>
         ) : null}
+
+        {(bridge?.needsAuthScan || bridge?.reason === 'needs_auth') && (
+          <div className="rounded-2xl border border-amber-200 bg-white/80 p-4 mb-4">
+            {bridge?.pairingCode ? (
+              <>
+                <div className="text-[12px] font-black text-amber-800 mb-2">
+                  <Smartphone size={14} className="inline-block align-[-2px]" aria-hidden="true" /> رمز الربط برقم الهاتف
+                </div>
+                <div dir="ltr" className="text-center text-2xl font-black tracking-[0.25em] text-slate-900 select-all">
+                  {String(bridge.pairingCode).length === 8 ? `${String(bridge.pairingCode).slice(0, 4)}-${String(bridge.pairingCode).slice(4)}` : bridge.pairingCode}
+                </div>
+                <div className="mt-2 text-[11px] font-bold leading-5 text-amber-700 text-center">
+                  في جوال المطعم: واتساب ← الإعدادات ← الأجهزة المرتبطة ← ربط جهاز ← «الربط برقم الهاتف بدلًا من ذلك»، ثم اكتب الرمز. صالح لدقائق قليلة.
+                </div>
+              </>
+            ) : (
+              <div className="text-[11px] font-bold leading-5 text-slate-600 text-center">
+                لوحة التحكم مفتوحة على جوال المطعم نفسه؟ اطلب رمزًا من 8 خانات واكتبه في واتساب بدل مسح الرمز.
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {!bridge?.pairingPhoneKnown && (
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  dir="ltr"
+                  autoComplete="off"
+                  placeholder="965XXXXXXXX"
+                  aria-label="رقم واتساب المطعم"
+                  value={pairingPhoneInput}
+                  onChange={(event) => setPairingPhoneInput(event.target.value)}
+                  className="w-40 rounded-xl border border-slate-200 bg-white px-3 py-2 text-center text-[13px] font-bold text-slate-800"
+                />
+              )}
+              <button
+                type="button"
+                onClick={requestPairingCode}
+                disabled={pairingBusy || (!bridge?.pairingPhoneKnown && pairingPhoneInput.replace(/\D/g, '').length < 8)}
+                className="dna-btn"
+              >
+                {pairingBusy ? <Loader2 size={14} className="animate-spin" /> : <Smartphone size={14} className="inline-block align-[-2px]" aria-hidden="true" />} {bridge?.pairingCode ? 'رمز جديد' : 'ربط برقم الهاتف بدل QR'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {Array.isArray(recovery?.checks) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 mb-4">

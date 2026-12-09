@@ -2,65 +2,124 @@ import 'dotenv/config';
 import process from 'node:process';
 import path from 'node:path';
 import fs from 'node:fs';
-import { execFile } from 'node:child_process';
 import qrcode from 'qrcode-terminal';
-import pkg from 'whatsapp-web.js';
+import pino from 'pino';
+import makeWASocket, {
+  Browsers,
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  normalizeMessageContent,
+} from 'baileys';
+import { openAuthStore } from './auth-store.mjs';
+import {
+  backoffMs,
+  clampNumber,
+  classifyClose,
+  digits,
+  formatPairingCode,
+  isIgnoredChat,
+  isLidJid,
+  isMediaType,
+  jidUser,
+  maskPhone,
+  messageText,
+  messageType,
+  normalizeWhatsAppPhone,
+  outboundAliasKeys,
+  outboundPhoneCandidates,
+  parseBoolean,
+  phoneFromJid,
+  timestampSeconds,
+} from './lib.mjs';
 
-const { Client, LocalAuth } = pkg;
-
-const VERSION = '1.0.0';
+// 2.x: the bridge talks to WhatsApp directly over its own connection (Baileys). The
+// 1.x bridge drove WhatsApp Web inside a hidden Chrome; every WhatsApp Web update broke
+// it (1,562 "Socket" crashes, 10,000+ restarts since July 2026), and each forced Chrome
+// kill risked the saved session. Nothing here depends on WhatsApp Web's page anymore.
+const VERSION = '2.0.0';
+// The session folder holds the device keys: everything this process creates is
+// readable by this Mac user only (SQLite's -wal/-shm files included).
+process.umask(0o077);
 const baseUrl = String(process.env.ALTURATH_BRIDGE_BASE_URL || '').trim().replace(/\/$/, '');
 const secret = String(process.env.WHATSAPP_BRIDGE_SECRET || '').trim();
 const deviceId = String(process.env.WHATSAPP_BRIDGE_DEVICE_ID || 'alturath-mac-main').trim();
 const sessionPath = path.resolve(process.cwd(), String(process.env.WHATSAPP_SESSION_PATH || '.session'));
 const lockPath = path.join(sessionPath, 'alturath-bridge.lock');
+const authDbPath = path.join(sessionPath, 'alturath-whatsapp-auth.sqlite');
 const sentJournalPath = path.join(sessionPath, 'alturath-sent-outbox.json');
 const phoneAliasPath = path.join(sessionPath, 'alturath-lid-phone-aliases.json');
+const accountPath = path.join(sessionPath, 'alturath-account.json');
+const qrHtmlPath = path.join(sessionPath, 'latest-qr.html');
 const pollIntervalMs = clampNumber(process.env.WHATSAPP_POLL_INTERVAL_MS, 500, 10000, 1200);
+const idlePollMs = clampNumber(process.env.WHATSAPP_IDLE_POLL_MS, 5000, 120000, 20000);
+const burstWindowMs = clampNumber(process.env.WHATSAPP_BURST_WINDOW_MS, 15000, 600000, 120000);
 const startupHistoryGraceMs = clampNumber(process.env.WHATSAPP_STARTUP_HISTORY_GRACE_SECONDS, 0, 1800, 120) * 1000;
 const maxAutoOutboxAgeMs = clampNumber(process.env.WHATSAPP_MAX_AUTO_OUTBOX_AGE_MINUTES, 1, 1440, 15) * 60 * 1000;
 const markRead = parseBoolean(process.env.WHATSAPP_MARK_READ, true);
-const ignoreGroups = parseBoolean(process.env.WHATSAPP_IGNORE_GROUPS, true);
-const ignoreStatus = parseBoolean(process.env.WHATSAPP_IGNORE_STATUS, true);
-const pollRecentChats = parseBoolean(process.env.WHATSAPP_POLL_RECENT_CHATS, false);
-const warmLidAliases = parseBoolean(process.env.WHATSAPP_WARM_LID_ALIASES, true);
-const ignoredInboundTypes = new Set([
-  'e2e_notification',
-  'notification_template',
-  'gp2',
-  'protocol',
-  'revoked',
-  'ciphertext',
-]);
+
+// An unlinked bridge shows QR codes for this many link windows (about 2.7 minutes each),
+// then waits quietly until someone opens the console's WhatsApp page, presses
+// re-link, or asks for a phone-number code. The old bridge cycled codes for days.
+const LINK_WINDOWS_PER_REQUEST = 3;
+// A phone-number code stays valid only while its link window is open, so that window
+// is stretched: 60 s per WhatsApp reference instead of 20 s.
+const PAIRING_QR_TIMEOUT_MS = 60_000;
+// Heartbeats: every minute when working, faster while a link is pending so a click in
+// the console reaches this Mac within seconds.
+const HEARTBEAT_READY_MS = 60_000;
+const HEARTBEAT_LINKING_MS = 15_000;
+// Unlinked and nobody scanning: still often enough that opening the console's
+// WhatsApp page brings a live QR within about half a minute.
+const HEARTBEAT_IDLE_MS = 30_000;
+const SELF_HEAL_POLL_FAILURES = 20;
 
 if (!baseUrl.startsWith('https://') || !secret || secret.length < 64) {
   console.error('❌ ملف .env غير مكتمل. يلزم رابط HTTPS وسر بطول 64 حرفاً على الأقل.');
   process.exit(1);
 }
 
+const logger = pino({ level: String(process.env.WHATSAPP_LOG_LEVEL || 'error') });
+
+let sock = null;
+let socketGeneration = 0;
 let ready = false;
 let shuttingDown = false;
-// Health the heartbeat reports, so the dashboard can tell "process alive" apart from
-// "actually working". A bridge that authenticated but never finished starting, or that
-// cannot reach the reply queue, used to look perfectly green while sending nothing.
-let needsAuthScan = false;   // WhatsApp is asking for a QR scan
-let pollFailures = 0;        // consecutive reply-queue read failures
-let lastPollOkAt = 0;        // last time the reply queue was read successfully
-let pendingQr = '';          // latest pairing code, forwarded for the console to draw
-let pendingQrAt = 0;         // when it arrived — codes expire fast
-let pendingQrArt = '';       // block-character rendering the console draws as-is
-let startingSince = 0;       // when this process began waiting to become ready
+let needsAuthScan = false;   // no linked session: a QR scan or a phone-number code is needed
+let authReason = '';         // never_linked | logged_out
+let linkWindowsLeft = 0;     // link windows still allowed before going idle
+let linkIdle = false;        // unlinked and waiting quietly for a request
+let pendingPairingPhone = ''; // a phone-number code was asked for this window
+let pairingCode = '';
+let pairingCodeAt = 0;
+let pendingQr = '';
+let pendingQrAt = 0;
+let pendingQrArt = '';
+let pollFailures = 0;
+let lastPollOkAt = 0;
+let reconnectAttempt = 0;
+let reconnectTimer = null;
 let pollTimer = null;
 let heartbeatTimer = null;
-let inboundPollTimer = null;
 let watchdogTimer = null;
 let accountDigits = '';
-let startedAt = Date.now();
+let lastAccount = digits(readJson(accountPath)?.account);
 let polling = false;
-let inboundPolling = false;
+let burstUntil = 0;
+const processStartedAt = Date.now();
 const recentInboundIds = new Map();
 const sentOutboxJournal = loadSentJournal();
 const phoneAliasMap = loadPhoneAliasMap();
+const numberLookupCache = new Map();   // phone -> { jid, at }
+const recentSentMessages = new Map();  // message id -> content, for WhatsApp's resend requests
+let store = null;   // opened only after this process holds the single-instance lock
+let waVersion = null;
+
+function wakeBridgePolling() {
+  burstUntil = Date.now() + burstWindowMs;
+}
+
+// ---------------------------------------------------------------------------------
+// Single instance: two bridges on one session make WhatsApp replace and then unlink it.
 
 function acquireSingleInstanceLock() {
   fs.mkdirSync(sessionPath, { recursive: true });
@@ -79,14 +138,13 @@ function acquireSingleInstanceLock() {
       return acquireSingleInstanceLock();
     }
     const pid = Number(existing?.pid || 0);
-    if (pid > 0) {
+    if (pid > 0 && pid !== process.pid) {
       try {
         process.kill(pid, 0);
         console.error('❌ توجد نسخة أخرى من جسر واتساب تعمل حالياً. أوقفها قبل تشغيل نسخة جديدة.');
         process.exit(1);
       } catch {
-        fs.rmSync(lockPath, { force: true });
-        return acquireSingleInstanceLock();
+        // The recorded process is gone: a stale lock.
       }
     }
     fs.rmSync(lockPath, { force: true });
@@ -103,54 +161,38 @@ function releaseSingleInstanceLock() {
   }
 }
 
-function openQrInSafari(qrText) {
-  try {
-    fs.mkdirSync(sessionPath, { recursive: true });
-    const htmlPath = path.join(sessionPath, 'latest-qr.html');
-    const escaped = String(qrText || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-    fs.writeFileSync(htmlPath, `<!doctype html>
-<html lang="ar" dir="rtl">
-<meta charset="utf-8">
-<title>ربط واتساب التراث</title>
-<style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fff; color: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  main { text-align: center; }
-  pre { direction: ltr; display: inline-block; margin: 16px auto; padding: 24px; background: #fff; color: #000; font-family: Menlo, Monaco, monospace; font-size: 14px; line-height: 0.9; letter-spacing: 0; border: 1px solid #ddd; }
-  p { margin: 8px 0; font-size: 16px; }
-</style>
-<main>
-  <p>امسح الرمز من واتساب بزنس: الإعدادات > الأجهزة المرتبطة > ربط جهاز</p>
-  <pre>${escaped}</pre>
-  <p>إذا انتهت صلاحية الرمز، ستُحدَّث هذه الصفحة عند ظهور رمز جديد.</p>
-</main>
-</html>
-`, { mode: 0o600 });
-    execFile('/usr/bin/open', ['-a', 'Safari', htmlPath], () => {});
-  } catch (error) {
-    console.warn('⚠️ تعذر فتح QR في Safari:', error?.message || error);
-  }
+// ---------------------------------------------------------------------------------
+// Small local files: sent-reply journal (no double sends after a crash), LID aliases,
+// and the restaurant's own number (so a phone-number link needs no typing).
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function saveLastAccount(account) {
+  if (!account || account === lastAccount) return;
+  lastAccount = account;
+  try { writeJsonAtomic(accountPath, { account, savedAt: new Date().toISOString() }); } catch {}
 }
 
 function loadSentJournal() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(sentJournalPath, 'utf8'));
-    const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
-    return new Map(entries.filter((entry) => entry?.id).map((entry) => [String(entry.id), entry]));
-  } catch {
-    return new Map();
-  }
+  const entries = Array.isArray(readJson(sentJournalPath)?.entries) ? readJson(sentJournalPath).entries : [];
+  return new Map(entries.filter((entry) => entry?.id).map((entry) => [String(entry.id), entry]));
 }
 
 function saveSentJournal() {
   try {
-    fs.mkdirSync(sessionPath, { recursive: true });
     const entries = Array.from(sentOutboxJournal.values())
       .sort((a, b) => Number(b.sentAt || 0) - Number(a.sentAt || 0))
       .slice(0, 3000);
-    fs.writeFileSync(sentJournalPath, JSON.stringify({ version: 1, entries }, null, 2), { mode: 0o600 });
+    writeJsonAtomic(sentJournalPath, { version: 1, entries });
     sentOutboxJournal.clear();
     for (const entry of entries) sentOutboxJournal.set(String(entry.id), entry);
   } catch (error) {
@@ -164,28 +206,22 @@ function rememberSentOutbox(id, waMessageId = '') {
 }
 
 function loadPhoneAliasMap() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(phoneAliasPath, 'utf8'));
-    const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
-    const map = new Map();
-    for (const entry of entries) {
-      const alias = digits(entry?.alias);
-      const phone = normalizeWhatsAppPhone(entry?.phone);
-      if (alias && phone && alias !== phone) map.set(alias, { alias, phone, updatedAt: Number(entry?.updatedAt || Date.now()) });
-    }
-    return map;
-  } catch {
-    return new Map();
+  const map = new Map();
+  const entries = Array.isArray(readJson(phoneAliasPath)?.entries) ? readJson(phoneAliasPath).entries : [];
+  for (const entry of entries) {
+    const alias = digits(entry?.alias);
+    const phone = normalizeWhatsAppPhone(entry?.phone);
+    if (alias && phone && alias !== phone) map.set(alias, { alias, phone, updatedAt: Number(entry?.updatedAt || Date.now()) });
   }
+  return map;
 }
 
 function savePhoneAliasMap() {
   try {
-    fs.mkdirSync(sessionPath, { recursive: true });
     const entries = Array.from(phoneAliasMap.values())
       .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
       .slice(0, 5000);
-    fs.writeFileSync(phoneAliasPath, JSON.stringify({ version: 1, entries }, null, 2), { mode: 0o600 });
+    writeJsonAtomic(phoneAliasPath, { version: 1, entries });
     phoneAliasMap.clear();
     for (const entry of entries) phoneAliasMap.set(String(entry.alias), entry);
   } catch (error) {
@@ -206,110 +242,6 @@ function rememberPhoneAlias(aliasValue, phoneValue) {
   savePhoneAliasMap();
 }
 
-function clampNumber(value, min, max, fallback) {
-  const n = Number(value);
-  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-}
-
-function parseBoolean(value, fallback) {
-  if (value == null || value === '') return fallback;
-  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase());
-}
-
-function digits(value) {
-  return String(value || '').replace(/\D/g, '');
-}
-
-function normalizeWhatsAppPhone(value) {
-  const clean = digits(value);
-  if (clean.length === 8 && /^[569]\d{7}$/.test(clean)) return `965${clean}`;
-  return clean;
-}
-
-function outboundPhoneCandidates(value) {
-  const clean = digits(value);
-  const candidates = [];
-  const add = (candidate) => {
-    const normalized = digits(candidate);
-    if (normalized && !candidates.includes(normalized)) candidates.push(normalized);
-  };
-
-  add(clean);
-  const last8 = clean.slice(-8);
-  if (/^[569]\d{7}$/.test(last8)) {
-    add(`965${last8}`);
-    add(last8);
-  }
-
-  return candidates;
-}
-
-function outboundAliasKeys(value) {
-  const clean = digits(value);
-  const keys = [];
-  const add = (candidate) => {
-    const normalized = digits(candidate);
-    if (normalized && !keys.includes(normalized)) keys.push(normalized);
-  };
-
-  add(clean);
-  add(normalizeWhatsAppPhone(value));
-  const last8 = clean.slice(-8);
-  if (/^[569]\d{7}$/.test(last8)) {
-    add(last8);
-    add(`965${last8}`);
-  }
-  return keys;
-}
-
-async function resolveOutboundPhone(value) {
-  for (const key of outboundAliasKeys(value)) {
-    const match = phoneAliasMap.get(key);
-    if (match?.phone) return match.phone;
-  }
-  const clean = digits(value);
-  const normalized = normalizeWhatsAppPhone(value);
-  const looksLikeKuwaitPhone = normalized.length === 11 && normalized.startsWith('965');
-  if (clean && !looksLikeKuwaitPhone) {
-    const phoneFromLid = await phoneFromLidChatId(`${clean}@lid`);
-    if (phoneFromLid) {
-      rememberPhoneAlias(clean, phoneFromLid);
-      return phoneFromLid;
-    }
-  }
-  return normalized;
-}
-
-function maskPhone(value) {
-  const clean = normalizeWhatsAppPhone(value);
-  if (!clean) return '';
-  if (clean.length <= 4) return '***';
-  return `${clean.slice(0, 3)}***${clean.slice(-2)}`;
-}
-
-function phoneFromChatId(chatId) {
-  const raw = String(chatId || '');
-  if (!raw.endsWith('@c.us')) return '';
-  return normalizeWhatsAppPhone(raw.split('@')[0]);
-}
-
-async function phoneFromLidChatId(chatId) {
-  const raw = String(chatId || '');
-  if (!raw.endsWith('@lid')) return '';
-  return client.pupPage.evaluate(async (userId) => {
-    const result = await window.WWebJS.enforceLidAndPnRetrieval(userId);
-    const phone = result?.phone;
-    if (!phone) return '';
-    return phone._serialized || (phone.user ? `${phone.user}@c.us` : '');
-  }, raw).then(phoneFromChatId).catch(() => '');
-}
-
-function safeChatIdKind(chatId) {
-  const raw = String(chatId || '');
-  const suffix = raw.includes('@') ? raw.split('@').pop() : 'unknown';
-  return suffix || 'unknown';
-}
-
 function rememberInbound(id) {
   if (!id) return false;
   if (recentInboundIds.has(id)) return true;
@@ -323,11 +255,64 @@ function rememberInbound(id) {
   return false;
 }
 
+// ---------------------------------------------------------------------------------
+// The local QR page (open it on the Mac with: open "$WHATSAPP_SESSION_PATH/latest-qr.html").
+// It is never opened automatically: the owner asked for no pop-ups.
+
+function escapeHtml(text) {
+  return String(text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function writeQrPage(body) {
+  try {
+    fs.mkdirSync(sessionPath, { recursive: true });
+    fs.writeFileSync(qrHtmlPath, `<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta http-equiv="refresh" content="10">
+<title>ربط واتساب التراث</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fff; color: #000; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { text-align: center; }
+  pre { direction: ltr; display: inline-block; margin: 16px auto; padding: 24px; background: #fff; color: #000; font-family: Menlo, Monaco, monospace; font-size: 14px; line-height: 0.9; letter-spacing: 0; border: 1px solid #ddd; }
+  p { margin: 8px 0; font-size: 16px; }
+  .code { direction: ltr; font-size: 40px; font-weight: 800; letter-spacing: 6px; }
+</style>
+<main>${body}</main>
+</html>
+`, { mode: 0o600 });
+  } catch {
+    // Cosmetic only.
+  }
+}
+
+function refreshQrPage() {
+  if (ready) {
+    writeQrPage('<p>✅ تم ربط واتساب التراث والجسر جاهز.</p><p>يمكنك إغلاق هذه الصفحة.</p>');
+    return;
+  }
+  const parts = [];
+  if (pairingCode) {
+    parts.push('<p>رمز الربط برقم الهاتف: في واتساب المطعم ← الأجهزة المرتبطة ← ربط جهاز ← الربط برقم الهاتف</p>');
+    parts.push(`<p class="code">${escapeHtml(formatPairingCode(pairingCode))}</p>`);
+  }
+  if (pendingQrArt) {
+    parts.push('<p>أو امسح الرمز من واتساب بزنس: الإعدادات &gt; الأجهزة المرتبطة &gt; ربط جهاز</p>');
+    parts.push(`<pre>${escapeHtml(pendingQrArt)}</pre>`);
+  }
+  if (!parts.length) parts.push('<p>الجسر غير مربوط. افتح مركز الواتساب في لوحة التحكم ليظهر الرمز.</p>');
+  parts.push('<p>الصفحة تتحدّث تلقائياً كل 10 ثوانٍ.</p>');
+  writeQrPage(parts.join('\n'));
+}
+
+// ---------------------------------------------------------------------------------
+// Server API (unchanged contract with server.ts).
+
 async function bridgeFetch(route, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs || 20000);
   try {
-    const response = await fetch(`${baseUrl}${route}`, {
+    return await fetch(`${baseUrl}${route}`, {
       ...options,
       headers: {
         ...(options.body ? { 'content-type': 'application/json' } : {}),
@@ -336,53 +321,92 @@ async function bridgeFetch(route, options = {}) {
       },
       signal: controller.signal,
     });
-    return response;
   } finally {
     clearTimeout(timeout);
   }
 }
 
-async function sendHeartbeat(state = 'online') {
+function bridgeState() {
+  if (shuttingDown) return 'offline';
+  if (needsAuthScan) return 'needs_auth';
+  return ready ? 'online' : 'starting';
+}
+
+let heartbeatInFlight = false;
+let heartbeatQueued = false;
+async function sendHeartbeat() {
+  // One at a time; a change that arrives meanwhile (a new QR, a link code) is sent
+  // right after instead of waiting for the next tick.
+  if (heartbeatInFlight) { heartbeatQueued = true; return; }
+  heartbeatInFlight = true;
+  heartbeatQueued = false;
   try {
+    const qrFresh = needsAuthScan && pendingQr && Date.now() - pendingQrAt < 90_000;
     const response = await bridgeFetch('/api/whatsapp/bridge/heartbeat', {
       method: 'POST',
       body: JSON.stringify({
         deviceId,
-        // Report what the bridge is really doing, not just that the process exists.
-        state: shuttingDown ? 'offline' : needsAuthScan ? 'needs_auth' : ready ? 'online' : 'starting',
+        state: bridgeState(),
         ready,
         needsAuthScan,
+        authReason: needsAuthScan ? authReason : '',
         pollFailures,
         lastPollOkAt: lastPollOkAt ? new Date(lastPollOkAt).toISOString() : '',
-        // Only while a scan is actually pending, and only while the code is still
-        // young — a stale pairing code is worse than none.
-        qr: needsAuthScan && pendingQr && Date.now() - pendingQrAt < 90_000 ? pendingQr : '',
-        qrArt: needsAuthScan && pendingQrArt && Date.now() - pendingQrAt < 90_000 ? pendingQrArt : '',
-        qrAt: pendingQr && needsAuthScan ? new Date(pendingQrAt).toISOString() : '',
+        qr: qrFresh ? pendingQr : '',
+        qrArt: qrFresh ? pendingQrArt : '',
+        qrAt: qrFresh ? new Date(pendingQrAt).toISOString() : '',
+        pairingCode: needsAuthScan ? pairingCode : '',
+        pairingCodeAt: needsAuthScan && pairingCode ? new Date(pairingCodeAt).toISOString() : '',
         account: accountDigits,
+        lastAccount,
         clientVersion: VERSION,
       }),
       timeoutMs: 12000,
     });
-    // The dashboard's restart button rides back on the heartbeat reply. Exit cleanly
-    // and let systemd/service-runner start a fresh process.
     const payload = await response.json().catch(() => ({}));
-    // A re-link wipes the saved session, so the next start has nothing to resume from
-    // and WhatsApp issues a fresh pairing code.
-    if (payload?.relinkRequested && !shuttingDown) {
-      console.warn('🔑 وصل طلب إعادة ربط من لوحة التحكم — تجهيز جلسة جديدة بشكل آمن.');
-      // Exit 76 tells the resident runner to quarantine the old session only after
-      // Chrome has stopped. Deleting a live profile was a common source of corruption.
-      setTimeout(() => process.exit(76), 500);
+    if (shuttingDown) return;
+    if (payload?.relinkRequested) {
+      console.warn('🔑 وصل طلب إعادة ربط من لوحة التحكم — تجهيز ربط جديد.');
+      void relink('relink_requested');
       return;
     }
-    if (payload?.restartRequested && !shuttingDown) {
+    if (payload?.restartRequested) {
       console.log('🔄 وصل طلب إعادة تشغيل من لوحة التحكم — إعادة تشغيل الجسر الآن.');
-      setTimeout(() => process.exit(75), 500);
+      setTimeout(() => void shutdown('self-restart', 75), 300);
+      return;
+    }
+    if (payload?.pairingRequested) {
+      const phone = normalizeWhatsAppPhone(payload?.pairingPhone) || lastAccount;
+      if (phone) requestPhoneLink(phone);
+      else console.warn('⚠️ طُلب رمز ربط برقم الهاتف لكن رقم المطعم غير معروف.');
+    } else if (payload?.qrWanted && needsAuthScan && linkIdle) {
+      // The console's WhatsApp page is open: show a live QR again.
+      startLinkWindows();
+    }
+    if (payload?.pendingOutbox === true) {
+      wakeBridgePolling();
+      void pollOutbox();
     }
   } catch (error) {
     if (!shuttingDown) console.warn('⚠️ تعذر إرسال نبضة الاتصال:', error?.message || error);
+  } finally {
+    heartbeatInFlight = false;
+    if (heartbeatQueued && !shuttingDown) void sendHeartbeat();
   }
+}
+
+function heartbeatEveryMs() {
+  if (!needsAuthScan) return HEARTBEAT_READY_MS;
+  return linkIdle ? HEARTBEAT_IDLE_MS : HEARTBEAT_LINKING_MS;
+}
+
+let heartbeatEvery = 0;
+function scheduleHeartbeats() {
+  const every = heartbeatEveryMs();
+  if (heartbeatTimer && every === heartbeatEvery) return;
+  clearInterval(heartbeatTimer);
+  heartbeatEvery = every;
+  heartbeatTimer = setInterval(() => void sendHeartbeat(), every);
 }
 
 async function postInbound(message) {
@@ -393,14 +417,14 @@ async function postInbound(message) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`Inbound ${response.status}: ${JSON.stringify(payload).slice(0, 500)}`);
+  // The server queues its reply before answering, so fetch it right away.
+  wakeBridgePolling();
+  void pollOutbox();
   return payload;
 }
 
 async function getNextOutbound() {
-  const response = await bridgeFetch('/api/whatsapp/bridge/outbox/next', {
-    method: 'GET',
-    timeoutMs: 15000,
-  });
+  const response = await bridgeFetch('/api/whatsapp/bridge/outbox/next', { method: 'GET', timeoutMs: 15000 });
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`Outbox ${response.status}: ${JSON.stringify(payload).slice(0, 500)}`);
@@ -419,6 +443,58 @@ async function ackOutbound(id, result) {
   }
 }
 
+// ---------------------------------------------------------------------------------
+// Numbers and LIDs. WhatsApp increasingly addresses chats by an internal "LID" instead
+// of the phone number; the server always works with phone numbers.
+
+async function phoneForJid(jid, altJid = '') {
+  const direct = phoneFromJid(jid) || phoneFromJid(altJid);
+  if (direct) {
+    if (isLidJid(jid)) rememberPhoneAlias(jidUser(jid), direct);
+    return direct;
+  }
+  if (!isLidJid(jid)) return '';
+  const known = phoneAliasMap.get(jidUser(jid));
+  if (known?.phone) return known.phone;
+  try {
+    const pn = await sock?.signalRepository?.lidMapping?.getPNForLID?.(jid);
+    const phone = phoneFromJid(pn);
+    if (phone) rememberPhoneAlias(jidUser(jid), phone);
+    return phone;
+  } catch {
+    return '';
+  }
+}
+
+async function resolveOutboundPhone(value) {
+  for (const key of outboundAliasKeys(value)) {
+    const match = phoneAliasMap.get(key);
+    if (match?.phone) return match.phone;
+  }
+  const clean = digits(value);
+  const normalized = normalizeWhatsAppPhone(value);
+  const looksLikeKuwaitPhone = normalized.length === 11 && normalized.startsWith('965');
+  if (clean && !looksLikeKuwaitPhone) {
+    const phone = await phoneForJid(`${clean}@lid`);
+    if (phone) return phone;
+  }
+  return normalized;
+}
+
+async function lookupWhatsAppJid(phone) {
+  const cached = numberLookupCache.get(phone);
+  if (cached && Date.now() - cached.at < 24 * 60 * 60 * 1000) return cached.jid;
+  const results = await sock.onWhatsApp(phone);
+  const hit = Array.isArray(results) ? results.find((item) => item?.exists) : null;
+  const jid = hit?.jid ? String(hit.jid) : '';
+  numberLookupCache.set(phone, { jid, at: Date.now() });
+  if (numberLookupCache.size > 5000) numberLookupCache.delete(numberLookupCache.keys().next().value);
+  return jid;
+}
+
+// ---------------------------------------------------------------------------------
+// Outbound replies.
+
 function outboxCreatedTimeMs(item) {
   const raw = item?.createdAt || item?.queuedAt || item?.updatedAt;
   if (!raw) return 0;
@@ -431,6 +507,28 @@ function isAutoOutboxItem(item) {
   const source = String(item?.source || '').toLowerCase();
   if (sentBy && !['bot', 'auto', 'whatsapp'].includes(sentBy)) return false;
   return !source || source === 'auto_reply' || source === 'whatsapp' || source === 'bot';
+}
+
+const recentBotSendTexts = new Map();   // normalized text -> sentAt
+const BOT_ECHO_WINDOW_MS = 3 * 60 * 1000;
+function normalizeEchoText(text) {
+  return String(text || '').replace(/\s+/g, ' ').trim();
+}
+function rememberBotSendText(text) {
+  const now = Date.now();
+  for (const [key, at] of recentBotSendTexts) if (now - at > BOT_ECHO_WINDOW_MS) recentBotSendTexts.delete(key);
+  const key = normalizeEchoText(text);
+  if (key) recentBotSendTexts.set(key, now);
+}
+function isRecentBotSendText(text) {
+  const at = recentBotSendTexts.get(normalizeEchoText(text));
+  return Boolean(at && Date.now() - at <= BOT_ECHO_WINDOW_MS);
+}
+
+function rememberSentMessage(id, content) {
+  if (!id || !content) return;
+  recentSentMessages.set(id, content);
+  if (recentSentMessages.size > 500) recentSentMessages.delete(recentSentMessages.keys().next().value);
 }
 
 async function deliverOutbound(item) {
@@ -459,27 +557,22 @@ async function deliverOutbound(item) {
   let lastError = null;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      let chatId = '';
+      if (!ready || !sock) throw new Error('واتساب غير متصل');
+      let jid = '';
       for (const candidate of candidates) {
-        const wid = await client.getNumberId(candidate).catch(() => null);
-        const serialized = String(wid?._serialized || (wid?.user ? `${wid.user}@c.us` : '')).trim();
-        if (serialized) {
-          chatId = serialized;
-          break;
-        }
+        jid = await lookupWhatsAppJid(candidate).catch(() => '');
+        if (jid) break;
       }
-      if (!chatId) throw new Error(`الرقم ${maskPhone(to)} غير مسجل في واتساب`);
-      const sent = await client.sendMessage(chatId, body, { linkPreview: true });
-      const waMessageId = sent?.id?._serialized || sent?.id?.id || '';
+      if (!jid) throw new Error(`الرقم ${maskPhone(to)} غير مسجل في واتساب`);
+      // Register the text before sending, so the echo of this very reply is never
+      // mistaken for a manual reply from the restaurant phone.
+      rememberBotSendText(body);
+      const sent = await sock.sendMessage(jid, { text: body });
+      const waMessageId = String(sent?.key?.id || '');
+      rememberSentMessage(waMessageId, sent?.message);
       rememberSentOutbox(item.id, waMessageId);
-      // Also mark our own sent id as seen, so its fromMe echo is not mistaken for a
-      // manual reply that pauses the bot. The text-match backstop on the server races
-      // when customers send fast; deduping by message id is reliable.
       if (waMessageId) rememberInbound(waMessageId);
-      await ackOutbound(item.id, {
-        ok: true,
-        waMessageId,
-      });
+      await ackOutbound(item.id, { ok: true, waMessageId });
       console.log(`✅ تم إرسال الرد إلى ${maskPhone(to)}`);
       return;
     } catch (error) {
@@ -505,11 +598,11 @@ async function pollOutbox() {
       pollFailures = 0;
       lastPollOkAt = Date.now();
       if (!item) break;
+      wakeBridgePolling();
       await deliverOutbound(item);
     }
   } catch (error) {
-    // Counted, not just logged: repeated failures here mean replies are piling up
-    // unsent, which the dashboard must be able to see.
+    // Counted, not just logged: repeated failures mean replies are piling up unsent.
     pollFailures += 1;
     console.warn('⚠️ تعذر قراءة طابور الردود:', error?.message || error);
   } finally {
@@ -517,310 +610,344 @@ async function pollOutbox() {
   }
 }
 
-async function resolveMessageSenderPhone(message) {
-  const direct = phoneFromChatId(message?.from);
-  const contact = await message.getContact().catch(() => null);
-  const contactName = String(contact?.pushname || contact?.name || contact?.shortName || '').trim();
-  const contactPhone = normalizeWhatsAppPhone(contact?.number || '');
-  let phoneFromLid = '';
-  const rawFrom = String(message?.from || '');
-  const aliasCandidates = [
-    rawFrom,
-    message?.id?.remote,
-    contact?.id?._serialized,
-    contact?.id?.user,
-    contact?.number,
-  ];
-  if (!direct && rawFrom.endsWith('@lid')) {
-    phoneFromLid = await phoneFromLidChatId(rawFrom);
-  }
-  const resolvedPhone = direct || phoneFromLid || contactPhone;
-  if (resolvedPhone) {
-    for (const candidate of aliasCandidates) rememberPhoneAlias(candidate, resolvedPhone);
-  }
-  return {
-    from: resolvedPhone,
-    contactName,
-    rawKind: safeChatIdKind(message?.from),
+function schedulePolling() {
+  clearTimeout(pollTimer);
+  const next = () => {
+    const delay = Date.now() < burstUntil ? pollIntervalMs : idlePollMs;
+    pollTimer = setTimeout(async () => {
+      await pollOutbox();
+      if (!shuttingDown) next();
+    }, delay);
   };
+  next();
 }
 
-async function warmPhoneAliasesFromRecentChats() {
-  if (!warmLidAliases) return;
-  try {
-    const chats = await client.getChats();
-    const recentChats = chats
-      .filter((chat) => {
-        const chatId = String(chat?.id?._serialized || '');
-        if (ignoreGroups && chatId.endsWith('@g.us')) return false;
-        if (ignoreStatus && chatId === 'status@broadcast') return false;
-        return Boolean(chatId);
-      })
-      .sort((a, b) => Number(b?.lastMessage?.timestamp || 0) - Number(a?.lastMessage?.timestamp || 0))
-      .slice(0, 50);
+// ---------------------------------------------------------------------------------
+// Inbound messages.
 
-    let warmed = 0;
-    for (const chat of recentChats) {
-      const chatId = String(chat?.id?._serialized || '');
-      const chatPhone = phoneFromChatId(chatId) || await phoneFromLidChatId(chatId);
-      if (chatPhone) {
-        rememberPhoneAlias(chatId, chatPhone);
-        warmed += 1;
-      }
-      if (chat?.lastMessage) {
-        const before = phoneAliasMap.size;
-        await resolveMessageSenderPhone(chat.lastMessage).catch(() => null);
-        if (phoneAliasMap.size > before) warmed += 1;
-      }
-    }
-    if (warmed) console.log(`✅ تم تحديث ربط معرفات واتساب المحلية لعدد ${warmed} محادثة.`);
-  } catch (error) {
-    console.warn('⚠️ تعذر تحديث ربط معرفات واتساب المحلية:', error?.message || error);
-  }
-}
+async function handleInboundMessage(msg) {
+  if (!ready || shuttingDown || !msg?.key) return;
+  const key = msg.key;
+  const remoteJid = String(key.remoteJid || '');
+  if (!remoteJid || isIgnoredChat(remoteJid)) return;   // groups, status, lists, channels
 
-async function handleInboundMessage(message, ingestSource = 'event') {
-  if (!ready || shuttingDown) return;
+  const content = normalizeMessageContent(msg.message);
+  const type = messageType(content);
+  if (!type) return;   // edits, reactions, key exchange: nothing to answer
+  const text = messageText(content);
+  const messageId = String(key.id || '').trim();
+  const sentAtMs = timestampSeconds(msg.messageTimestamp) * 1000;
+  // Messages from well before this process started were handled by the previous one.
+  if (sentAtMs && sentAtMs < processStartedAt - startupHistoryGraceMs) return;
 
-  // A reply typed on this phone (fromMe) used to be dropped here, so the server never
-  // knew the owner had answered and the bot kept replying alongside them. Forward it
-  // flagged as fromMe; the server records it and pauses the bot. The server also
-  // ignores echoes of the bot's own sends by comparing against its last outbound text.
-  if (message?.fromMe) {
-    // The chat id may be a plain number (@c.us) or WhatsApp's internal @lid alias —
-    // the owner's own chats often use @lid, and the first version of this branch
-    // silently dropped those, so manual replies never reached the server.
-    const rawTo = String(message.to || '');
-    let peer = phoneFromChatId(rawTo);
-    if (!peer && rawTo.endsWith('@lid')) peer = await phoneFromLidChatId(rawTo).catch(() => '');
+  wakeBridgePolling();
+
+  // A reply typed on the restaurant phone: tell the server so it pauses the bot for
+  // that customer instead of answering alongside the owner.
+  if (key.fromMe) {
+    const peer = await phoneForJid(remoteJid, key.remoteJidAlt);
     if (!peer || peer === accountDigits) return;
-    const echoId = String(message?.id?._serialized || message?.id?.id || '').trim();
-    if (rememberInbound(echoId)) return;
-    const echoTimeMs = Number(message.timestamp || 0) * 1000;
-    if (echoTimeMs && echoTimeMs < startedAt - startupHistoryGraceMs) return;
-    const echoText = String(message.body || '').trim();
-    if (!echoText) return;
+    if (rememberInbound(messageId)) return;
+    if (!text) return;
+    if (isRecentBotSendText(text)) return;   // echo of the bot's own reply
     console.log(`📤 رد يدوي من جهاز المطعم إلى ${maskPhone(peer)} — تسجيل وإيقاف البوت مؤقتًا.`);
     await postInbound({
       from: peer,
-      text: echoText,
-      type: String(message.type || 'chat'),
+      text,
+      type,
       fromMe: true,
-      messageId: echoId,
-      raw: { timestamp: message.timestamp, type: message.type, ingestSource: `${ingestSource}:fromMe` },
+      messageId,
+      raw: { timestamp: timestampSeconds(msg.messageTimestamp), type, ingestSource: 'baileys:fromMe' },
     });
     return;
   }
-  if (ignoreStatus && (message.isStatus || message.from === 'status@broadcast')) return;
-  if (ignoreGroups && String(message.from || '').endsWith('@g.us')) return;
-  if (ignoredInboundTypes.has(String(message.type || '').toLowerCase())) return;
 
-  const { from, contactName, rawKind } = await resolveMessageSenderPhone(message);
+  const from = await phoneForJid(remoteJid, key.remoteJidAlt);
   if (!from) {
-    console.warn(`⚠️ تم تجاهل رسالة واردة لأن رقم المرسل غير متاح من واتساب Web. source=${ingestSource} idKind=${rawKind}`);
+    console.warn('⚠️ تم تجاهل رسالة واردة لأن رقم المرسل غير متاح من واتساب.');
     return;
   }
   if (from === accountDigits) return;
-
-  const messageId = String(message?.id?._serialized || message?.id?.id || '').trim();
   if (rememberInbound(messageId)) return;
 
-  const messageTimeMs = Number(message.timestamp || 0) * 1000;
-  if (messageTimeMs && messageTimeMs < startedAt - startupHistoryGraceMs) return;
-
-  const text = String(message.body || '').trim();
-
-  console.log(`📩 رسالة من ${maskPhone(from)} source=${ingestSource} idKind=${rawKind} type=${message.type || 'unknown'} textLength=${text.length}`);
-  if (markRead) await message.getChat().then((chat) => chat.sendSeen()).catch(() => {});
+  console.log(`📩 رسالة من ${maskPhone(from)} type=${type} textLength=${text.length}`);
+  if (markRead) await Promise.resolve(sock?.readMessages?.([key])).catch(() => {});
 
   await postInbound({
     from,
     text,
-    type: String(message.type || 'unknown'),
-    contactName,
+    type,
+    contactName: String(msg.pushName || '').trim(),
     messageId,
     raw: {
-      from: message.from,
-      timestamp: message.timestamp,
-      type: message.type,
-      hasMedia: Boolean(message.hasMedia),
-      ingestSource,
+      from: remoteJid,
+      timestamp: timestampSeconds(msg.messageTimestamp),
+      type,
+      hasMedia: isMediaType(type),
+      ingestSource: 'baileys',
     },
   });
 }
 
-async function pollRecentInboundChats() {
-  if (!ready || inboundPolling || shuttingDown) return;
-  inboundPolling = true;
+// ---------------------------------------------------------------------------------
+// Connection lifecycle.
+
+async function resolveWaVersion() {
+  if (waVersion) return waVersion;
   try {
-    const chats = await client.getChats();
-    const recentChats = chats
-      .filter((chat) => {
-        const chatId = String(chat?.id?._serialized || '');
-        if (!chatId.endsWith('@c.us')) return false;
-        if (ignoreGroups && chatId.endsWith('@g.us')) return false;
-        return Boolean(chat?.lastMessage);
-      })
-      .sort((a, b) => Number(b?.lastMessage?.timestamp || 0) - Number(a?.lastMessage?.timestamp || 0))
-      .slice(0, 25);
-
-    for (const chat of recentChats) {
-      await handleInboundMessage(chat.lastMessage, 'chat_poll');
-    }
-  } catch (error) {
-    console.warn('⚠️ تعذر فحص آخر رسائل واتساب:', error?.message || error);
-  } finally {
-    inboundPolling = false;
+    const latest = await Promise.race([
+      fetchLatestBaileysVersion(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+    ]);
+    if (Array.isArray(latest?.version)) waVersion = latest.version;
+  } catch {
+    // The library's bundled version is a fine fallback.
   }
+  return waVersion;
 }
 
-// Restarts a process that is alive but not working. On 2026-07-19 the bridge sat
-// authenticated-but-never-ready for 25 hours: the process existed, systemd saw nothing
-// wrong, and every reply queued unsent. A stuck process should recover on its own
-// instead of waiting to be noticed.
-const SELF_HEAL_START_TIMEOUT_MS = 5 * 60 * 1000;  // never reached "ready"
-const SELF_HEAL_POLL_FAILURES = 20;                // ~queue unreachable for minutes
-
-function watchdogTick() {
-  if (shuttingDown) return;
-  // A pending QR scan is a human problem; restarting would only rotate the code.
-  if (needsAuthScan) return;
-
-  if (!ready && startingSince && Date.now() - startingSince > SELF_HEAL_START_TIMEOUT_MS) {
-    console.warn('🔁 لم يكتمل التشغيل خلال 5 دقائق — إعادة تشغيل ذاتية.');
-    setTimeout(() => process.exit(75), 500);   // resident runner starts a fresh one
-    return;
-  }
-  if (pollFailures >= SELF_HEAL_POLL_FAILURES) {
-    console.warn(`🔁 تعذّر قراءة الطابور ${pollFailures} مرة — إعادة تشغيل ذاتية.`);
-    setTimeout(() => process.exit(75), 500);
-  }
-}
-
-function startWorkers() {
-  clearInterval(pollTimer);
-  clearInterval(heartbeatTimer);
-  clearInterval(inboundPollTimer);
-  clearInterval(watchdogTimer);
-  pollTimer = setInterval(() => void pollOutbox(), pollIntervalMs);
-  heartbeatTimer = setInterval(() => void sendHeartbeat('online'), 30000);
-  watchdogTimer = setInterval(watchdogTick, 30000);
-  if (pollRecentChats) inboundPollTimer = setInterval(() => void pollRecentInboundChats(), 5000);
-  void pollOutbox();
-  if (pollRecentChats) void pollRecentInboundChats();
-  void sendHeartbeat('online');
-}
-
-function startSupervisionWorkers() {
-  clearInterval(heartbeatTimer);
-  clearInterval(watchdogTimer);
-  heartbeatTimer = setInterval(() => void sendHeartbeat(), 30000);
-  watchdogTimer = setInterval(watchdogTick, 30000);
-  // Publish "starting" immediately. Without this, a bridge waiting for its first
-  // QR/ready event is alive locally but remains invisible to the dashboard.
-  void sendHeartbeat('starting');
-}
-
-const client = new Client({
-  authStrategy: new LocalAuth({
-    clientId: deviceId,
-    dataPath: sessionPath,
-  }),
-  takeoverOnConflict: false,
-  puppeteer: {
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-  },
-});
-
-client.on('qr', (qr) => {
-  // Surfaces in the dashboard as "needs a QR scan" — the one failure a restart
-  // cannot fix, and which previously left the owner guessing.
-  needsAuthScan = true;
-  // The raw pairing string rides along on the next heartbeat so the console can draw
-  // the code. Without it the owner had to reach the cloud VM's log to re-link.
-  pendingQr = String(qr || '');
-  pendingQrAt = Date.now();
-  // Also keep a block-character rendering. The console draws this directly, so the
-  // pairing code never has to reach an external QR image service — it stays inside
-  // our own infrastructure, which for a WhatsApp session key is the whole point.
-  qrcode.generate(pendingQr, { small: true }, (art) => { pendingQrArt = String(art || ''); });
-  console.log('\nامسح رمز QR من واتساب > الإعدادات > الأجهزة المرتبطة > ربط جهاز\n');
-  qrcode.generate(qr, { small: true }, (qrText) => {
-    console.log(qrText);
-    openQrInSafari(qrText);
-  });
-  void sendHeartbeat('needs_auth');
-});
-
-client.on('authenticated', () => {
-  console.log('🔐 تم توثيق جلسة واتساب وحفظها محلياً.');
-  void sendHeartbeat('authenticated');
-});
-
-client.on('auth_failure', (message) => {
-  ready = false;
-  needsAuthScan = true;
-  console.error('❌ فشل توثيق واتساب:', message);
-  void sendHeartbeat('needs_auth');
-  // A broken LocalAuth profile cannot heal by reopening the same files forever.
-  // Exit 76 asks the runner to quarantine it recoverably and request a fresh QR.
-  if (!shuttingDown) setTimeout(() => process.exit(76), 1500);
-});
-
-client.on('ready', async () => {
-  ready = true;
-  needsAuthScan = false;
-  pollFailures = 0;
-  lastPollOkAt = Date.now();
-  startedAt = Date.now();
-  startingSince = 0;   // reached ready: the watchdog's start timer is done
-  pendingQr = '';      // linked — the pairing code must not linger anywhere
+function clearLinkCodes() {
+  pendingQr = '';
   pendingQrArt = '';
   pendingQrAt = 0;
-  accountDigits = digits(client?.info?.wid?._serialized || client?.info?.wid?.user || '');
-  console.log(`\n✅ بوت التراث جاهز. الرقم المرتبط: ${maskPhone(accountDigits) || 'تم الربط'}\n`);
-  await warmPhoneAliasesFromRecentChats();
-  startWorkers();
-});
+  pairingCode = '';
+  pairingCodeAt = 0;
+}
 
-client.on('message', (message) => {
-  void handleInboundMessage(message, 'message').catch((error) => {
-    console.error('❌ تعذر تمرير الرسالة إلى برنامج التراث:', error?.message || error);
-  });
-});
-
-client.on('message_create', (message) => {
-  void handleInboundMessage(message, 'message_create').catch((error) => {
-    console.error('❌ تعذر تمرير الرسالة إلى برنامج التراث:', error?.message || error);
-  });
-});
-
-client.on('disconnected', async (reason) => {
+function setNeedsAuth(reason) {
+  needsAuthScan = true;
+  authReason = reason;
   ready = false;
-  clearInterval(pollTimer);
-  clearInterval(heartbeatTimer);
-  clearInterval(inboundPollTimer);
-  clearInterval(watchdogTimer);
-  console.error('⚠️ انقطع اتصال واتساب:', reason);
-  await sendHeartbeat('disconnected');
-  if (!shuttingDown) {
-    console.error('سيُعاد تشغيل الجسر تلقائياً خلال 5 ثوانٍ.');
-    setTimeout(() => process.exit(75), 5000);
+  scheduleHeartbeats();
+}
+
+function startLinkWindows() {
+  linkWindowsLeft = LINK_WINDOWS_PER_REQUEST;
+  linkIdle = false;
+  scheduleHeartbeats();
+  if (!sock) void connect();
+}
+
+function requestPhoneLink(phone) {
+  if (!needsAuthScan) return;
+  pendingPairingPhone = phone;
+  linkWindowsLeft = LINK_WINDOWS_PER_REQUEST;
+  linkIdle = false;
+  scheduleHeartbeats();
+  // A fresh socket gets the longer link window that a typed code needs.
+  if (sock) endSocket();
+  void connect();
+}
+
+// WhatsApp unlinked this device, or the owner asked for a new link: forget the dead
+// session and offer a new link right away. No process restart, no Chrome to kill.
+async function relink(reason) {
+  if (reason === 'relink_requested' && sock && ready) {
+    // The owner asked for it: remove this device from the restaurant phone's list too,
+    // so dead entries never pile up against WhatsApp's linked-device limit.
+    const current = sock;
+    sock = null;
+    socketGeneration += 1;
+    ready = false;
+    await Promise.race([current.logout().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 8000))]);
+    try { current.end(undefined); } catch {}
+  } else if (sock) {
+    endSocket();
   }
-});
+  store.clear();
+  accountDigits = '';
+  clearLinkCodes();
+  setNeedsAuth(reason === 'relink_requested' ? 'relink_requested' : 'logged_out');
+  startLinkWindows();
+  void sendHeartbeat();
+}
+
+function endSocket() {
+  const current = sock;
+  sock = null;
+  socketGeneration += 1;   // events from the old socket are ignored from here on
+  ready = false;
+  try { current?.end?.(undefined); } catch {}
+}
+
+function scheduleReconnect(delayMs) {
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; void connect(); }, delayMs);
+}
+
+async function connect() {
+  if (shuttingDown || sock) return;
+  clearTimeout(reconnectTimer);
+  const linked = store.isLinked();
+  if (!linked) setNeedsAuth(authReason || 'never_linked');
+
+  const version = await resolveWaVersion();
+  if (shuttingDown || sock) return;
+  const generation = ++socketGeneration;
+  const pairingPhone = pendingPairingPhone;
+  const socket = makeWASocket({
+    ...(version ? { version } : {}),
+    auth: { creds: store.state.creds, keys: makeCacheableSignalKeyStore(store.state.keys, logger) },
+    logger,
+    browser: Browsers.macOS('Chrome'),
+    // Keep the restaurant phone receiving its own notifications.
+    markOnlineOnConnect: false,
+    syncFullHistory: false,
+    shouldSyncHistoryMessage: () => false,
+    shouldIgnoreJid: (jid) => isIgnoredChat(jid),
+    connectTimeoutMs: 60_000,
+    defaultQueryTimeoutMs: 60_000,
+    ...(pairingPhone ? { qrTimeout: PAIRING_QR_TIMEOUT_MS } : {}),
+    getMessage: async (msgKey) => recentSentMessages.get(String(msgKey?.id || '')),
+  });
+  sock = socket;
+  let pairingRequested = false;
+
+  socket.ev.on('creds.update', () => {
+    try { store.saveCreds(); } catch (error) { console.error('❌ تعذر حفظ جلسة واتساب:', error?.message || error); }
+  });
+
+  socket.ev.on('connection.update', (update) => {
+    if (generation !== socketGeneration) return;
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      setNeedsAuth(authReason || 'never_linked');
+      pendingQr = String(qr);
+      pendingQrAt = Date.now();
+      qrcode.generate(pendingQr, { small: true }, (art) => {
+        pendingQrArt = String(art || '');
+        refreshQrPage();
+      });
+      if (pairingPhone && !pairingRequested) {
+        pairingRequested = true;
+        socket.requestPairingCode(pairingPhone).then((code) => {
+          if (generation !== socketGeneration) return;
+          pairingCode = String(code || '');
+          pairingCodeAt = Date.now();
+          console.log(`🔢 رمز ربط برقم الهاتف جاهز للرقم ${maskPhone(pairingPhone)}.`);
+          refreshQrPage();
+          void sendHeartbeat();
+        }).catch((error) => {
+          console.warn('⚠️ تعذر طلب رمز الربط برقم الهاتف:', error?.message || error);
+        });
+      }
+      void sendHeartbeat();
+    }
+
+    if (connection === 'open') {
+      const wasLinking = needsAuthScan;
+      ready = true;
+      needsAuthScan = false;
+      authReason = '';
+      linkIdle = false;
+      linkWindowsLeft = 0;
+      pendingPairingPhone = '';
+      reconnectAttempt = 0;
+      pollFailures = 0;
+      lastPollOkAt = Date.now();
+      clearLinkCodes();
+      accountDigits = normalizeWhatsAppPhone(jidUser(socket.user?.id));
+      saveLastAccount(accountDigits);
+      refreshQrPage();
+      console.log(`\n✅ بوت التراث جاهز${wasLinking ? ' (تم الربط)' : ''}. الرقم المرتبط: ${maskPhone(accountDigits) || '—'}\n`);
+      scheduleHeartbeats();
+      schedulePolling();
+      void sendHeartbeat();
+      void pollOutbox();
+      return;
+    }
+
+    if (connection === 'close') {
+      sock = null;
+      ready = false;
+      clearTimeout(pollTimer);
+      if (shuttingDown) return;
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const kind = classifyClose(statusCode, { linked: store.isLinked() });
+      const why = lastDisconnect?.error?.message || '';
+
+      if (kind === 'logged_out') {
+        console.error(`⚠️ واتساب فصل هذا الجهاز (code=${statusCode}). الجلسة القديمة لم تعد صالحة — تجهيز ربط جديد.`);
+        void relink('logged_out');
+        return;
+      }
+      if (kind === 'restart') {
+        void connect();
+        return;
+      }
+      if (kind === 'replaced') {
+        console.error('⚠️ فتح عميل آخر نفس الجلسة. ننتظر 5 دقائق قبل المحاولة كي لا يفصل واتساب الاثنين.');
+        scheduleReconnect(5 * 60 * 1000);
+        return;
+      }
+      if (kind === 'link_timeout') {
+        clearLinkCodes();
+        pendingPairingPhone = '';
+        linkWindowsLeft -= 1;
+        if (linkWindowsLeft > 0) {
+          scheduleReconnect(1000);
+        } else {
+          // Nobody is scanning. Wait quietly; the console wakes us when it is opened.
+          linkIdle = true;
+          scheduleHeartbeats();
+          refreshQrPage();
+          console.log('⏸ لم يُمسح الرمز. الجسر ينتظر فتح مركز الواتساب أو طلب ربط من لوحة التحكم.');
+        }
+        void sendHeartbeat();
+        return;
+      }
+      reconnectAttempt += 1;
+      const delay = backoffMs(reconnectAttempt);
+      console.warn(`⚠️ انقطع اتصال واتساب (code=${statusCode ?? '—'} ${why}). إعادة الاتصال خلال ${Math.round(delay / 1000)} ث (محاولة ${reconnectAttempt}).`);
+      void sendHeartbeat();
+      scheduleReconnect(delay);
+    }
+  });
+
+  socket.ev.on('messages.upsert', ({ messages, type }) => {
+    if (generation !== socketGeneration) return;
+    // 'notify' is live; 'append' also carries messages that arrived while this Mac was
+    // offline (history sync is off, and our own sends are filtered as echoes).
+    if (type !== 'notify' && type !== 'append') return;
+    for (const msg of messages || []) {
+      void handleInboundMessage(msg).catch((error) => {
+        console.error('❌ تعذر تمرير الرسالة إلى برنامج التراث:', error?.message || error);
+      });
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------------
+// Watchdog: only for a working link whose reply queue stays unreachable. Everything
+// else (network drops, sleep, WhatsApp hiccups) is handled by reconnecting in place.
+
+function watchdogTick() {
+  if (shuttingDown || !ready) return;
+  if (pollFailures >= SELF_HEAL_POLL_FAILURES) {
+    console.warn(`🔁 تعذّر قراءة الطابور ${pollFailures} مرة — إعادة تشغيل ذاتية.`);
+    setTimeout(() => void shutdown('self-restart', 75), 500);
+  }
+}
 
 async function shutdown(signal, exitCode = 0) {
   if (shuttingDown) return;
   shuttingDown = true;
   ready = false;
-  clearInterval(pollTimer);
+  clearTimeout(pollTimer);
   clearInterval(heartbeatTimer);
-  clearInterval(inboundPollTimer);
   clearInterval(watchdogTimer);
+  clearTimeout(reconnectTimer);
   console.log(`\nإيقاف آمن (${signal})...`);
-  await sendHeartbeat('offline');
-  await client.destroy().catch(() => {});
+  clearLinkCodes();   // a code from a stopped bridge would link nothing
+  heartbeatInFlight = false;
+  await Promise.race([sendHeartbeat(), new Promise((resolve) => setTimeout(resolve, 5000))]);
+  // end(), never logout(): logout would unlink the device from the restaurant phone.
+  const current = sock;
+  sock = null;
+  try { current?.end?.(undefined); } catch {}
+  try { store?.saveCreds(); } catch {}
+  store?.close();
   releaseSingleInstanceLock();
   process.exit(exitCode);
 }
@@ -832,15 +959,29 @@ process.on('uncaughtException', (error) => {
   console.error('خطأ غير متوقع:', error);
   void shutdown('uncaughtException', 1);
 });
+// A rejected promise inside the WhatsApp library (a failed decrypt, a query that timed
+// out while reconnecting) is not a reason to drop a working connection. Log it, at
+// most once a minute per message, and carry on.
+const recentRejections = new Map();
 process.on('unhandledRejection', (error) => {
-  console.error('Promise غير معالج:', error);
-  void shutdown('unhandledRejection', 1);
+  const text = String(error?.message || error).slice(0, 200);
+  const last = recentRejections.get(text) || 0;
+  if (Date.now() - last > 60_000) {
+    recentRejections.set(text, Date.now());
+    console.warn('⚠️ Promise غير معالج (يستمر الجسر):', text);
+  }
 });
 
-console.log('تشغيل جسر واتساب التراث المعزول...');
+console.log(`تشغيل جسر واتساب التراث ${VERSION} (اتصال مباشر بدون متصفح)...`);
 console.log(`السيرفر: ${baseUrl}`);
 console.log(`مجلد الجلسة: ${sessionPath}`);
 acquireSingleInstanceLock();
-startingSince = Date.now();   // watchdog starts counting toward "never became ready"
-startSupervisionWorkers();
-await client.initialize();
+store = openAuthStore(authDbPath);
+if (!store.isLinked()) {
+  setNeedsAuth('never_linked');
+  linkWindowsLeft = LINK_WINDOWS_PER_REQUEST;
+}
+scheduleHeartbeats();
+watchdogTimer = setInterval(watchdogTick, 30_000);
+void sendHeartbeat();
+await connect();
