@@ -222,7 +222,6 @@ private struct MacNativeScreen: View {
         switch screen {
         case .invoices: MacRecordsScreen(mode: .invoices)
         case .orders: MacRecordsScreen(mode: .orders)
-        case .whatsapp: MacWhatsAppScreen()
         }
     }
 }

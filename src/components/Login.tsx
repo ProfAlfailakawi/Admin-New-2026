@@ -166,6 +166,11 @@ const Login: React.FC<LoginProps> = ({ onLogin, logo }) => {
           <p style={{ fontSize: 12, opacity: 0.75, marginTop: 6, textAlign: 'center' }}>
             بيانات وهمية معزولة تماماً — لا تلمس الطلبات أو العملاء أو المدفوعات الحقيقية.
           </p>
+          <p className="login-legal-links" style={{ fontSize: 12, opacity: 0.75, marginTop: 10, textAlign: 'center' }}>
+            <a href="/privacy-policy.html" style={{ color: 'inherit', textDecoration: 'underline' }}>سياسة الخصوصية</a>
+            {' · '}
+            <a href="/terms.html" style={{ color: 'inherit', textDecoration: 'underline' }}>شروط الاستخدام</a>
+          </p>
 
           {error && (
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="login-error-box">

@@ -801,3 +801,61 @@ enum AdminOutside {
     /// The screen that lists this record.
     static func destination(_ r: AdminRecord) -> String { r.isOrder ? Screen.orders.rawValue : Screen.invoices.rawValue }
 }
+
+// MARK: - Universal links (public/.well-known/apple-app-site-association)
+//
+// A tapped https link to the panel opens in the app. The association file already leaves the customers'
+// pages (payment, result, tracking) to the browser; the same list is checked again here so a link the system
+// hands over anyway never puts a customer page or the server inside the staff app.
+
+enum AdminUniversalLink {
+    static let excludedPrefixes = ["/api/", "/run-alerts", "/track", "/invoice/", "/success", "/cancel", "/failed", "/error", "/.well-known/"]
+    static let excludedQueryKeys: Set<String> = ["payment_id", "result"]
+
+    /// The address to open in the web view, or nil: https, the panel's own host, not a customer or server page.
+    static func url(_ url: URL?, host: String?) -> URL? {
+        guard let url, let host, var c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "https", c.host?.lowercased() == host.lowercased() else { return nil }
+        let path = c.path.isEmpty ? "/" : c.path
+        let lowered = path.lowercased()
+        if excludedPrefixes.contains(where: { lowered.hasPrefix($0) }) || lowered.hasSuffix(".html") { return nil }
+        if (c.queryItems ?? []).contains(where: { excludedQueryKeys.contains($0.name.lowercased()) }) { return nil }
+        c.user = nil; c.password = nil; c.port = nil
+        return c.url
+    }
+}
+
+// MARK: - App lock (Face ID / Touch ID with the device passcode)
+//
+// Off until the person turns it on in the iOS Settings app (Settings.bundle: «قفل التطبيق»). When on, the app
+// locks on a cold start and after it has been away for the chosen time; the device passcode always opens it, and
+// a device with no passcode is never locked out. Nothing leaves the device.
+
+enum AppLockPolicy {
+    /// UserDefaults keys, written by Settings.bundle/Root.plist.
+    static let enabledKey = "app_lock_enabled"
+    static let delayKey = "app_lock_delay"
+    /// «بعد دقيقة»: the Settings.bundle default.
+    static let defaultDelay: TimeInterval = 60
+    static let allowedDelays: [TimeInterval] = [0, 60, 300, 900]
+
+    /// The chosen delay; an unknown or missing value is the default.
+    static func delay(_ raw: Any?) -> TimeInterval {
+        let value: TimeInterval?
+        switch raw {
+        case let n as NSNumber: value = n.doubleValue
+        case let s as String: value = TimeInterval(s)
+        default: value = nil
+        }
+        guard let v = value, allowedDelays.contains(v) else { return defaultDelay }
+        return v
+    }
+
+    /// Whether the app must ask before showing anything. `backgroundedAt` nil means a cold start.
+    /// `canAuthenticate` false (no passcode on the device): never lock, or the person would be shut out.
+    static func shouldLock(enabled: Bool, canAuthenticate: Bool, backgroundedAt: Date?, now: Date, delay: TimeInterval) -> Bool {
+        guard enabled, canAuthenticate else { return false }
+        guard let since = backgroundedAt else { return true }
+        return now.timeIntervalSince(since) >= delay
+    }
+}

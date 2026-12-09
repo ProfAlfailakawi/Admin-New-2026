@@ -12,6 +12,8 @@
 		A0A4AC0ADB5D10452D758BF2 /* AdminWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */; };
 		F822C7C5AAAD5114CEBDED49 /* InvoiceDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = C35C501284EEC3E41A7A91FF /* InvoiceDocument.swift */; };
 		6F7AE2571DA738C52CF7A4E9 /* AdminIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5535B0E130295E9FCD04E6B1 /* AdminIntents.swift */; };
+		212872934EDFB0997317E80D /* AppLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78E0C47643D3EA9B16D75653 /* AppLock.swift */; };
+		0536EC9E85DAB7C190CE2310 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 0A2622DF8BBB002B6174AB9D /* Settings.bundle */; };
 		0DB4ED3BCBB48C42ECAC2446 /* ShellContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07217ADEE763D2937961006 /* ShellContinuity.swift */; };
 		110B5DC9FAB2BD4C4888D9B0 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
 		118F4E1EE2D00EBAEA19BDB9 /* AdminWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19C0728D08979B8A0192B410 /* AdminWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -33,7 +35,7 @@
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		52291BD97167DCE56A902628 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 85CCDB3732489B8EDB267EF7 /* PrivacyInfo.xcprivacy */; };
-		5519AFBC645EEF257111D294 /* WhatsAppScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E97641F1A0A676B297FD0E9 /* WhatsAppScreens.swift */; };
+		5519AFBC645EEF257111D294 /* WhatsAppInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E97641F1A0A676B297FD0E9 /* WhatsAppInbox.swift */; };
 		5A9D21DAD10B20644BA49D83 /* AdminLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58C5691BB6D9DC6A12BDC6F2 /* AdminLiveActivity.swift */; };
 		5DB61086B4054FA8B82C33EC /* AdminLiveController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C041B3E1879A62A6D7C163E3 /* AdminLiveController.swift */; };
 		651D3961EF7830993DEEDE69 /* AdminScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA675BB0D4C7B427D088CDE8 /* AdminScreens.swift */; };
@@ -103,7 +105,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		58C5691BB6D9DC6A12BDC6F2 /* AdminLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLiveActivity.swift; sourceTree = "<group>"; };
 		5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLiveAttributes.swift; sourceTree = "<group>"; };
-		5E97641F1A0A676B297FD0E9 /* WhatsAppScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppScreens.swift; sourceTree = "<group>"; };
+		5E97641F1A0A676B297FD0E9 /* WhatsAppInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsAppInbox.swift; sourceTree = "<group>"; };
 		72FEE6C7074F0FAA17C5D249 /* AdminWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AdminWidgets.entitlements; sourceTree = "<group>"; };
 		85CCDB3732489B8EDB267EF7 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminComponents.swift; sourceTree = "<group>"; };
@@ -124,6 +126,8 @@
 		D349E8164F6B83BC524E7817 /* KitContinuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitContinuity.swift; sourceTree = "<group>"; };
 		DA66D2DAD495FA4B2E07582E /* AdminShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminShared.swift; sourceTree = "<group>"; };
 		DCFD4DC1A81108CC5A7C5E46 /* KitAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitAPI.swift; sourceTree = "<group>"; };
+		78E0C47643D3EA9B16D75653 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
+		0A2622DF8BBB002B6174AB9D /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
 		E07217ADEE763D2937961006 /* ShellContinuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellContinuity.swift; sourceTree = "<group>"; };
 		F16F37B7E8CE1505BCA6B514 /* AdminCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminCompanion.swift; sourceTree = "<group>"; };
 		F64D7F2E861EA1615F34101E /* KitSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitSession.swift; sourceTree = "<group>"; };
@@ -200,6 +204,8 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				EC7FF95C733CEED4F1497EF1 /* NativeKit */,
 				E07217ADEE763D2937961006 /* ShellContinuity.swift */,
+				78E0C47643D3EA9B16D75653 /* AppLock.swift */,
+				0A2622DF8BBB002B6174AB9D /* Settings.bundle */,
 				8D2D5942D552F31CDA78B35C /* ShellNotifications.swift */,
 				9D333768C58B2AFE8F3FACBB /* Screens */,
 			);
@@ -214,7 +220,7 @@
 				96C6A26679149E62E427803F /* AdminNative.swift */,
 				8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */,
 				BA675BB0D4C7B427D088CDE8 /* AdminScreens.swift */,
-				5E97641F1A0A676B297FD0E9 /* WhatsAppScreens.swift */,
+				5E97641F1A0A676B297FD0E9 /* WhatsAppInbox.swift */,
 				F16F37B7E8CE1505BCA6B514 /* AdminCompanion.swift */,
 				1E22AEDB55AB812C457E8E27 /* Logic */,
 				C041B3E1879A62A6D7C163E3 /* AdminLiveController.swift */,
@@ -347,6 +353,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				52291BD97167DCE56A902628 /* PrivacyInfo.xcprivacy in Resources */,
+				0536EC9E85DAB7C190CE2310 /* Settings.bundle in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
@@ -390,11 +397,12 @@
 				84DA826C63D423C25A7F3167 /* KitTheme.swift in Sources */,
 				D52B3DE3D660CD77E8A3D3D8 /* KitContinuity.swift in Sources */,
 				0DB4ED3BCBB48C42ECAC2446 /* ShellContinuity.swift in Sources */,
+				212872934EDFB0997317E80D /* AppLock.swift in Sources */,
 				3F9707C327D7A8A12A59F665 /* ShellNotifications.swift in Sources */,
 				22354E0BC76303E67A5805FF /* AdminNative.swift in Sources */,
 				F1BE40811DCDE7FB84C6064E /* AdminComponents.swift in Sources */,
 				651D3961EF7830993DEEDE69 /* AdminScreens.swift in Sources */,
-				5519AFBC645EEF257111D294 /* WhatsAppScreens.swift in Sources */,
+				5519AFBC645EEF257111D294 /* WhatsAppInbox.swift in Sources */,
 				7E3319E883B90A66F728CEA1 /* AdminCompanion.swift in Sources */,
 				44A13027C982D176566E243D /* AdminLogic.swift in Sources */,
 				F6C48B1D043ECF3EB20EBBC2 /* AdminShared.swift in Sources */,

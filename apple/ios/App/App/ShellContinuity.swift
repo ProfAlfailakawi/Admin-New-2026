@@ -46,11 +46,24 @@ final class ShellContinuity {
     /// The person continued this app's page from another device: open the same page once signed in.
     func continueActivity(_ activity: NSUserActivity) -> Bool {
         guard let url = KitContinuity.incoming(activity, bundleID: bundleID, base: KitConfig.current.baseURL) else { return false }
+        load(url)
+        return true
+    }
+
+    /// A tapped https link to the panel (universal link, public/.well-known/apple-app-site-association), or the
+    /// panel handed over from Safari: the same address opens in the app once signed in. Customer pages never do.
+    func openUniversalLink(_ activity: NSUserActivity) -> Bool {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb,
+              let url = AdminUniversalLink.url(activity.webpageURL, host: KitConfig.current.baseURL.host) else { return false }
+        load(url)
+        return true
+    }
+
+    private func load(_ url: URL) {
         let literal = (try? JSONSerialization.data(withJSONObject: [url.absoluteString])).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         ShellModel.shared.whenSignedIn {
             // `literal` is a one-element JSON array holding the validated address.
             ShellModel.shared.bridge.webView?.evaluateJavaScript("window.location.assign(\(literal)[0])", completionHandler: nil)
         }
-        return true
     }
 }
