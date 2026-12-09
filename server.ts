@@ -11333,8 +11333,15 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     const snap = await db.collection(collection).doc(docId).get();
     if (!snap.exists) return { status: "missing" as const, sent: 0 };
     const data = snap.data() || {};
-    const ctx = alertsCheckContext(new Date(), new Set<string>(), false);
     const item = { ...data, id: data.id || docId };
+    // The pass also treats an invoice as failed when only the alerts ledger records the
+    // failure. That list can only hold long ids (INV-<13 digits>-…), so read it (cached,
+    // and only new entries after the first read) just for an invoice with one of those.
+    let failedInvoiceIds = new Set<string>();
+    if (kind === "invoice" && /^INV-\d{13}-[A-Z0-9]+$/.test(alertsBusinessIdFor(item, "INV-"))) {
+      failedInvoiceIds = new Set(await alertsGetRecentFailedInvoiceIdsFromPushEvents());
+    }
+    const ctx = alertsCheckContext(new Date(), failedInvoiceIds, false);
     if (kind === "invoice") await alertsCheckInvoice(item, ctx);
     else await alertsCheckOrder(item, ctx);
     if (ctx.counters.sent > 0) console.log("[ALERTS] Alerts sent after a check of", `${collection}/${docId}:`, ctx.counters.sent);
