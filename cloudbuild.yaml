@@ -55,10 +55,13 @@ steps:
   #
   # Why: Cloud Run gives the API CPU only while a request is in flight and scales
   # it to zero when idle, so the server's own alerts timer stops whenever nobody
-  # has the console open. This Cloud Scheduler job calls /api/push/alerts-tick
-  # every 5 minutes; each call runs one alerts pass inside the request. Creating
-  # it here means nobody has to set it up by hand in the Google Cloud console.
-  # Cloud Scheduler's free tier covers 3 jobs per billing account.
+  # has the console open (on Cloud Run it is now off; see server.ts). This Cloud
+  # Scheduler job calls /api/push/alerts-tick every minute; each call runs one
+  # alerts pass inside the request, so a reminder or a "paid" alert the mirror
+  # shows late goes out within about a minute. Creating it here means nobody has
+  # to set it up by hand in the Google Cloud console. Cost: Cloud Scheduler bills
+  # per job, not per run (3 jobs free per billing account), and a tick pass is a
+  # fraction of a second of request time, inside the Cloud Run free tier.
   #
   # Never fatal, and it starts with the build (waitFor '-') instead of after the
   # deploy steps, so a failing hosting step cannot keep it from running. Check it at
@@ -76,14 +79,14 @@ steps:
         gcloud services enable cloudscheduler.googleapis.com --quiet || echo "WARN: could not enable the Cloud Scheduler API"
         for LOC in europe-west3 europe-west1; do
           if gcloud scheduler jobs describe "$$JOB" --location="$$LOC" >/dev/null 2>&1; then
-            gcloud scheduler jobs update http "$$JOB" --location="$$LOC" --schedule='*/5 * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet || echo "WARN: could not update $$JOB"
+            gcloud scheduler jobs update http "$$JOB" --location="$$LOC" --schedule='* * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet || echo "WARN: could not update $$JOB"
             gcloud scheduler jobs resume "$$JOB" --location="$$LOC" --quiet >/dev/null 2>&1 || true
             echo "Cloud Scheduler job $$JOB ready in $$LOC"
             exit 0
           fi
         done
         for LOC in europe-west3 europe-west1; do
-          if gcloud scheduler jobs create http "$$JOB" --location="$$LOC" --schedule='*/5 * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet; then
+          if gcloud scheduler jobs create http "$$JOB" --location="$$LOC" --schedule='* * * * *' --uri="$$URI" --http-method=GET --attempt-deadline=120s --quiet; then
             echo "Cloud Scheduler job $$JOB created in $$LOC"
             exit 0
           fi
