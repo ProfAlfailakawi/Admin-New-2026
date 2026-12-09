@@ -97,12 +97,27 @@ describe('«في الويب» for one site order', () => {
     expect(takeNativeOrderDeepLink(s, orders, 2000)).toBeNull();
   });
 
+  it('waits for orders that are not loaded yet, then opens the order once', () => {
+    const s = store();
+    s.set(NATIVE_ORDER_LINK_KEY, JSON.stringify({ id: 'ORD-9', at: 1000 }));
+    expect(takeNativeOrderDeepLink(s, [], 1500)).toBeNull();
+    expect(s.m.has(NATIVE_ORDER_LINK_KEY)).toBe(true);
+    expect(takeNativeOrderDeepLink(s, [{ id: 'ORD-9' }], 2000)).toEqual({ id: 'ORD-9' });
+    expect(takeNativeOrderDeepLink(s, [{ id: 'ORD-9' }], 2500)).toBeNull();
+    // Never found in time: it expires and is cleared.
+    s.set(NATIVE_ORDER_LINK_KEY, JSON.stringify({ id: 'X', at: 0 }));
+    expect(takeNativeOrderDeepLink(s, orders, 1)).toBeNull();
+    expect(takeNativeOrderDeepLink(s, orders, 200_000)).toBeNull();
+    expect(s.m.has(NATIVE_ORDER_LINK_KEY)).toBe(false);
+  });
+
   it('ignores a stale, unknown or broken link', () => {
     const s = store();
     s.set(NATIVE_ORDER_LINK_KEY, JSON.stringify({ id: 'ORD-8', at: 0 }));
     expect(takeNativeOrderDeepLink(s, orders, 10 * 60_000)).toBeNull();
-    s.set(NATIVE_ORDER_LINK_KEY, JSON.stringify({ id: 'X', at: 0 }));
+    s.set(NATIVE_ORDER_LINK_KEY, '{');
     expect(takeNativeOrderDeepLink(s, orders, 1)).toBeNull();
+    expect(s.m.has(NATIVE_ORDER_LINK_KEY)).toBe(false);
     s.set(NATIVE_ORDER_LINK_KEY, '{');
     expect(takeNativeOrderDeepLink(s, orders, 1)).toBeNull();
     expect(takeNativeOrderDeepLink(null, orders)).toBeNull();

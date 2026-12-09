@@ -302,12 +302,13 @@ enum AdminLogic {
             case .failed: return "فشل"; case .cancelled: return "ملغي"
             }
         }
-        func accepts(_ r: AdminRecord) -> Bool {
+        /// - orders: the site-orders list, where «بانتظار الدفع» also holds failed payments (OrderPage's filter and count).
+        func accepts(_ r: AdminRecord, orders: Bool = false) -> Bool {
             switch self {
             case .all: return true
             case .split: return r.splitPending
             // As the web: a split still collecting is «القطية», not an ordinary wait for payment.
-            case .pending: return r.state == "pending" && !r.splitPending
+            case .pending: return AdminLogic.isAwaitingPayment(r, orders: orders)
             default: return r.state == rawValue
             }
         }
@@ -317,9 +318,15 @@ enum AdminLogic {
         }
     }
 
+    /// «بانتظار الدفع», the chip and the tile alike: pending and not a split still collecting; on the orders list
+    /// a failed payment counts too (OrderPage: `(isPending || isFailed) && !split`).
+    static func isAwaitingPayment(_ r: AdminRecord, orders: Bool) -> Bool {
+        (r.state == "pending" || (orders && r.state == "failed")) && !r.splitPending
+    }
+
     static func filter(_ list: [AdminRecord], query: String, period: Period, state: StateFilter, now: Date = Date(),
-                       range: (from: Date, to: Date)? = nil) -> [AdminRecord] {
-        list.filter { period.contains($0.when, now: now, range: range) && state.accepts($0) && matches($0, query: query) }
+                       range: (from: Date, to: Date)? = nil, orders: Bool = false) -> [AdminRecord] {
+        list.filter { period.contains($0.when, now: now, range: range) && state.accepts($0, orders: orders) && matches($0, query: query) }
     }
 
     // MARK: Totals
@@ -332,12 +339,12 @@ enum AdminLogic {
         var pendingTotal = 0.0
     }
 
-    static func summary(_ list: [AdminRecord]) -> Summary {
+    static func summary(_ list: [AdminRecord], orders: Bool = false) -> Summary {
         var s = Summary()
         for r in list {
             s.count += 1
             if r.state == "paid" { s.paidCount += 1; s.paidTotal += r.total }
-            else if r.state == "pending" { s.pendingCount += 1; s.pendingTotal += r.total }
+            else if isAwaitingPayment(r, orders: orders) { s.pendingCount += 1; s.pendingTotal += r.total }
         }
         return s
     }

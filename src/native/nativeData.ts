@@ -284,8 +284,9 @@ export function notifyNativeData() {
 
 /**
  * «في الويب» from the native orders screen: the shell leaves `{ id, at }` here and OrderPage opens that
- * order when it mounts. Pure so it can be tested: returns the order to open (or null) and clears the key.
- * A link older than two minutes is ignored, so a stale one never reopens an order on a later visit.
+ * order when it mounts. Pure so it can be tested: returns the order to open (or null).
+ * Read once: the key is cleared when the order is found, or when the link is stale (over two minutes) or broken.
+ * A fresh link whose order is not loaded yet stays, so OrderPage can try again when the orders arrive.
  */
 export const NATIVE_ORDER_LINK_KEY = 'nativeOrderDeepLink';
 export function takeNativeOrderDeepLink<T extends { id: string }>(
@@ -297,13 +298,16 @@ export function takeNativeOrderDeepLink<T extends { id: string }>(
   let raw: string | null = null;
   try { raw = storage.getItem(NATIVE_ORDER_LINK_KEY); } catch { return null; }
   if (!raw) return null;
-  try { storage.removeItem(NATIVE_ORDER_LINK_KEY); } catch {}
+  const clear = () => { try { storage.removeItem(NATIVE_ORDER_LINK_KEY); } catch {} };
   try {
     const link = JSON.parse(raw);
     const id = str(link?.id);
-    if (!id || !(now - num(link?.at) < 120_000)) return null;
-    return (orders || []).find((o) => o && String(o.id) === id) || null;
+    if (!id || !(now - num(link?.at) < 120_000)) { clear(); return null; }
+    const order = (orders || []).find((o) => o && String(o.id) === id) || null;
+    if (order) clear();
+    return order;
   } catch {
+    clear();
     return null;
   }
 }

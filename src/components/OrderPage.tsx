@@ -212,6 +212,7 @@ const OrderPage: React.FC<OrderPageProps> = ({
   }, [searchTerm, filterStatus]);
 
   // «في الويب» from the Apple app's native orders screen: open exactly that order (nothing happens on the web).
+  // Tried again when the orders arrive, in case they were not loaded yet at mount; the link is still read once.
   useEffect(() => {
     let storage: Storage | null = null;
     try { storage = window.sessionStorage; } catch {}
@@ -221,7 +222,7 @@ const OrderPage: React.FC<OrderPageProps> = ({
       setSearchTerm(String(order.id));
       setSelectedOrder(order);
     }
-  }, []);
+  }, [data?.orders]);
 
   const isReadOnly =
     selectedOrder?.isConvertedToInvoice ||

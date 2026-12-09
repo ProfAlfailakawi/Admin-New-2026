@@ -43,7 +43,7 @@ struct MacRecordsScreen: View {
     @ViewBuilder
     private func content(_ snapshot: AdminSnapshot) -> some View {
         let all = mode.list(snapshot)
-        let rows = AdminLogic.filter(all, query: query, period: period, state: state, range: (rangeFrom, rangeTo))
+        let rows = AdminLogic.filter(all, query: query, period: period, state: state, range: (rangeFrom, rangeTo), orders: mode == .orders)
         let open = record(in: snapshot)
         GeometryReader { geo in
         HStack(spacing: 0) {
@@ -77,7 +77,7 @@ struct MacRecordsScreen: View {
     }
 
     private func log(rows: [AdminRecord], all: [AdminRecord]) -> some View {
-        let sum = AdminLogic.summary(rows)
+        let sum = AdminLogic.summary(rows, orders: mode == .orders)
         let groups = AdminLogic.groupByDay(rows)
         let insights = mode == .invoices ? AdminLogic.insights(rows) : nil
         let isPartner = native.role == .partner
@@ -102,8 +102,8 @@ struct MacRecordsScreen: View {
                 }
                 .pickerStyle(.segmented).labelsHidden()
                 if period == .custom { CustomRangePicker(from: $rangeFrom, to: $rangeTo) }
-                FilterChips(items: AdminLogic.StateFilter.offered(in: all, orders: mode == .orders).map {
-                    .init(id: $0, title: $0.title, count: $0 == .all ? nil : all.filter($0.accepts).count)
+                FilterChips(items: AdminLogic.StateFilter.offered(in: all, orders: mode == .orders).map { f in
+                    .init(id: f, title: f.title, count: f == .all ? nil : all.filter { f.accepts($0, orders: mode == .orders) }.count)
                 }, selection: $state)
                 .padding(.horizontal, -KitTheme.Space.l)
             }

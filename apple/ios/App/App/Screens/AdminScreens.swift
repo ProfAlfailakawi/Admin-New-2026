@@ -61,8 +61,8 @@ struct RecordsScreen: View {
     @ViewBuilder
     private func content(_ snapshot: AdminSnapshot) -> some View {
         let all = mode.list(snapshot)
-        let rows = AdminLogic.filter(all, query: query, period: period, state: state, range: (rangeFrom, rangeTo))
-        let sum = AdminLogic.summary(rows)
+        let rows = AdminLogic.filter(all, query: query, period: period, state: state, range: (rangeFrom, rangeTo), orders: mode == .orders)
+        let sum = AdminLogic.summary(rows, orders: mode == .orders)
         let isPartner = native.role == .partner
         if wide {
             HStack(spacing: 0) {
@@ -117,8 +117,8 @@ struct RecordsScreen: View {
                     }
                     .pickerStyle(.segmented)
                     if period == .custom { CustomRangePicker(from: $rangeFrom, to: $rangeTo) }
-                    FilterChips(items: AdminLogic.StateFilter.offered(in: all, orders: mode == .orders).map {
-                        .init(id: $0, title: $0.title, count: $0 == .all ? nil : all.filter($0.accepts).count)
+                    FilterChips(items: AdminLogic.StateFilter.offered(in: all, orders: mode == .orders).map { f in
+                        .init(id: f, title: f.title, count: f == .all ? nil : all.filter { f.accepts($0, orders: mode == .orders) }.count)
                     }, selection: $state)
                     .padding(.horizontal, -KitTheme.Space.l)
                 }

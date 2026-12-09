@@ -207,6 +207,26 @@ final class AdminLogicTests: XCTestCase {
         XCTAssertTrue(AdminLogic.StateFilter.offered(in: [split], orders: false).contains(.split))
     }
 
+    func testAwaitingPaymentTileAgreesWithTheChipAsTheWeb() {
+        var split = record("ORD-1", total: 7, state: "pending", kind: "order"); split.splitPending = true
+        let waiting = record("ORD-2", total: 5, state: "pending", kind: "order")
+        let failed = record("ORD-3", total: 3, state: "failed", kind: "order")
+        let paid = record("ORD-4", total: 2, state: "paid", kind: "order")
+        let list = [split, waiting, failed, paid]
+        // Orders (OrderPage): pending or failed, never a split still collecting.
+        let orders = AdminLogic.summary(list, orders: true)
+        XCTAssertEqual(orders.pendingCount, 2)
+        XCTAssertEqual(orders.pendingTotal, 8)
+        let chip = AdminLogic.filter(list, query: "", period: .all, state: .pending, orders: true)
+        XCTAssertEqual(chip.map(\.id), ["ORD-2", "ORD-3"])
+        XCTAssertEqual(chip.reduce(0) { $0 + $1.total }, orders.pendingTotal)
+        // The invoice log: pending only, still without the split.
+        let invoices = AdminLogic.summary(list)
+        XCTAssertEqual(invoices.pendingCount, 1)
+        XCTAssertEqual(invoices.pendingTotal, 5)
+        XCTAssertEqual(AdminLogic.filter(list, query: "", period: .all, state: .pending).map(\.id), ["ORD-2"])
+    }
+
     func testCustomRangeIsWholeKuwaitDays() {
         let from = AdminLogic.parseDate("2026-12-01T10:00:00Z")!
         let to = AdminLogic.parseDate("2026-12-03T01:00:00Z")!
