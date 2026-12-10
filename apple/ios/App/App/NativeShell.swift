@@ -710,6 +710,9 @@ struct MoreView: View {
             .onDisappear { AppQuickAccessTipRow.done() }
             .navigationDestination(for: String.self) { id in
                 AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
+                    // The web slot's own colour is the dark launch navy: behind the see-through bar it hid the
+                    // title in the light appearance. The strip under the bar follows the appearance instead.
+                    .background(Color(.systemBackground).ignoresSafeArea(edges: .top))
                     .navigationTitle(model.label(for: id))
                     .navigationBarTitleDisplayMode(.inline)
                     // A web page opened from «المزيد» carries the rail's top capsule (search, alerts), as in الجدول.

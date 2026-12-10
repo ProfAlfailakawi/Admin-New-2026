@@ -185,3 +185,10 @@ html[data-theme="dark"] .bx, html[data-theme="dark"] .bx-overlay {
   .bx-columns { grid-template-columns: 1.35fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .bx-overlay, .bx-sheet { animation: none; } .bx-cards button, .bx-btn { transition: none; } }
+
+/* iOS: حقل التاريخ في WebKit له عرض ذاتي لا ينكمش، فيمدّد الورقة أفقياً. لا شيء في الورقة يتجاوز عرضها. */
+.bx-sheet__body { overflow-x: hidden; }
+.bx-sheet__body > * { min-width: 0; max-width: 100%; flex-shrink: 0; }
+.bx-overlay .bx-field, .bx-overlay .bx-picks { grid-template-columns: minmax(0, 1fr); }
+.bx-overlay .bx-field input[type="date"] { -webkit-appearance: none; appearance: none; display: block; max-width: 100%; text-align: right; }
+.bx-overlay input[type="date"]::-webkit-date-and-time-value { margin: 0; text-align: right; }
