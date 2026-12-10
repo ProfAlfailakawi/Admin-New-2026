@@ -184,8 +184,8 @@ export const FutureForecast: React.FC<FutureForecastProps> = ({ data }) => {
        <AreaChart width={dimensions.width} height={dimensions.height} data={chartData} margin={{ top: 14, right: 10, left: 0, bottom: 18 }}>
         <defs>
          <linearGradient id="forecastSales" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35}/>
-          <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02}/>
+          <stop offset="0%" stopColor="#2f8268" stopOpacity={0.35}/>
+          <stop offset="100%" stopColor="#2f8268" stopOpacity={0.02}/>
          </linearGradient>
          <linearGradient id="forecastProfit" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#10b981" stopOpacity={0.24}/>
@@ -196,7 +196,7 @@ export const FutureForecast: React.FC<FutureForecastProps> = ({ data }) => {
         <XAxis dataKey="name" axisLine={false} tickLine={false} dy={12} interval="preserveStartEnd" minTickGap={56} tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 800, fontFamily: 'Cairo, sans-serif' }} />
         <YAxis axisLine={false} tickLine={false} width={66} tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 800, fontFamily: 'Cairo, sans-serif' }} tickFormatter={(value) => Number(value || 0).toLocaleString('en-US')} />
         <Tooltip contentStyle={{ borderRadius: '18px', border: '1px solid #e2e8f0', boxShadow: '0 18px 40px rgba(15,23,42,.12)', fontFamily: 'Cairo, Tahoma, sans-serif', direction: 'rtl' }} itemStyle={{ fontWeight: 900 }} labelStyle={{ color: '#334155', fontWeight: 900, marginBottom: '8px' }} formatter={(value: number, name: string) => [`${safeFormatCurrency(value)} د.ك`, name]} />
-        <Area type="monotone" dataKey="المبيعات" stroke="#4f46e5" strokeWidth={4} fill="url(#forecastSales)" activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff', fill: '#4f46e5' }} isAnimationActive={false} />
+        <Area type="monotone" dataKey="المبيعات" stroke="#1f6b4f" strokeWidth={4} fill="url(#forecastSales)" activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff', fill: '#1f6b4f' }} isAnimationActive={false} />
         <Area type="monotone" dataKey="الأرباح" stroke="#10b981" strokeWidth={4} fill="url(#forecastProfit)" activeDot={{ r: 5, strokeWidth: 3, stroke: '#fff', fill: '#10b981' }} isAnimationActive={false} />
        </AreaChart>
       )}

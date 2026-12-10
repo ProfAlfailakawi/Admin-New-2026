@@ -294,17 +294,17 @@
   background-image: radial-gradient(circle at 50% 0%, rgba(212, 175, 55, 0.16), transparent 30%), linear-gradient(180deg, #07170d 0%, #0f3d1f 55%, #07120a 100%) !important;
 }
 /* forecast chart (shared with owner): re-point its hard-coded indigo/mint, partner only */
-.partner-brand [stroke='#4f46e5'] { stroke: #0f3d1f; }
+.partner-brand [stroke='#1f6b4f'] { stroke: #0f3d1f; }
 .partner-brand [stroke='#10b981'] { stroke: #d4af37; }
-.partner-brand stop[stop-color='#6366f1'] { stop-color: #0f3d1f; }
+.partner-brand stop[stop-color='#2f8268'] { stop-color: #0f3d1f; }
 .partner-brand stop[stop-color='#10b981'] { stop-color: #d4af37; }
-.partner-brand [fill='#4f46e5'] { fill: #0f3d1f; }
+.partner-brand [fill='#1f6b4f'] { fill: #0f3d1f; }
 .partner-brand [fill='#10b981'] { fill: #d4af37; }
 .partner-brand .ai-mission-icon { background: #f3eee1; color: #7a5c0a; border-color: #e6dfce; }
 .partner-brand .ai-mission-card.is-risk .ai-mission-icon { background: #f7e5e3; color: #a2433d; border-color: #f1d3d0; }
 .partner-brand .ai-mission-card.is-action .ai-mission-icon { background: #f7efd2; color: #7a5c0a; border-color: rgba(212,175,55,.5); }
 .partner-brand .ai-mission-card.is-opportunity .ai-mission-icon { background: #e3ece5; color: #0f3d1f; border-color: #b3cdb9; }
-.partner-brand .recharts-tooltip-wrapper [style*='rgb(79, 70, 229)'] { color: #0f3d1f !important; }
+.partner-brand .recharts-tooltip-wrapper [style*='rgb(31, 107, 79)'] { color: #0f3d1f !important; }
 .partner-brand .recharts-tooltip-wrapper [style*='rgb(16, 185, 129)'] { color: #7a5c0a !important; }
 
 /* partner sidebar: real account card (name/email already shown in the header) */

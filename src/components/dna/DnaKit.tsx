@@ -677,7 +677,8 @@ export function DnaHubMap({
   const endCount = n - startCount;
   const rows = Math.max(startCount, 1);
   const hasCaption = Boolean(title || overline || action);
-  const topPad = 56;
+  // The top band is for the live / count pills; on phones without them it was just blank space.
+  const topPad = narrow && !live && !count ? 28 : 56;
   const bottomPad = hasCaption ? 74 : 30;
   const inner = Math.max(hub * 2.3, rows * rowGap);
   const height = Math.max(minHeight ?? 0, topPad + bottomPad + inner);

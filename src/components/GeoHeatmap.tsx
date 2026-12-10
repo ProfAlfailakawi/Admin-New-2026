@@ -387,7 +387,7 @@ const GeoHeatmap: React.FC<GeoHeatmapProps> = ({ data }) => {
    count: marker.count,
    value: marker.revenue,
    subtitle: marker.hasLocation ? 'موقع دقيق من الطلب/العميل' : 'موقع تقريبي حسب المنطقة',
-   color: intensity > 0.5 ? '#d97706' : marker.hasLocation ? '#4f46e5' : '#64748b',
+   color: intensity > 0.5 ? '#d97706' : marker.hasLocation ? '#1f6b4f' : '#64748b',
    size: 24 + Math.round(intensity * 28),
    active: activeRegion === marker.name,
   };

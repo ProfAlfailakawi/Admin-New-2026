@@ -1,5 +1,6 @@
 import { IS_DEMO_MODE } from '../lib/demoMode';
 import React, { useState, useEffect } from "react";
+import { DateField } from './ui/DateField';
 import { DnaSegmented, DnaStepper, useChangeFlash } from "./dna/DnaKit";
 import AdminMicroLoader from './ui/AdminMicroLoader';
 import {
@@ -2689,14 +2690,14 @@ Alturath.kw`;
                               : String(selectedOrder.status).includes(
                                     "تجميع القطية",
                                   ) || selectedOrder.status === "split_pending"
-                                ? "bg-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.5)]"
+                                ? "bg-purple-500 shadow-[0_0_15px_rgba(183,133,47,0.5)]"
                                 : isPendingStatus(
                                       selectedOrder.status as string,
                                     ) ||
                                     isFailedStatus(
                                       selectedOrder.status as string,
                                     )
-                                  ? "bg-violet-500 shadow-[0_0_15px_rgba(139,92,246,0.5)]"
+                                  ? "bg-violet-500 shadow-[0_0_15px_rgba(150,105,31,0.5)]"
                                   : isPaidStatus(selectedOrder.status) &&
                                       hasUnselectedSuppliers(selectedOrder) &&
                                       !selectedOrder.isConvertedToInvoice
@@ -2952,9 +2953,7 @@ Alturath.kw`;
                             <div className="space-y-3 pt-1">
                               <div>
                                 <span className="block text-[11px] text-white/70 font-bold mb-1">تاريخ التوصيل</span>
-                                <input
-                                  type="date"
-                                  lang="en-GB" dir="ltr"
+                                <DateField
                                   value={orderDeliveryDate}
                                   onChange={(e) => {
                                     const val = e.target.value;
@@ -2963,7 +2962,7 @@ Alturath.kw`;
                                       updateOrderStatus(selectedOrder.id, selectedOrder.status, { deliveryDate: val });
                                     }
                                   }}
-                                  className="order-slot-input w-full bg-slate-800/90 border border-amber-400/40 text-white rounded-lg px-2.5 py-1.5 text-center font-bold text-xs outline-none focus:ring-2 focus:ring-amber-400/50 [color-scheme:dark]"
+                                  className="order-slot-input bg-slate-800/90 border border-amber-400/40 text-white rounded-lg px-2.5 py-1.5 text-xs"
                                 />
                               </div>
                               <div>

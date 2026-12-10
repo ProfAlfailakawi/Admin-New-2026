@@ -224,7 +224,7 @@ html[data-theme="dark"] body .admin-app-main :is(.bg-slate-50\/50, .bg-slate-50)
     background: hsl(43 24% 14.3%) !important;
     border-color: hsl(42 23% 45.0% / 0.45) !important
 }
-:root[data-theme="dark"] .partner-brand [fill='#4f46e5'] {
+:root[data-theme="dark"] .partner-brand [fill='#1f6b4f'] {
     fill: hsl(141 61% 76.0%) !important
 }
 :root[data-theme="dark"] .partner-brand .ai-mission-icon {
@@ -246,7 +246,7 @@ html[data-theme="dark"] body .admin-app-main :is(.bg-slate-50\/50, .bg-slate-50)
     color: hsl(141 61% 76.0%) !important;
     border-color: hsl(134 14% 45.0% / 0.45) !important
 }
-:root[data-theme="dark"] .partner-brand .recharts-tooltip-wrapper [style*='rgb(79, 70, 229)'] {
+:root[data-theme="dark"] .partner-brand .recharts-tooltip-wrapper [style*='rgb(31, 107, 79)'] {
     color: hsl(141 61% 76.0%) !important
 }
 :root[data-theme="dark"] .partner-brand .recharts-tooltip-wrapper [style*='rgb(16, 185, 129)'] {
@@ -276,17 +276,11 @@ html[data-theme="dark"] body .admin-app-main :is(.bg-slate-50\/50, .bg-slate-50)
     color: hsl(7 62% 76.0%) !important
 }
 /* design/admin-signature.css */
-@media (max-width:767px) {
-    html[data-theme="dark"]:not([data-device="duo"]) body:not(#x):not(#y) .demo-banner {
-        background: hsl(44 30% 14.0%) !important;
-        color: hsl(40 75% 76.0%) !important
-    }
-}
 html[data-theme="dark"] body:not(#x) .text-slate-500 {
     color: hsl(215 19% 76.0%) !important
 }
 html[data-theme="dark"] body:not(#x) .text-indigo-500 {
-    color: hsl(243 75% 76.0%) !important
+    color: hsl(158 55% 76.0%) !important
 }
 html[data-theme="dark"] body:not(#x) .text-red-500 {
     color: hsl(0 72% 76.0%) !important
@@ -298,7 +292,7 @@ html[data-theme="dark"] body:not(#x) .text-emerald-600 {
     color: hsl(163 75% 76.0%) !important
 }
 html[data-theme="dark"] body:not(#x) .text-blue-600 {
-    color: hsl(224 75% 76.0%) !important
+    color: hsl(159 54% 76.0%) !important
 }
 /* duo-pattern.css */
 @media screen and (orientation:portrait) and (min-width:560px) {
@@ -370,7 +364,7 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: hsl(347 75% 76.0%) !important
 }
 :root[data-theme="dark"] .heritage-tone-indigo strong {
-    color: hsl(243 75% 76.0%) !important
+    color: hsl(158 55% 76.0%) !important
 }
 :root[data-theme="dark"] .heritage-command-pill {
     color: hsl(222 47% 76.0%) !important
@@ -521,8 +515,8 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: hsl(26 75% 76.0%) !important
 }
 :root[data-theme="dark"] .supplier-radar-card strong {
-    background: hsl(226 30% 13.4%) !important;
-    color: hsl(244 55% 76.0%) !important
+    background: hsl(150 18% 13.6%) !important;
+    color: hsl(158 53% 76.0%) !important
 }
 :root[data-theme="dark"] .coupon-ticket span {
     background: hsl(152 30% 13.5%) !important;
@@ -649,7 +643,7 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
 }
 :root[data-theme="dark"] .partner-action-card-primary {
     background: linear-gradient(135deg, hsl(226 30% 13.4% / 0.95), rgba(20, 28, 43, 0.96)) !important;
-    border-color: hsl(228 42% 45.0% / 0.383) !important
+    border-color: hsl(154 23% 45.0% / 0.383) !important
 }
 :root[data-theme="dark"] .partner-action-badge {
     border: 2px solid rgba(226, 232, 240, 0.160) !important
@@ -664,10 +658,10 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: rgba(238, 232, 218, 1) !important
 }
 :root[data-theme="dark"] .admin-login-premium {
-    background: radial-gradient(circle at 20% 10%,rgba(99,102,241,.20),transparent 30%),radial-gradient(circle at 80% 15%,rgba(245,158,11,.18),transparent 28%),linear-gradient(135deg,hsl(210 22% 13.2%),hsl(33 30% 13.4%) 48%,hsl(226 30% 13.4%)) !important
+    background: radial-gradient(circle at 20% 10%,rgba(47,130,104,.20),transparent 30%),radial-gradient(circle at 80% 15%,rgba(245,158,11,.18),transparent 28%),linear-gradient(135deg,hsl(210 22% 13.2%),hsl(33 30% 13.4%) 48%,hsl(150 18% 13.6%)) !important
 }
 :root[data-theme="dark"] .admin-login-card:before {
-    background: linear-gradient(135deg,rgba(245,158,11,.35),rgba(99,102,241,.32),rgba(20, 28, 43, 0.65)) !important
+    background: linear-gradient(135deg,rgba(245,158,11,.35),rgba(47,130,104,.32),rgba(20, 28, 43, 0.65)) !important
 }
 :root[data-theme="dark"] .admin-login-card input {
     background: hsl(210 22% 13.2%) !important
@@ -689,9 +683,9 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: rgba(238, 232, 218, 1) !important
 }
 :root[data-theme="dark"] .login-cloud-note {
-    background: hsl(214 30% 13.4%) !important;
-    color: hsl(226 71% 76.0%) !important;
-    border: 1px solid hsl(213 42% 45.0% / 0.45) !important
+    background: hsl(150 18% 13.6%) !important;
+    color: hsl(158 53% 76.0%) !important;
+    border: 1px solid hsl(154 23% 45.0% / 0.45) !important
 }
 :root[data-theme="dark"] .login-google-btn {
     border: 1px solid rgba(226, 232, 240, 0.062) !important
@@ -880,9 +874,9 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     border-color: hsl(353 42% 45.0% / 0.45) !important
 }
 :root[data-theme="dark"] .ai-mission-card.is-action .ai-mission-icon {
-    background: hsl(214 30% 13.4%) !important;
-    color: hsl(224 75% 76.0%) !important;
-    border-color: hsl(213 42% 45.0% / 0.45) !important
+    background: hsl(150 18% 13.6%) !important;
+    color: hsl(159 54% 76.0%) !important;
+    border-color: hsl(154 23% 45.0% / 0.45) !important
 }
 :root[data-theme="dark"] .ai-mission-card.is-opportunity .ai-mission-icon {
     background: hsl(152 30% 13.5%) !important;
@@ -1258,7 +1252,7 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
 :root[data-theme="dark"] .toggle-pill {
     background: rgba(20, 28, 43, 1) !important;
     border: 1px solid hsl(214 22% 45.0% / 0.45) !important;
-    color: hsl(243 75% 76.0%) !important
+    color: hsl(158 55% 76.0%) !important
 }
 @media (max-width:767px) {
     :root[data-theme="dark"] .invoice-mobile-total {
@@ -1352,7 +1346,7 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     background: hsl(356 30% 13.3%) !important
 }
 :root[data-theme="dark"] .push-health-pro .bg-sky-400\/12 {
-    background: hsl(204 30% 13.4%) !important
+    background: hsl(180 17% 13.6%) !important
 }
 :root[data-theme="dark"] .push-health-pro code {
     color: hsl(163 75% 76.0%) !important
@@ -1709,8 +1703,8 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     background: hsl(356 30% 13.3%) !important
 }
 :root[data-theme="dark"] .ai-answer-chip.is-count {
-    color: hsl(224 75% 76.0%) !important;
-    background: hsl(214 30% 13.4%) !important
+    color: hsl(159 54% 76.0%) !important;
+    background: hsl(150 18% 13.6%) !important
 }
 :root[data-theme="dark"] .ai-answer-item {
     background: rgba(20, 28, 43, 0.68) !important;
@@ -1868,5 +1862,14 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
 }
 :root[data-theme="dark"] .demo-banner {
     color: rgba(238, 232, 218, 1) !important
+}
+@media (max-width: 767px) {
+    html[data-theme="dark"] body:not(#x):not(#y):not(#z) table.customers-table.mobile-card-table tbody>tr.customer-row[data-open]>td.cc-more {
+        border-top: 1px dashed var(--lg-rule,rgba(226, 232, 240, 0.160)) !important
+    }
+}
+:root[data-theme="dark"] .demo-chip {
+    background: hsl(44 30% 14.0%) !important;
+    color: hsl(40 75% 76.0%) !important
 }
 }

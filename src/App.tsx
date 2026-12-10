@@ -2491,7 +2491,7 @@ const MainApp: React.FC = () => {
       toast.success(
         <div className="flex items-center gap-2" dir="rtl">
           <span>يوجد لديك {pendingOrdersCount} طلب</span>
-          <span className="text-violet-500 font-extrabold text-lg">بانتظار الدفع</span>
+          <span className="text-amber-700 font-extrabold text-lg">بانتظار الدفع</span>
           <Bell size={16} aria-hidden="true" />
         </div>, {
         id: 'persistent-new-orders',
@@ -4718,6 +4718,7 @@ const MainApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 xl:gap-4 shrink-0">
+             {IS_DEMO_MODE && <DemoBanner placement="header" />}
              {/* Magic Command Bar Trigger */}
              {userRole !== 'partner' && (
               <button 
@@ -5215,7 +5216,7 @@ const MainApp: React.FC = () => {
           />
         </nav>
       )}
-      {IS_DEMO_MODE && <DemoBanner />}
+      {IS_DEMO_MODE && <DemoBanner placement="floating" />}
       <Toaster richColors theme={themeResolved} position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
       {renderBeautifulOfflineModal()}
       
