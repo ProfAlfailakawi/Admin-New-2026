@@ -13,6 +13,7 @@ import type {
   PromoCode, Supplier, SupplierTransfer, Testimonial, Notification, Squad, Zone,
 } from './types';
 import { recalculateStateBalances } from './lib/business-logic';
+import { syncBoothInvoices } from './lib/booths';
 
 function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -582,7 +583,28 @@ export function buildDemoState(base: {
     nameMatchMemory: {},
   };
   // Derive supplier balances/status with the app's own settlement engine so every screen agrees.
-  return recalculateStateBalances(state);
+  // معرضان تجريبيان: واحد مفتوح وواحد مسكّر.
+  const demoAt = (ago: number) => new Date(Date.now() - ago * 86400000).toISOString();
+  const demoLines = (taken: number, kept = 0, spoiled = 0) => state.products.slice(0, 3).map((p, i) => ({
+    productId: p.id, name: p.name, taken: taken - i * 4, price: p.price, cost: p.cost,
+    kept: i === 0 ? kept : 0, spoiled: i === 1 ? spoiled : 0,
+  }));
+  state.booths = [
+    { id: 'BDEMO1', name: 'معرض الأفنيوز', status: 'open', createdAt: demoAt(3), updatedAt: demoAt(0), days: [
+      { id: 'BDEMO1-1', date: demoAt(2), lines: demoLines(20, 1) },
+      { id: 'BDEMO1-2', date: demoAt(1), lines: demoLines(22, 0, 2) },
+    ] },
+    { id: 'BDEMO2', name: 'بوث سوق الجمعة', status: 'closed', createdAt: demoAt(40), updatedAt: demoAt(36), closedAt: demoAt(36), days: [
+      { id: 'BDEMO2-1', date: demoAt(38), lines: demoLines(14) },
+    ] },
+  ];
+  state.expenses.push(
+    { id: 'EXP-DEMO-B1', description: 'إيجار البوث · معرض الأفنيوز', category: 'معارض', amount: 120, paymentMethod: 'KNet', date: demoAt(3), boothId: 'BDEMO1' },
+    { id: 'EXP-DEMO-B2', description: 'عمالة · معرض الأفنيوز', category: 'معارض', amount: 45, paymentMethod: 'Cash', date: demoAt(1), boothId: 'BDEMO1' },
+    { id: 'EXP-DEMO-B3', description: 'إيجار البوث · بوث سوق الجمعة', category: 'معارض', amount: 60, paymentMethod: 'KNet', date: demoAt(38), boothId: 'BDEMO2' },
+  );
+
+  return recalculateStateBalances(syncBoothInvoices(state));
 }
 
 /** Smart-studio archive samples (demo only). Pictures are self-contained SVGs. */
