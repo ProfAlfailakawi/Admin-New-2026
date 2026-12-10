@@ -107,6 +107,7 @@ final class ShellModel: ObservableObject {
         if (dict["kind"] as? String) == "ready" {
             if !pageReady { pageReady = true }
             if !railMark.isEmpty { pushRailMark() }
+            if splitSidebar { pushSplitSidebar() }
             #if DEBUG
             ShellDebug.readyHook(signedIn: signedIn)
             #endif
@@ -228,6 +229,15 @@ final class ShellModel: ObservableObject {
         pushRailMark()
     }
     func pushRailMark() { run(ShellTabRail.markScript(railMark)) }
+
+    /// iPad, Mac and Duo open: the split shell's sidebar is on screen, and its toolbar already has search. The page
+    /// drops its own top-bar search (html[data-split-sidebar], STYLE below) and a native screen's toolbar drops its
+    /// own (ShellRailButtons): one magnifier per screen. Re-applied on every page «ready» (a new document).
+    @Published var splitSidebar = false { didSet { if splitSidebar != oldValue { pushSplitSidebar() } } }
+    func pushSplitSidebar() {
+        run(splitSidebar ? "document.documentElement.setAttribute('data-split-sidebar','1')"
+                         : "document.documentElement.removeAttribute('data-split-sidebar')")
+    }
     private var railOwner = ShellRailMarkOwner()
     /// A top-level web tab with this identity is on screen (its rail mark may be empty).
     func showRail(_ who: String, mark: String) { markRail(railOwner.show(who, mark: mark)) }
@@ -289,12 +299,15 @@ enum ShellScript {
       //   window.__nativeNavActions = { open(id), account(), search() }
       // and fires 'native-nav' whenever they change. Signed out (or a role that gets no
       // native chrome) = no items: the page is shown bare.
-      var STYLE = [".phone-tabbar", ".duo-dock", ".hdr-tabbar-dup", ".ktk-install-sheet"];
+      // A selector that starts with '[' is one more attribute of <html> itself: with the split shell's sidebar on
+      // screen (data-split-sidebar) its toolbar search stands in for the page's top-bar search.
+      var STYLE = [".phone-tabbar", ".duo-dock", ".hdr-tabbar-dup", ".ktk-install-sheet",
+                   "[data-native-shell=\"split\"][data-split-sidebar] [data-rail-dup=\"search\"]"];
       function ensureStyle() {
         if (document.getElementById('native-shell-style')) return;
         var s = document.createElement('style');
         s.id = 'native-shell-style';
-        s.textContent = STYLE.map(function (sel) { return 'html[data-native-shell] ' + sel + '{display:none!important}'; }).join('\n');
+        s.textContent = STYLE.map(function (sel) { return 'html' + (sel.charAt(0) === '[' ? '' : '[data-native-shell] ') + sel + '{display:none!important}'; }).join('\n');
         (document.head || root).appendChild(s);
       }
       function place(p) {
@@ -856,6 +869,10 @@ struct SplitShell: View {
             guard let r else { return }
             choose(r.id)
         }
+        // The sidebar on screen owns search: the page's top bar and a native screen's toolbar drop theirs.
+        .onAppear { model.splitSidebar = visibility != .detailOnly }
+        .onChange(of: visibility) { v in model.splitSidebar = v != .detailOnly }
+        .onDisappear { model.splitSidebar = false }
     }
 
     private func choose(_ id: String?) {
@@ -1072,7 +1089,8 @@ struct ShellRailButtons: View {
     }
 
     var body: some View {
-        if shell.canSearch {
+        // The split shell's sidebar already shows search in its own toolbar: never a second magnifier beside it.
+        if shell.canSearch && !shell.splitSidebar {
             Button {
                 UISelectionFeedbackGenerator().selectionChanged()
                 shell.openSearch()
