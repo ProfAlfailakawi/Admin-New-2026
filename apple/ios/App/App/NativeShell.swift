@@ -173,12 +173,24 @@ final class ShellModel: ObservableObject {
     /// device. The native bars follow it so they never disagree with the page. Under
     /// «تلقائي» the window stays unspecified, so the page's prefers-color-scheme keeps tracking.
     private var appliedThemePref = ""
+    /// The page's appearance choice as last published («المزيد» marks it).
+    @Published private(set) var themePref = "auto"
+    /// «المزيد»'s «المظهر»: the page applies and stores it, then publishes it back, which moves the bars.
+    func setPageTheme(_ pref: String) {
+        guard ["auto", "light", "dark"].contains(pref) else { return }
+        run("window.__nativeShell && window.__nativeShell.theme && window.__nativeShell.theme(\(Self.quote(pref)))")
+    }
     private func applyTheme(_ pref: String?) {
         let p = pref ?? "auto"
+        if themePref != p { themePref = p }
         let style: UIUserInterfaceStyle = p == "dark" ? .dark : p == "auto" ? .unspecified : .light
-        let windows = bridge.viewIfLoaded?.window?.windowScene?.windows ?? []
+        // While «المزيد» is on screen the web view is out of the window, so its scene is not the only way to the windows.
+        var windows = bridge.viewIfLoaded?.window?.windowScene?.windows ?? []
+        if windows.isEmpty {
+            windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        }
         guard p != appliedThemePref || windows.contains(where: { $0.overrideUserInterfaceStyle != style }) else { return }
-        appliedThemePref = p
+        if !windows.isEmpty { appliedThemePref = p }
         for w in windows { w.overrideUserInterfaceStyle = style }
     }
 
@@ -331,6 +343,14 @@ enum ShellScript {
         dock: function (id) { act('open', id); },
         search: function () { act('search'); },
         account: function () { act('account'); },
+        // «المظهر» from «المزيد»: the page's own key and its own cross-tab path (src/lib/theme.ts listens for
+        // 'storage' on ktk_theme and re-applies), so the live page needs nothing new. It then publishes themePref back.
+        theme: function (p) {
+          if (p !== 'auto' && p !== 'light' && p !== 'dark') return;
+          try { if (p === 'auto') localStorage.removeItem('ktk_theme'); else localStorage.setItem('ktk_theme', p); } catch (e) {}
+          try { window.dispatchEvent(new StorageEvent('storage', { key: 'ktk_theme' })); } catch (e) {}
+          last = ''; schedule();
+        },
         // A record number from Siri, Shortcuts or Spotlight: the invoice log opens searched by it (App.tsx).
         find: function (q) { window.__nativePendingSearch = q; try { window.dispatchEvent(new CustomEvent('native-record-search', { detail: q })); } catch (e) {} },
         refresh: function () { last = ''; schedule(); }
@@ -636,6 +656,20 @@ struct TabsShell: View {
 }
 
 /// «المزيد»: the rest of the teacher's destinations, search, and the account.
+/// «المظهر» in «المزيد»: تلقائي / نهاري / ليلي, the same three choices as the site's own control (ThemeSwitcher).
+struct ShellThemePicker: View {
+    @ObservedObject private var shell = ShellModel.shared
+    var body: some View {
+        Picker("المظهر", selection: Binding(get: { shell.themePref }, set: { selectionHaptic(); shell.setPageTheme($0) })) {
+            Text("تلقائي").tag("auto")
+            Text("نهاري").tag("light")
+            Text("ليلي").tag("dark")
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("المظهر")
+    }
+}
+
 struct MoreView: View {
     @ObservedObject var model: ShellModel
     @Binding var path: NavigationPath
@@ -660,6 +694,7 @@ struct MoreView: View {
                         }
                     }
                 }
+                Section { ShellThemePicker() }
                 Section {
                     NavigationLink(value: ShellScript.accountID) {
                         ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
@@ -783,9 +818,11 @@ struct SplitShell: View {
             }
             .navigationSplitViewColumnWidth(min: 240, ideal: hingeSidebarWidth ?? 280, max: max(340, hingeSidebarWidth ?? 0))
         } detail: {
-            // Top and bottom only: the sidebar reports itself as a side safe area, so the page
-            // stops at it rather than run underneath.
-            AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: .vertical)
+            // Top and bottom, plus a thin screen-edge side: the sidebar reports itself as a wide side
+            // safe area, so the page still stops at it rather than run underneath (SplitDetailEdges).
+            GeometryReader { g in
+                AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
+            }
                 .toolbar(.hidden, for: .navigationBar)
                 .overlay(alignment: .bottom) {
                     if visibility == .detailOnly {
@@ -827,6 +864,21 @@ struct SplitShell: View {
         selectionHaptic()
         model.openDestination(id)
         if overlaysPage { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+    }
+}
+
+/// The split view's detail column carries a side safe area on both sides: the sidebar's side is a wide inset (240 pt
+/// or more), the other side is the screen's own edge. A half-open iPhone Duo reports about 20 pt there, and a page
+/// that stopped at it left a pure-black strip down that edge. The page runs to a thin screen-edge inset instead (the
+/// web view keeps its text inside the safe area itself); the sidebar's side still stops the page, and so does the
+/// open Duo's clock column (about 84 pt), which stays the page's own reserve.
+enum SplitDetailEdges {
+    static let screenEdgeMax: CGFloat = 32
+    static func ignored(_ insets: EdgeInsets) -> Edge.Set {
+        var edges: Edge.Set = .vertical
+        if insets.leading > 0 && insets.leading <= screenEdgeMax { edges.insert(.leading) }
+        if insets.trailing > 0 && insets.trailing <= screenEdgeMax { edges.insert(.trailing) }
+        return edges
     }
 }
 

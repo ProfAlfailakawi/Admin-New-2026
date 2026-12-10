@@ -42,6 +42,10 @@
   --duo-clock-end:max(244px,calc(var(--duo-widget-h,0px) + 8px));
 }
 
+/* «ليلي»: the panes follow the dark palette. The tokens above are the light paper and tint only, so the right pane's
+   app bar (and the tools strip under it) stayed cream in dark while the page around them was ink. */
+:root[data-device="duo"][data-theme="dark"]{--duo-page:var(--d-canvas,#0b111c);--duo-tint:var(--d-canvas,#0b111c)}
+
 /* ---- 1. Top bar: under the clock strip, beside the clock column ---- */
 html[data-device="duo"] body .admin-heritage-shell .admin-app-header{
   flex-shrink:0!important;height:auto!important;min-height:calc(56px + var(--duo-sa-t))!important;
@@ -341,6 +345,19 @@ html[data-device="duo"] .duo-dock-add{
   html[data-device="duo"] body:not(#x):not(#duo) .admin-app-main .admin-content-polish[data-page="settings"] [class~="lg:col-span-2"]{display:contents!important}
   html[data-device="duo"] body:not(#x):not(#duo) .admin-app-main .admin-content-polish[data-page="settings"] [class~="lg:col-span-2"]>*{grid-column:auto!important;min-width:0;margin:0 14px 12px!important}
   html[data-device="duo"] body:not(#x):not(#duo) .admin-app-main .admin-content-polish[data-page="settings"] [class~="lg:col-span-2"]~*{grid-column:auto!important;grid-row:auto!important;position:static!important;max-height:none!important;margin:0 14px 12px!important;padding:0!important;overflow:visible!important}
+  /* the executive pulse (ExecutivePulseHero) lays its cards two abreast from a 768px window: in a ~400px pane that left
+     each card ~190px and its three figures broke mid-number ("2,04/7", "المبيع/ات"). One card per row here. */
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .ph-grid{grid-template-columns:minmax(0,1fr)!important}
+  /* the three pulse figures in a half-page pane: one row each (label at the start, figure at the end), so a
+     figure like 10,879.200 is read whole instead of cut to «10,…» in a 60px tile */
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .ph-trio{grid-template-columns:minmax(0,1fr)!important;gap:6px!important}
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .ph-trio div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 14px!important}
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .ph-trio b{font-size:18px}
+  /* the dashboard's section tabs wrap into two columns in the pane: all five show (no strip cut at both ends)
+     and they take the room that sat empty under the strip */
+  html[data-device="duo"] body:not(#x):not(#duo) .dashboard-tab-shell{border-radius:24px!important}
+  html[data-device="duo"] body:not(#x):not(#duo) .dashboard-tab-shell > div{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible!important;padding:6px!important;gap:6px!important}
+  html[data-device="duo"] body:not(#x):not(#duo) .dashboard-tab-shell .dashboard-main-tab{width:100%;min-width:0;min-height:48px;padding-inline:8px!important;gap:6px!important;white-space:normal;text-align:center;line-height:1.25;overflow-wrap:normal;word-break:keep-all}
   /* pages sized for a 450px pane, not the 950px window */
   html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .grid[class*="md:grid-cols-12"]{grid-template-columns:minmax(0,1fr)!important}
   html[data-device="duo"] body:not(#x):not(#duo) .admin-content-polish .grid[class*="md:grid-cols-12"]>[class*="col-span-"]{grid-column:1 / -1!important}
