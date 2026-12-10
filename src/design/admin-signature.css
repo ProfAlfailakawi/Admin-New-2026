@@ -59,7 +59,8 @@
 html[data-native-shell] .phone-tabbar,
 html[data-native-shell] .duo-dock,
 html[data-native-shell] .hdr-tabbar-dup,
-html[data-native-shell] .ktk-install-sheet{display:none!important}
+html[data-native-shell] .ktk-install-sheet,
+html[data-native-shell] body .phone-cmd-fab{display:none!important}
 html[data-native-shell] body:not(#x):not(#y) .demo-banner{bottom:calc(env(safe-area-inset-bottom,0px) + 0px)!important}
 html[data-native-shell] body:not(#x):not(#y) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}
 html[data-native-shell] body:not(#x):not(#y):has([data-testid="demo-banner"]) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 54px)!important}
