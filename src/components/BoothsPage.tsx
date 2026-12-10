@@ -60,7 +60,7 @@ const Sheet: React.FC<{ title: string; hint?: string; onClose: () => void; foote
             </div>
             <button type="button" className="bx-icon" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
           </div>
-          <div className="bx-sheet__body">{children}</div>
+          <div className="bx-sheet__body" onScroll={e => { if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0; }}>{children}</div>
           {footer && <div className="bx-sheet__foot">{footer}</div>}
         </div>
       </div>,
