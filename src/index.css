@@ -7050,7 +7050,7 @@ html body .demo-chip .demo-chip__exit{position:relative;min-width:0!important;mi
   .admin-app-header:has(.demo-chip) [title="متصل بالسحابة"]{display:none!important}
 }
 @media (max-width:599px){
-  :root[data-theme="dark"] body .demo-chip .demo-chip__exit{background:none;color:inherit}
+  html:root[data-theme="dark"] body .demo-chip .demo-chip__exit{background:none;color:inherit}
 }
 :root[data-theme="dark"] .demo-chip{background:#3a2c0c;color:#f6e7b0;border-color:rgba(226,194,100,.35)}
 :root[data-theme="dark"] body .demo-chip .demo-chip__exit{background:#e2c264;color:#1d1604}
