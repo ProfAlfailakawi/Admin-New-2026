@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, startTransition } from 'react';
 import { displayLabel } from './lib/displayLabels';
 import { buildLogicalShardWritePlan, commitLogicalShardWritePlan, readLogicalAppDataShard } from './lib/firestoreShardStorage';
-import { 
+import { Store, 
   ArrowUp,
   BarChart3, 
   Home, 
@@ -71,6 +71,7 @@ const CustomerPage = React.lazy(() => import('./components/CustomerPage'));
 const ProductPage = React.lazy(() => import('./components/ProductPage'));
 const SupplierPage = React.lazy(() => import('./components/SupplierPage'));
 const ExpensePage = React.lazy(() => import('./components/ExpensePage'));
+const BoothsPage = React.lazy(() => import('./components/BoothsPage'));
 const ReportsPage = React.lazy(() => import('./components/ReportsPage'));
 const OrderPage = React.lazy(() => import('./components/OrderPage'));
 import { isPendingStatus, isFailedStatus, isPaidStatus } from './lib/status-utils';
@@ -563,7 +564,7 @@ const getInitialPageFromDeepLink = () => {
     // Demo only: ?page=orders (etc.) opens a screen directly.
     try {
       const requested = new URLSearchParams(window.location.search).get('page');
-      const allowed = ['dashboard', 'dashboard-ai', 'reports', 'loyalty', 'coupons', 'smart-studio', 'growth-simulator', 'ai', 'diwaniya', 'profit-guard', 'products', 'expenses', 'suppliers', 'suppliers-audit', 'new-invoice', 'invoices-list', 'orders', 'customers', 'settings', 'whatsapp-support'];
+      const allowed = ['dashboard', 'dashboard-ai', 'reports', 'loyalty', 'coupons', 'smart-studio', 'growth-simulator', 'ai', 'diwaniya', 'profit-guard', 'products', 'booths', 'expenses', 'suppliers', 'suppliers-audit', 'new-invoice', 'invoices-list', 'orders', 'customers', 'settings', 'whatsapp-support'];
       if (requested && allowed.includes(requested)) return requested;
     } catch {}
   }
@@ -888,6 +889,7 @@ const CompanyCommandCenter: React.FC<{ data: any; onNavigate: (page: string) => 
   const searchableTools = [
     ...coreModules,
     { id: 'products', label: 'إدارة المنتجات والمخزون', subtitle: 'سجل المنتجات، الأسعار والتوافر بالمخزن', icon: <Boxes size={18} />, tone: 'slate', value: 'المخزون والمنتجات', hint: `${products.length} صنف` },
+    { id: 'booths', label: 'المعارض والبوثات', subtitle: 'مبيعات المعارض ومصاريفها وصافي ربحها', icon: <Store size={18} />, tone: 'emerald', value: 'المعارض', hint: 'ربح كل معرض' },
     { id: 'expenses', label: 'المصروفات', subtitle: 'إدخال المصاريف والمدفوعات والمتابعة المالية', icon: <DollarSign size={18} />, tone: 'rose', value: 'المصروفات العامة', hint: 'تفاصيل المصروفات' },
     { id: 'suppliers', label: 'حسابات الموردين ورادار المخاطر', subtitle: 'المديونية وصرف التوريد والانتظام', icon: <Truck size={18} />, tone: 'indigo', value: 'الموردين والمستحقات', hint: `${suppliers.length} مورد` },
     { id: 'suppliers-audit', label: 'مراجعة الموردين والتأثير المالي', subtitle: 'تفصيل أثر المورد على الربحية والمخاطر', icon: <AlertTriangle size={18} />, tone: 'slate', value: 'رادار المخاطر', hint: 'أثر التوريد' },
@@ -1141,6 +1143,7 @@ const getAdminPageMeta = (page: string) => {
     orders: { title: 'طلبات الموقع', subtitle: 'الطلبات الحالية وحالات الدفع.', tag: 'لوحة التشغيل' },
     customers: { title: 'لوحة العملاء', subtitle: 'كبار العملاء والجدد والغائبون.', tag: 'لوحة ذكاء العملاء' },
     products: { title: 'قائمة المنتجات', subtitle: 'المنتجات ومؤشر قوتها.', tag: 'مؤشر المنتجات' },
+    booths: { title: 'المعارض والبوثات', subtitle: 'البيع والمصاريف وصافي الربح لكل معرض.', tag: 'المعارض' },
     expenses: { title: 'المصروفات العامة', subtitle: 'المصروفات موزعة على فئاتها.', tag: 'ضبط المصروفات' },
     suppliers: { title: 'سجل الموردين المعتمدين', subtitle: 'المديونيات والاعتمادات والمخاطر.', tag: 'رادار الموردين' },
     'suppliers-audit': { title: 'كشف الحساب المالي التفصيلي', subtitle: 'التوريد والسداد والتدقيق المالي.', tag: 'سجل تدقيق الموردين' },
@@ -1900,7 +1903,7 @@ const MainApp: React.FC = () => {
 
   useEffect(() => {
     const invoicePages = new Set(['new-invoice', 'invoices-list', 'customers', 'whatsapp-support']);
-    const operationPages = new Set(['products', 'expenses', 'suppliers', 'suppliers-audit']);
+    const operationPages = new Set(['products', 'booths', 'expenses', 'suppliers', 'suppliers-audit']);
     if (invoicePages.has(currentPage)) {
       setExpandedMenus(prev => prev.invoices ? prev : { ...prev, invoices: true, operations: false });
     } else if (operationPages.has(currentPage)) {
@@ -1927,7 +1930,7 @@ const MainApp: React.FC = () => {
       : valueOrUpdater;
 
     if (!isOnline && isAuthenticated && !isCloudSyncApplyingRef.current) {
-      const collections: (keyof AppState)[] = ['orders', 'invoices', 'customers', 'products', 'expenses', 'suppliers', 'settings', 'squads'];
+      const collections: (keyof AppState)[] = ['orders', 'invoices', 'customers', 'products', 'expenses', 'booths', 'suppliers', 'settings', 'squads'];
       let isActuallyWrite = false;
       for (const col of collections) {
         if (nextData[col] !== currentData[col]) {
@@ -2646,7 +2649,8 @@ const MainApp: React.FC = () => {
   // Deleted rows of the `invoices` mirror (see the reconcile effect after the sync effect).
   const ledgerTombstonesRef = useRef<any[]>([]);
   const [ledgerTombstonesVersion, setLedgerTombstonesVersion] = useState(0);
-  const lastFinancialFastSaveRef = useRef<Record<'expenses' | 'supplierTransfers', string | null>>({
+  const lastFinancialFastSaveRef = useRef<Record<'expenses' | 'supplierTransfers' | 'booths', string | null>>({
+    booths: null,
     expenses: null,
     supplierTransfers: null,
   });
@@ -2679,7 +2683,7 @@ const MainApp: React.FC = () => {
     return next;
   };
 
-  const SHARDED_KEYS = ['invoices', 'orders', 'customers', 'expenses', 'testimonials', 'products', 'supplierCopies', 'supplierTransfers', 'pulseAnalysisHistory', 'pulseReviews', 'campaigns', 'squads', 'promocodes', 'aiLearningMemory', 'pulseArchiveAnalysis', 'deepArchiveAnalysis', 'nameMatchMemory'];
+  const SHARDED_KEYS = ['invoices', 'orders', 'customers', 'expenses', 'testimonials', 'products', 'supplierCopies', 'supplierTransfers', 'pulseAnalysisHistory', 'pulseReviews', 'campaigns', 'squads', 'promocodes', 'aiLearningMemory', 'pulseArchiveAnalysis', 'deepArchiveAnalysis', 'nameMatchMemory', 'booths'];
   const BOOT_DEFERRED_SHARDED_KEYS = ['testimonials', 'campaigns', 'pulseAnalysisHistory', 'pulseReviews', 'aiLearningMemory', 'pulseArchiveAnalysis', 'deepArchiveAnalysis', 'nameMatchMemory'];
 
   // Google/Looker Studio was originally reading the root appData/shared_company_data document.
@@ -2698,6 +2702,7 @@ const MainApp: React.FC = () => {
     products: 200,
     supplierTransfers: 500,
     squads: 200,
+    booths: 100,
   };
 
   const sortForStudioMirror = (key: string, rows: any[]) => {
@@ -2744,7 +2749,7 @@ const MainApp: React.FC = () => {
   const makeFirestoreSafeRootDocument = (rootValue: any) => {
     const safe = JSON.parse(JSON.stringify(rootValue || {}));
     const maxBytes = 900000;
-    const shrinkableKeys = ['orders', 'invoices', 'customers', 'expenses', 'supplierCopies', 'supplierTransfers', 'testimonials', 'campaigns', 'promocodes', 'products', 'squads'];
+    const shrinkableKeys = ['orders', 'invoices', 'customers', 'expenses', 'supplierCopies', 'supplierTransfers', 'testimonials', 'campaigns', 'promocodes', 'products', 'squads', 'booths'];
 
     let guard = 0;
     while (getFirestoreDocumentByteSize(safe) > maxBytes && guard < 80) {
@@ -3690,7 +3695,7 @@ const MainApp: React.FC = () => {
     const persistenceContext = `${appMode}:${user?.uid || 'local'}`;
     if (financialFastSaveContextRef.current !== persistenceContext) {
       financialFastSaveContextRef.current = persistenceContext;
-      lastFinancialFastSaveRef.current = { expenses: null, supplierTransfers: null };
+      lastFinancialFastSaveRef.current = { expenses: null, supplierTransfers: null, booths: null };
     }
 
     if (
@@ -3704,16 +3709,18 @@ const MainApp: React.FC = () => {
     const snapshots = {
       expenses: stableStringify(data?.expenses || []),
       supplierTransfers: stableStringify(data?.supplierTransfers || []),
+      booths: stableStringify(data?.booths || []),
     };
 
     const baselines = lastFinancialFastSaveRef.current;
     if (baselines.expenses === null || baselines.supplierTransfers === null) {
       baselines.expenses = snapshots.expenses;
       baselines.supplierTransfers = snapshots.supplierTransfers;
+      baselines.booths = snapshots.booths;
       return;
     }
 
-    const changedKeys = (['expenses', 'supplierTransfers'] as const).filter(
+    const changedKeys = (['expenses', 'supplierTransfers', 'booths'] as const).filter(
       key => snapshots[key] !== baselines[key]
     );
     if (changedKeys.length === 0) return;
@@ -3771,7 +3778,7 @@ const MainApp: React.FC = () => {
       cancelled = true;
       clearTimeout(timeoutId);
     };
-  }, [data?.expenses, data?.supplierTransfers, dataLoading, user, appMode, isOnline]);
+  }, [data?.expenses, data?.supplierTransfers, data?.booths, dataLoading, user, appMode, isOnline]);
 
   // Auto-save: Handle Local and Cloud separately with debounce for performance.
   // Every run carries the state revision that created it. If any newer state arrives while
@@ -4063,6 +4070,7 @@ const MainApp: React.FC = () => {
       { id: 'orders', label: 'طلبات الموقع', symbol: 'bag', group: sales },
       { id: 'whatsapp-support', label: 'دعم واتساب', symbol: 'message', group: sales },
       { id: 'products', label: 'المنتجات', symbol: 'fork.knife', group: production },
+      { id: 'booths', label: 'المعارض', symbol: 'tent', group: production },
       { id: 'expenses', label: 'المصروفات', symbol: 'banknote', group: production },
       { id: 'suppliers', label: 'الموردون', symbol: 'shippingbox', group: production },
       { id: 'ai', label: 'مساعد التراث الذكي', symbol: 'sparkles', group: tools },
@@ -4358,6 +4366,7 @@ const MainApp: React.FC = () => {
       case 'customers': return <CustomerPage data={data} setData={setData} deepLinkData={deepLinkData} onClearDeepLink={clearDeepLink} />;
       case 'products': return <ProductPage data={data} setData={setData} deepLinkData={deepLinkData} onClearDeepLink={clearDeepLink} />;
       case 'suppliers': return <SupplierPage data={data} setData={setData} setCurrentPage={setCurrentPage} setDeepLinkData={setDeepLinkData} deepLinkData={deepLinkData} onClearDeepLink={() => {}} />;
+      case 'booths': return <BoothsPage data={data} setData={setData} />;
       case 'expenses': return <ExpensePage data={data} setData={setData} deepLinkData={deepLinkData} onClearDeepLink={clearDeepLink} />;
       case 'orders': return <OrderPage data={data} setData={setData} setCurrentPage={setCurrentPage} setDeepLinkData={setDeepLinkData} isPartner={false} />;
       case 'coupons':
@@ -4624,6 +4633,12 @@ const MainApp: React.FC = () => {
                         active={currentPage === 'products'} 
                         preloadPage="products"
                         onClick={() => navigateFromSidebar('products')}
+                      />
+                      <SubNavItem 
+                        label="المعارض والبوثات"
+                        icon={<Store size={16} />}
+                        active={currentPage === 'booths'} 
+                        onClick={() => navigateFromSidebar('booths')}
                       />
                       <SubNavItem 
                         label="المصروفات العامة"

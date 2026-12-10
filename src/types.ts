@@ -255,6 +255,8 @@ export interface Invoice {
 }
 
 export interface Expense {
+  /** مصروف يخص معرضاً أو بوثاً. */
+  boothId?: string;
   id: string;
   description: string;
   category: string;
@@ -448,7 +450,40 @@ export interface Squad {
   membersList?: SquadMember[];
 }
 
+/** معرض أو بوث: بيع بدون زبون محدد. هو مصدر الحقيقة، ومنه تُشتق فاتورة لكل يوم. */
+export interface BoothLine {
+  productId: string;
+  name: string;
+  /** الكمية الجديدة التي أُخذت للمعرض في هذا اليوم. */
+  taken: number;
+  price: number;
+  cost: number;
+  /** الباقي الذي يصلح لليوم التالي. */
+  kept: number;
+  /** الباقي التالف: تُحسب تكلفته خسارة ولا يُحسب بيعاً. */
+  spoiled: number;
+}
+
+export interface BoothDay {
+  id: string;
+  date: string;
+  lines: BoothLine[];
+  isDeleted?: boolean;
+}
+
+export interface Booth {
+  id: string;
+  name: string;
+  status: 'open' | 'closed';
+  days: BoothDay[];
+  createdAt: string;
+  updatedAt: string;
+  closedAt?: string;
+  isDeleted?: boolean;
+}
+
 export interface AppState {
+  booths?: Booth[];
   customers: Customer[];
   suppliers: Supplier[];
   products: Product[];

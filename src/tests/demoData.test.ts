@@ -24,7 +24,8 @@ describe('demo dataset', () => {
     const suppliers = new Set(d.suppliers.map(s => s.id));
     const invoices = new Set(d.invoices.map(i => i.id));
     d.invoices.forEach(i => {
-      expect(customers.has(i.customerId)).toBe(true);
+      // فواتير المعارض بلا زبون محدد عمداً
+      expect(customers.has(i.customerId) || i.customerId === 'EXPO-BOOTH').toBe(true);
       i.items.forEach(it => expect(products.has(it.productId)).toBe(true));
       expect(Number.isFinite(i.totalAmount)).toBe(true);
     });

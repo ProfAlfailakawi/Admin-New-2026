@@ -17,6 +17,7 @@ const IMPORTANT_COLLECTION_KEYS = [
   'campaigns',
   'squads',
   'promocodes',
+  'booths',
   'diwaniyaOrders',
 ];
 

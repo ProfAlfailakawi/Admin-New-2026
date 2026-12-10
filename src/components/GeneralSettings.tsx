@@ -3735,6 +3735,7 @@ const GeneralSettings: React.FC<Props> = ({
                 ? (stripUndefined(safeSheetToObj(sheet)) as any as AICampaign[])
                 : baseState.campaigns || [];
             })(),
+            booths: baseState.booths || data.booths || [],
             promocodes: workbook.SheetNames.includes("PromoCodes")
               ? (stripUndefined(safeSheetToObj("PromoCodes")) as any)
               : baseState.promocodes || [],

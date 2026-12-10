@@ -1756,6 +1756,7 @@ const FULL_APPDATA_SHARD_KEYS = [
   "pulseArchiveAnalysis",
   "deepArchiveAnalysis",
   "nameMatchMemory",
+  "booths",
 ];
 
 const BOOT_DEFERRED_APPDATA_SHARD_KEYS = new Set([

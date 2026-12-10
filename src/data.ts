@@ -62,6 +62,7 @@ export const INITIAL_DATA: AppState = {
   products: [],
   invoices: [],
   expenses: [],
+  booths: [],
   supplierTransfers: [],
   productCategories: ['الولائم', 'اللحوم', 'الدجاج', 'البحري', 'المشويات', 'المقبلات', 'المشروبات'],
   settings: {
