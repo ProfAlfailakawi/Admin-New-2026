@@ -11,8 +11,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if #available(iOS 17.0, *) { try? Tips.configure() }
         // Control Center and widget buttons open their destination through the app's own checked route.
         AdminIntentRouter.open = { _ = AdminCompanion.shared.open(destination: $0) }
-        // Live Activity: the push-to-start token (iOS 17.2) and the token of any card the server started while the app slept.
-        AdminLive.shared.observePushTokens()
+        // Live Activity: tokens (also of cards the server started while the app slept) and cleanup after a forced quit.
+        AdminClaimRouter.claim = { await AdminLive.shared.claim() }
+        AdminLive.shared.start()
         // Invoice PDFs from an earlier run (Quick Look) are temporary: none survives a launch.
         InvoiceDocument.clean()
         // Override point for customization after application launch.

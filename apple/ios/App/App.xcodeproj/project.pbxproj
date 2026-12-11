@@ -56,6 +56,14 @@
 		F1BE40811DCDE7FB84C6064E /* AdminComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */; };
 		F6C48B1D043ECF3EB20EBBC2 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
 		5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */; };
+		64235C1A1CE8B6A05D23840F /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */; };
+		0BD0447B7696B8A8D67D2538 /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */; };
+		A48DB1398C6193509AEF1536 /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */; };
+		9EC197E43D05EB2BB08D861F /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */; };
+		923D1693B142A41CFE226F0C /* LiveKitOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */; };
+		93F9D903F61594611117B4E8 /* LiveKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */; };
+		85A2AA64C3E3CBF5FF172617 /* AdminClaimIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */; };
+		E92015409E563BFF05EA4FAB /* AdminClaimIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -133,6 +141,11 @@
 		F64D7F2E861EA1615F34101E /* KitSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitSession.swift; sourceTree = "<group>"; };
 		F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLive.swift; sourceTree = "<group>"; };
 		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCore.swift; sourceTree = "<group>"; };
+		86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitViews.swift; sourceTree = "<group>"; };
+		DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitOutbox.swift; sourceTree = "<group>"; };
+		8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCoordinator.swift; sourceTree = "<group>"; };
+		D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminClaimIntent.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +182,7 @@
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
 				BE224AC9EE5877CEE4DE9FEA /* Shared */,
+				374F99C8801FEBEAADC0E515 /* LiveActivityKit */,
 				ADA44344E3B9EC411D33A7FF /* AdminWidgets */,
 			);
 			sourceTree = "<group>";
@@ -247,6 +261,7 @@
 				DA66D2DAD495FA4B2E07582E /* AdminShared.swift */,
 				F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */,
 				5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */,
+				D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -265,6 +280,18 @@
 			);
 			path = NativeKit;
 			sourceTree = "<group>";
+		};
+		374F99C8801FEBEAADC0E515 /* LiveActivityKit */ = {
+			isa = PBXGroup;
+			children = (
+				64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */,
+				86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */,
+				DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */,
+				8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */,
+			);
+			name = LiveActivityKit;
+			path = ../../LiveActivityKit/Sources;
+			sourceTree = SOURCE_ROOT;
 		};
 /* End PBXGroup section */
 
@@ -409,6 +436,11 @@
 				2C2E9B0298F6E0B077DBDC72 /* AdminLive.swift in Sources */,
 				327C601C69BEFFBCBAEDF85C /* AdminLiveAttributes.swift in Sources */,
 				5DB61086B4054FA8B82C33EC /* AdminLiveController.swift in Sources */,
+				85A2AA64C3E3CBF5FF172617 /* AdminClaimIntent.swift in Sources */,
+				93F9D903F61594611117B4E8 /* LiveKitCoordinator.swift in Sources */,
+				923D1693B142A41CFE226F0C /* LiveKitOutbox.swift in Sources */,
+				A48DB1398C6193509AEF1536 /* LiveKitViews.swift in Sources */,
+				64235C1A1CE8B6A05D23840F /* LiveKitCore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -423,6 +455,9 @@
 				E82541222831DBDE48462563 /* AdminLive.swift in Sources */,
 				412B965765CEE359ADA73B3D /* AdminLiveAttributes.swift in Sources */,
 				5A9D21DAD10B20644BA49D83 /* AdminLiveActivity.swift in Sources */,
+				E92015409E563BFF05EA4FAB /* AdminClaimIntent.swift in Sources */,
+				9EC197E43D05EB2BB08D861F /* LiveKitViews.swift in Sources */,
+				0BD0447B7696B8A8D67D2538 /* LiveKitCore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -472,7 +507,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = AdminWidgets/AdminWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AdminWidgets/Info.plist;
@@ -482,7 +517,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -608,7 +643,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -616,7 +651,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -634,7 +669,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -642,7 +677,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTS_MACCATALYST = NO;
@@ -660,7 +695,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = AdminWidgets/AdminWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = AdminWidgets/Info.plist;
@@ -670,7 +705,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.3;
+				MARKETING_VERSION = 1.0.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

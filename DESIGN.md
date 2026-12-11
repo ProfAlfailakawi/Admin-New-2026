@@ -314,3 +314,7 @@ motion: { mo-ease: "cubic-bezier(0.2, 0.7, 0.2, 1)", mo-fast: "120ms", mo-base: 
 | الأوزان | محمَّل 400–700 — `ledger.css:16-39` | مطلوب 800 في `apple-polish.css:76` و`theme-switch.css:5` | 700 |
 | منحنى الحركة | `--mo-ease: cubic-bezier(0.2, 0.7, 0.2, 1)` — `src/motion.css:19` | `--brand-motion: cubic-bezier(.2,.8,.2,1)` بـ`.2s !important` على كل زرّ — `src/index.css:915-916`؛ `--dna-ease` — `dna.css:34` | `--mo-ease` بمدد 120/180/260ms |
 | المسطرة تحت الترويسة | `::after` بـ`--lg-ruler` — `ledger.css:165-168` | `content:none!important` — `admin-signature.css:9` | (ب): لا مسطرة تحت الترويسة؛ تبقى في رأس الدرج |
+
+## بطاقة «ما ينتظر» (Live Activity وإشعار أندرويد)
+
+لون الانتظار على أرضية البطاقة الخضراء الداكنة: أخضر `AdminPalette.mint` حتى 10 دقائق، ثم `AdminPalette.amber`، ثم بعد 30 دقيقة `#f0a39d` (نص الخطر الليلي). لون إشعار أندرويد: `--ap-green` ثم `--lg-signal` ثم `--dna-danger`. تفصيلها في `apple/LIVE_ACTIVITY.md`.

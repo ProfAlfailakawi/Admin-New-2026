@@ -1,10 +1,16 @@
 package kw.edu.alturath.admin;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -12,10 +18,72 @@ public class MainActivity extends BridgeActivity {
     /** Android App Links: the host verified by https://admin.alturathkw.shop/.well-known/assetlinks.json */
     static final String APP_LINK_HOST = "admin.alturathkw.shop";
 
+    private static final int NOTIFICATIONS_REQUEST = 71;
+    private boolean resumed;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
+    }
+
+    /** «ما ينتظر» (AdminLiveNotice) is refreshed on the way in and on the way out. */
+    @Override
+    public void onResume() {
+        super.onResume();
+        resumed = true;
+        refreshAdminNotice();
+    }
+
+    @Override
+    public void onPause() {
+        resumed = false;
+        refreshAdminNotice();
+        super.onPause();
+    }
+
+    /**
+     * Asks the signed-in page who it is and, when needed, has it vouch for this phone's key (the ID token never leaves
+     * the page). A page with nobody signed in forgets the phone, but only on the way out: on the way in it may still
+     * be loading.
+     */
+    private void refreshAdminNotice() {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) return;
+        String url = webView.getUrl();
+        if (url == null || !APP_LINK_HOST.equalsIgnoreCase(Uri.parse(url).getHost())) return;
+        final boolean leaving = !resumed;
+        webView.evaluateJavascript("(function(){var n=window.__nativeData;if(!n)return '';var a=n.who().account;return (a&&a.uid)||''})()", (value) -> {
+            Context app = getApplicationContext();
+            String account = AdminLiveLogic.account(value == null ? null : value.replace("\"", ""));
+            if (account.isEmpty()) {
+                if (leaving) AdminLiveNotice.forget(app);
+                return;
+            }
+            if (AdminLiveNotice.needsEnrollment(app, account)) {
+                // Another person than the last one: nothing of theirs stays.
+                if (AdminLiveNotice.needsOtherDevice(app, account)) AdminLiveNotice.forget(app);
+                String[] device = AdminLiveNotice.device(app);
+                // The id is a UUID and the key is hex, both made here: safe to place in the script.
+                webView.evaluateJavascript("(function(){var n=window.__nativeData;if(!n)return;n.idToken().then(function(t){if(!t)return;"
+                    + "fetch('/api/admin-live/enroll',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},"
+                    + "body:JSON.stringify({deviceId:'" + device[0] + "',deviceKey:'" + device[1] + "'})})})})()", null);
+                AdminLiveNotice.enrolling(app, account);
+            }
+            askForNotifications();
+            if (!leaving) AdminLiveNotice.reshow(app);
+            // Enrolment is on its way: read a moment later.
+            webView.postDelayed(() -> new Thread(() -> AdminLiveNotice.refresh(app)).start(), 3000);
+        });
+    }
+
+    /** Android 13+: asked once, only when a manager is signed in and the app is on screen. */
+    private void askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33 || !resumed
+            || ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            || getPreferences(MODE_PRIVATE).getBoolean("askedNotifications", false)) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
+        ActivityCompat.requestPermissions(this, new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS_REQUEST);
     }
 
     @Override

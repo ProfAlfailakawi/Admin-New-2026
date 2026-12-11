@@ -1,76 +1,165 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ADMIN_EMAILS, ADMIN_UIDS, alertDelta, applyDelta, contentFor, isLiveToken, liveEventKey, liveRoleFor, planLiveSends, reportedCounts, type LiveTokenRecord } from '../lib/adminLivePush';
+import {
+  ADMIN_EMAILS, ADMIN_UIDS, contentFor, eligibleKeys, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs,
+  planLiveSends, readConversations, readSiteOrders, type LiveTokenRecord, type QueueReading,
+} from '../lib/adminLivePush';
+import { buildNativeSnapshot } from '../native/nativeData';
+import { vi } from 'vitest';
+
+vi.mock('../firebase', () => ({ auth: {} }));
 
 const NOW = Date.UTC(2026, 11, 9, 12);
-const rec = (over: Partial<LiveTokenRecord>): LiveTokenRecord => ({ token: 'ab'.repeat(40), kind: 'activity', role: 'admin', email: 'a@x.com', active: true, updatedAtMs: NOW, ...over });
+const MIN = 60_000;
+const GRACE = 10 * MIN;
+const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
+const rec = (over: Partial<LiveTokenRecord>): LiveTokenRecord => ({ token: 'ab'.repeat(40), kind: 'activity', role: 'admin', email: 'a@x.com', deviceId: 'phone-1', updatedAtMs: NOW, ...over });
+const queue = (orders: number[] = [], conversations: number[] = [], ordersToday = 0): QueueReading => ({
+  orders: orders.map((m, i) => ({ key: `o:${i}:${m}`, sinceMs: NOW - m * MIN })),
+  conversations: conversations.map((m, i) => ({ key: `c:${i}:${m}`, sinceMs: NOW - m * MIN })),
+  ordersToday,
+});
 
-describe('admin Live Activity push', () => {
-  it('alerts move the counts once, never below zero', () => {
-    expect(alertDelta('payment_pending_immediate')).toEqual({ pending: 1 });
-    expect(alertDelta('payment_paid')).toEqual({ pending: -1 });
-    expect(alertDelta('whatsapp_support')).toEqual({ support: 1 });
-    expect(alertDelta('daily_summary')).toBeNull();
-    expect(applyDelta({ pending: 0, support: 0 }, { pending: -1 })).toEqual({ pending: 0, support: 0 });
+const ORDERS = [
+  { id: 'ORD-1', status: 'pending', date: ago(40) },
+  { id: 'ORD-2', status: 'تم الدفع', date: ago(30) },
+  { id: 'ORD-3', status: 'ملغي', date: ago(20) },
+  { id: 'ORD-4', status: 'pending', isConvertedToInvoice: true, date: ago(20) },
+  { id: 'ORD-5', status: 'pending', date: ago(5) },
+  { id: 'ORD-6', status: 'failed', date: ago(5) },
+  { id: 'ORD-7', status: 'pending', isDeleted: true, date: ago(5) },
+];
+
+describe('counting from the source', () => {
+  it('counts exactly what the page calls waiting for payment', () => {
+    const { waiting, today } = readSiteOrders(ORDERS, NOW);
+    expect(waiting).toHaveLength(2);
+    // The app's own rule (AdminLogic.pendingOrders: state "pending", not converted) on the same records.
+    const page = buildNativeSnapshot({ orders: ORDERS.filter((o) => !o.isDeleted), products: [] }, 'admin', null);
+    expect(page.orders.filter((o) => o.state === 'pending' && !o.converted)).toHaveLength(waiting.length);
+    // Today: everything placed today but the cancelled and the deleted.
+    expect(today).toBe(5);
   });
 
-  it('a partner never sees the WhatsApp count', () => {
-    expect(contentFor({ pending: 2, support: 3 }, 'partner')).toEqual({ pending: 2, phase: 'queue' });
-    expect(contentFor({ pending: 0, support: 3 }, 'partner')).toBeNull();
-    expect(contentFor({ pending: 0, support: 3 }, 'admin')).toEqual({ pending: 0, support: 3, phase: 'queue' });
+  it('merges the newest orders documents over the mirror as the page does', () => {
+    const merged = mergeSiteOrders(
+      [{ id: 'A', status: 'pending', note: 'kept' }, { id: 'B', status: 'pending' }],
+      [{ id: 'A', status: 'تم الدفع', date: ago(1) }, { id: 'C', status: 'pending', date: ago(1) }, { id: 'OLD', status: 'pending', date: ago(999) }],
+      NOW - 60 * MIN,
+    );
+    expect(merged.map((o) => `${o.id}:${o.status}`)).toEqual(['A:تم الدفع', 'B:pending', 'C:pending']);
+    expect(merged[0].note).toBe('kept');
   });
 
-  it('reports set the baseline only when they carry counts', () => {
-    expect(reportedCounts({ pending: 3, support: 1 }, { pending: 0, support: 0 })).toEqual({ pending: 3, support: 1 });
-    expect(reportedCounts({ pending: 3 }, { pending: 0, support: 5 })).toEqual({ pending: 3, support: 5 });
-    expect(reportedCounts({}, { pending: 0, support: 0 })).toBeNull();
-    expect(reportedCounts({ pending: -1 }, { pending: 0, support: 0 })).toBeNull();
+  it('only conversations that need a person, with how long they have waited', () => {
+    const waiting = readConversations([{ id: '96550000000', status: 'needs_support', supportRequestedAt: ago(7) }, { id: 'x', status: 'open' }], NOW);
+    expect(waiting).toHaveLength(1);
+    expect(waiting[0].sinceMs).toBe(NOW - 7 * MIN);
+    expect(waiting[0].key).not.toContain('96550000000');
+  });
+
+  it('the role decides what is on the card: a partner sees site orders only', () => {
+    const q = queue([12], [45], 4);
+    expect(contentFor(q, 'admin', NOW)).toMatchObject({ pending: 1, support: 1, level: 2, today: 4, phase: 'queue' });
+    const partner = contentFor(q, 'partner', NOW)!;
+    expect(partner).toMatchObject({ pending: 1, level: 1 });
+    expect(Object.keys(partner)).not.toContain('support');
+    expect(Object.keys(partner)).not.toContain('today');
+    expect(contentFor(queue([], [3]), 'partner', NOW)).toBeNull();
+  });
+});
+
+describe('what is new', () => {
+  it('an unpaid order starts nothing until the alerts consider it unpaid', () => {
+    const q = queue([1, 11], [0]);
+    expect(eligibleKeys(q, NOW, GRACE)).toEqual({ orders: ['o:1:11'], conversations: ['c:0:0'] });
+    expect([...newKeys(q, ['o:1:11'], NOW, GRACE)]).toEqual(['c:0:0']);
+    // The very first run: what has waited for days is not news.
+    expect([...newKeys(queue([5000, 11]), null, NOW, GRACE)]).toEqual(['o:1:11']);
+  });
+});
+
+describe('what is pushed', () => {
+  const fresh = (q: QueueReading) => new Set([...q.orders, ...q.conversations].map((w) => w.key));
+
+  it('updates a card only when it changed, repeats it before it goes stale, and ends it with «clear»', () => {
+    const q = queue([12]);
+    const [first] = planLiveSends([rec({})], q, fresh(q), NOW);
+    expect(first.priority).toBe(10);
+    expect(first.payload.aps).toMatchObject({ event: 'update', 'stale-date': NOW / 1000 + 45 * 60, 'relevance-score': 50 });
+    expect(first.payload.aps.alert).toBeUndefined();
+
+    const same = rec({ lastHash: first.hash, lastPushAtMs: NOW });
+    expect(planLiveSends([same], q, new Set(), NOW + 10 * MIN)).toEqual([]);
+    const [beat] = planLiveSends([same], q, new Set(), NOW + 26 * MIN);
+    expect(beat.priority).toBe(5);
+
+    const [end] = planLiveSends([same], queue(), new Set(), NOW);
+    expect(end.endsToken).toBe(true);
+    expect(end.payload.aps).toMatchObject({ event: 'end', 'dismissal-date': NOW / 1000 + 300, 'content-state': { pending: 0, support: 0, phase: 'clear' } });
+  });
+
+  it('a card unchanged for two hours is never left to go stale', () => {
+    let card = rec({});
+    const q = queue([1000]);
+    let lastPush = NOW;
+    for (let at = NOW; at <= NOW + 120 * MIN; at = nextWakeAtMs([card], q, at, GRACE)) {
+      const [send] = planLiveSends([card], q, new Set(), at);
+      if (send) {
+        expect(at - lastPush).toBeLessThan(45 * MIN);
+        lastPush = at;
+        card = { ...card, lastHash: send.hash, lastPushAtMs: at };
+      }
+    }
+    expect(NOW + 120 * MIN - lastPush).toBeLessThan(45 * MIN);
+  });
+
+  it('starts on every phone of the person that has no card, once, with generic words', () => {
+    const start = (deviceId: string, token: string) => rec({ kind: 'start', deviceId, token: token.repeat(40) });
+    const q = queue([12]);
+    const two = planLiveSends([start('phone-1', 'cd'), start('phone-2', 'ef')], q, fresh(q), NOW);
+    expect(two.map((s) => s.kind)).toEqual(['start', 'start']);
+    expect(two[0].payload.aps).toMatchObject({ 'attributes-type': 'AdminLiveAttributes', attributes: { identity: { role: 'admin' } }, alert: { body: 'طلب جديد ينتظر الدفع' } });
+    // A card on one phone does not stop the other from getting one.
+    const mixed = planLiveSends([start('phone-1', 'cd'), start('phone-2', 'ef'), rec({ deviceId: 'phone-1' })], q, fresh(q), NOW);
+    expect(mixed.map((s) => `${s.kind}:${s.token.slice(0, 2)}`).sort()).toEqual(['activity:ab', 'start:ef']);
+    // Nothing new, or a start that is cooling down: no start.
+    expect(planLiveSends([start('phone-1', 'cd')], q, new Set(), NOW)).toEqual([]);
+    expect(planLiveSends([{ ...start('phone-1', 'cd'), lastStartAtMs: NOW - 5 * MIN }], q, fresh(q), NOW)).toEqual([]);
+  });
+
+  it('nothing on the Lock Screen but counts, an age and the day’s number', () => {
+    const q = queue([12], [3], 2);
+    const [send] = planLiveSends([rec({})], q, fresh(q), NOW);
+    expect(Object.keys(send.payload.aps['content-state'] as object).sort()).toEqual(['level', 'pending', 'phase', 'since', 'support', 'today']);
+  });
+
+  it('old tokens are skipped', () => {
+    const q = queue([12]);
+    expect(planLiveSends([rec({ updatedAtMs: NOW - 13 * 3600 * 1000 })], q, fresh(q), NOW)).toEqual([]);
+    // A phone's push-to-start token outlives a night away from the app.
+    expect(planLiveSends([rec({ kind: 'start', updatedAtMs: NOW - 48 * 3600 * 1000 })], q, fresh(q), NOW)).toHaveLength(1);
     expect(isLiveToken('zz')).toBe(false);
   });
+});
 
-  it('a running card is updated, then ended with «clear»; content is counts only', () => {
-    const [u] = planLiveSends([rec({})], { pending: 2, support: 0 }, { pending: 1 }, NOW);
-    expect(u.kind).toBe('activity');
-    expect((u.payload.aps as any).event).toBe('update');
-    expect(Object.keys((u.payload.aps as any)['content-state']).sort()).toEqual(['pending', 'phase', 'support']);
-    expect((u.payload.aps as any).alert).toBeUndefined();
-    const [e] = planLiveSends([rec({})], { pending: 0, support: 0 }, { pending: -1 }, NOW);
-    expect((e.payload.aps as any).event).toBe('end');
-    expect(e.kind === 'activity' && e.endsToken).toBe(true);
+describe('the Swift side of the contract', () => {
+  // apple/NativeTests decodes this very file: change a field on one side and one of the two tests fails.
+  it('the file the Swift test decodes is what the server sends', () => {
+    const contract = JSON.parse(readFileSync(new URL('../../apple/NativeTests/Tests/NativeCoreTests/admin-live-contract.json', import.meta.url), 'utf8'));
+    const q = queue([12], [3], 4);
+    expect(contract.admin).toEqual(contentFor(q, 'admin', NOW));
+    expect(contract.partner).toEqual(contentFor(q, 'partner', NOW));
+    expect(contract.clear).toEqual(planLiveSends([rec({})], queue(), new Set(), NOW)[0].payload.aps['content-state']);
   });
+});
 
-  it('push-to-start only for new work, only where no card runs, with generic words', () => {
-    const start = rec({ kind: 'start', token: 'cd'.repeat(40) });
-    const [s] = planLiveSends([start], { pending: 1, support: 0 }, { pending: 1 }, NOW);
-    expect(s.kind).toBe('start');
-    const aps = s.payload.aps as any;
-    expect(aps['attributes-type']).toBe('AdminLiveAttributes');
-    expect(aps.attributes).toEqual({ identity: { role: 'admin' } });
-    expect(aps.alert.body).toBe('طلب جديد ينتظر الدفع');
-    expect(planLiveSends([start], { pending: 0, support: 0 }, { pending: -1 }, NOW)).toEqual([]);
-    // Same person already has a card: only that card is updated.
-    const both = planLiveSends([start, rec({})], { pending: 1, support: 0 }, { pending: 1 }, NOW);
-    expect(both.map(x => x.kind)).toEqual(['activity']);
-    // A WhatsApp alert never reaches a partner; old tokens are skipped.
-    expect(planLiveSends([rec({ role: 'partner' })], { pending: 0, support: 1 }, { support: 1 }, NOW)).toEqual([]);
-    expect(planLiveSends([rec({ updatedAtMs: NOW - 13 * 3600 * 1000 })], { pending: 1, support: 0 }, { pending: 1 }, NOW)).toEqual([]);
-  });
-
-  it('the role comes from the verified account, as firestore.rules isAdmin', () => {
+describe('roles', () => {
+  it('come from the verified account, as firestore.rules isAdmin', () => {
     expect(liveRoleFor({ uid: '2KVrKwyvmVaKQYc9iiw87xoztrA3' })).toBe('admin');
     expect(liveRoleFor({ uid: 'x', email: 'volcanokw@gmail.com' })).toBe('admin');
     expect(liveRoleFor({ uid: 'x', email: 'partner@example.com' })).toBe('partner');
     expect(liveRoleFor({})).toBe('partner');
-  });
-
-  it('one order counts once, whichever path announced it', () => {
-    const a = liveEventKey('payment_pending_immediate', 'safe-worker-payment-pending-immediate-ORD-1', '/?invoice=ORD-1');
-    const b = liveEventKey('payment_pending_immediate', 'safe-worker-payment-pending-immediate-ORD-1@202612091200', 'https://admin.alturathkw.shop/?order=ORD-1');
-    const c = liveEventKey('payment_pending_immediate', 'manual-smart-alert-123', '/?order=ORD-1');
-    expect(a).toBe(b);
-    expect(c).toBe(a);
-    expect(liveEventKey('payment_paid', 'x', '/?order=ORD-1')).not.toBe(a);
-    expect(liveEventKey('whatsapp_support', 'wa-9@202612091200')).toBe('whatsapp_support:wa-9');
   });
 
   it('the admin list is exactly firestore.rules isAdmin(), and the Live Activity data is admin-only there', () => {

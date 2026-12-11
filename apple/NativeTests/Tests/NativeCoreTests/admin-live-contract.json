@@ -1,0 +1,5 @@
+{
+  "admin": { "pending": 1, "support": 1, "phase": "queue", "since": 818509680, "level": 1, "today": 4 },
+  "partner": { "pending": 1, "phase": "queue", "since": 818509680, "level": 1 },
+  "clear": { "pending": 0, "support": 0, "phase": "clear" }
+}

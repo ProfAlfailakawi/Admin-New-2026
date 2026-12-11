@@ -35,6 +35,8 @@ export type HttpTaskInput = {
   url: string;
   body: unknown;
   scheduleAtMs: number;
+  /** When set, Cloud Tasks signs the call as this account (OIDC) and the handler checks it. */
+  oidcServiceAccount?: string;
 };
 
 /**
@@ -60,6 +62,7 @@ export async function createHttpTask(
           url: input.url,
           headers: { "Content-Type": "application/json" },
           body: Buffer.from(JSON.stringify(input.body)).toString("base64"),
+          ...(input.oidcServiceAccount ? { oidcToken: { serviceAccountEmail: input.oidcServiceAccount, audience: input.url } } : {}),
         },
       },
     }),

@@ -16,6 +16,9 @@ final class AdminCompanion {
     private var lastSignature = ""
     private var lastPending: Int?
     private var lastRole: String?
+    private var lastSince: Date?
+    private var lastToday: Int?
+    private var lastAccount: String?
 
     /// The quick actions: the screens the native shell has, first, then the rest in the page's order.
     nonisolated static func prioritized(_ list: [ShellNavItem]) -> [ShellNavItem] {
@@ -39,6 +42,10 @@ final class AdminCompanion {
         }
         lastPending = AdminLogic.pendingOrders(s).count
         lastRole = role.rawValue
+        let waiting = AdminLogic.pendingOrders(s)
+        lastSince = waiting.compactMap(\.when).filter { $0 <= now }.min()
+        lastToday = role == .admin ? s.orders.filter { $0.state != "cancelled" && AdminLogic.Period.today.contains($0.when, now: now) }.count : nil
+        lastAccount = account.uid
         syncLive()
         indexSpotlight(s)
     }
@@ -48,7 +55,8 @@ final class AdminCompanion {
         guard let pending = lastPending else { return }
         // An admin's inbox is not read yet (a cold start): an empty site queue alone must not end a running activity with a false «nothing waits».
         if lastRole == "admin", waNeedsSupport == nil, pending == 0 { return }
-        AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waNeedsSupport : nil, role: lastRole)
+        AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waNeedsSupport : nil, role: lastRole,
+                              since: lastSince, today: lastToday, account: lastAccount)
     }
 
     /// The WhatsApp inbox count (admin only), for the widget.
@@ -76,7 +84,7 @@ final class AdminCompanion {
     /// Signed out (or another account): nothing of the last person remains outside the app.
     func forget() {
         AdminLive.shared.forget()
-        lastPending = nil; lastRole = nil
+        lastPending = nil; lastRole = nil; lastSince = nil; lastToday = nil; lastAccount = nil
         AdminShared.clear()
         lastSignature = ""
         waNeedsSupport = nil
