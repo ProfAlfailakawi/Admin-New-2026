@@ -16,6 +16,6 @@ final class WhatsAppData: ObservableObject {
         await list.load(key: "wa-conversations", store: native.store, force: force) { [native] in
             try await native.api.get("/api/whatsapp/conversations", query: ["limit": "100"])
         }
-        if let all = list.value?.conversations { AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all)) }
+        if let all = list.value?.conversations { AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all), onCard: WALogic.cardSupportCount(all)) }
     }
 }

@@ -12,6 +12,7 @@ import { computeAddonQuantity, computeAddonRevenue, computeInvoiceItemBasePrice,
 import { arLabel } from '../lib/arabicLabels';
 import { isHiddenAsDeleted } from '../lib/invoiceDeletion';
 import { isPaidStatus, isFailedStatus, isCancelledStatus } from '../lib/status-utils';
+import { recordState } from '../lib/recordState';
 
 export type NativeRole = 'admin' | 'partner';
 
@@ -98,14 +99,6 @@ function addressText(r: any): string {
   return parts.filter(([, v]) => v).map(([p, v]) => p + str(v)).join('، ');
 }
 
-function stateOf(r: any): NativeRecord['state'] {
-  const texts = [r?.paymentStatus, r?.payment_status, r?.status];
-  if (r?.paid === true || texts.some((t) => isPaidStatus(t))) return 'paid';
-  if (texts.some((t) => isCancelledStatus(t))) return 'cancelled';
-  if (r?.failed === true || texts.some((t) => isFailedStatus(t))) return 'failed';
-  return 'pending';
-}
-
 const DELIVERY_LABELS: Record<string, string> = { company: 'شركة', standard: 'بربح', free: 'مجاني', special: 'خاص', private: 'خاص' };
 
 /** What project() needs from the rest of the page's data, built once per snapshot. */
@@ -188,7 +181,7 @@ function zoneOf(r: any, lk: Lookup): string {
 function project(r: any, kind: NativeRecord['kind'], lk: Lookup): NativeRecord {
   const items: any[] = Array.isArray(r?.items) ? r.items : [];
   const lines = items.map((it) => projectLine(it, lk));
-  const state = stateOf(r);
+  const state = recordState(r);
   const statusText = str(r?.status);
   const splitPending = statusText.includes('تجميع القطية') || statusText === 'split_pending' || str(r?.paymentStatus) === 'split_pending';
   const needsSupplier = kind === 'order' && state === 'paid' && !r?.isConvertedToInvoice && str(r?.paymentStatus) !== 'paid'
@@ -259,7 +252,16 @@ type Source = () => { data: any; role: NativeRole | null; user: { uid: string; e
 export function publishNativeData(source: Source | null) {
   if (typeof window === 'undefined') return;
   const w = window as any;
-  if (!source) { delete w.__nativeData; return; }
+  if (!source) {
+    delete w.__nativeData;
+    // Absent data also means «still loading». `__nativeSignedOut` is true only once the sign-in check has finished
+    // and while it finds nobody.
+    auth?.authStateReady?.().then(() => {
+      if (!w.__nativeData) Object.defineProperty(w, '__nativeSignedOut', { configurable: true, get: () => !auth.currentUser });
+    }).catch(() => {});
+    return;
+  }
+  delete w.__nativeSignedOut;
   w.__nativeData = {
     version: 1,
     snapshot: () => {

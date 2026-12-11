@@ -1,0 +1,266 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it, vi } from 'vitest';
+import { createAdminLive, type ApnsResult } from '../lib/adminLiveService';
+import { assignedToAnother, claimRelease } from '../lib/waClaim';
+import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
+
+// A Firestore stand-in: no test reaches the project, APNs or WhatsApp.
+function fakeDb() {
+  const data = new Map<string, Map<string, any>>();
+  const table = (name: string) => data.get(name) ?? data.set(name, new Map()).get(name)!;
+  const ref = (name: string, id: string) => ({
+    get: async () => ({ exists: table(name).has(id), data: () => table(name).get(id) && { ...table(name).get(id) } }),
+    set: async (value: any, options?: { merge?: boolean }) => void table(name).set(id, options?.merge ? { ...table(name).get(id), ...value } : { ...value }),
+  });
+  const query = (name: string, field?: string, value?: unknown) => ({
+    where: (f: string, _op: string, v: unknown) => query(name, f, v),
+    limit: () => query(name, field, value),
+    get: async () => ({ docs: [...table(name)].filter(([, x]) => !field || x[field] === value).map(([id, x]) => ({ id, ref: ref(name, id), data: () => ({ ...x }) })) }),
+  });
+  return {
+    table,
+    collection: (name: string) => ({ doc: (id: string) => ref(name, id), where: (f: string, _op: string, v: unknown) => query(name, f, v) }),
+    runTransaction: async (run: any) => run({ get: (r: any) => r.get(), set: (r: any, v: any, o: any) => r.set(v, o) }),
+  };
+}
+
+const KEY = 'a'.repeat(64);
+const PHONE = { deviceId: 'device-0000000001', deviceKey: KEY };
+const CARD = '1'.repeat(64);
+const START = '2'.repeat(64);
+const ADMIN = { uid: 'u', email: 'volcanokw@gmail.com' };
+
+function world(start = Date.UTC(2026, 11, 9, 12)) {
+  const db = fakeDb();
+  const clock = { now: start };
+  const sent: Array<{ token: string; aps: any; priority: number }> = [];
+  const wakes: number[] = [];
+  const orders: any[] = [];
+  const replies = new Map<string, ApnsResult>();
+  let broken = false;
+  const live = createAdminLive({
+    db: () => db,
+    loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: orders, newest: [], cutoffMs: 0 }; },
+    send: async (token, payload: any, priority) => { sent.push({ token, aps: payload.aps, priority }); return replies.get(token) ?? { sent: true }; },
+    canSend: () => true,
+    allowedEmail: (email) => email.endsWith('@gmail.com'),
+    bookWake: async (at) => void wakes.push(at),
+    claimPatch: (email) => ({ mode: 'human', claimedBy: email, claimedAt: new Date(clock.now).toISOString() }),
+    graceMs: 10 * 60_000,
+    now: () => clock.now,
+  });
+  const order = (id: string, minutes: number, status = 'pending') => orders.push({ id, status, date: new Date(clock.now - minutes * 60_000).toISOString() });
+  return { db, live, clock, sent, wakes, orders, order, replies, breakReads: () => { broken = true; } };
+}
+const doc = (w: ReturnType<typeof world>, token: string) => [...w.db.table('apnsAdminLiveTokens').values()].find((d) => d.token === token);
+
+describe('enrolment and tokens', () => {
+  it('only an enrolled phone registers, with its own key', async () => {
+    const w = world();
+    expect(await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' })).toBe(403);
+    expect(await w.live.enroll(ADMIN, PHONE)).toBe(true);
+    expect(await w.live.registerCard({ ...PHONE, deviceKey: 'b'.repeat(64), token: CARD })).toBe(403);
+    expect(await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' })).toBe(200);
+    expect(doc(w, CARD)).toMatchObject({ kind: 'activity', role: 'admin', active: true });
+    // Only the hash of the key is stored.
+    expect(JSON.stringify([...w.db.table('apnsAdminLiveTokens').values()])).not.toContain(KEY);
+  });
+
+  it('an enrolment left alone for a month stops working', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    w.clock.now += 31 * 24 * 3600_000;
+    expect(await w.live.registerStart({ ...PHONE, token: START })).toBe(403);
+  });
+
+  it('an ended or dead card token is never made active again, whatever an app sends', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    expect(await w.live.unregisterCard({ token: CARD, activityId: 'A' })).toBe(true);
+    expect(await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' })).toBe(410);
+    // The old app re-sends every token it still holds with end:false.
+    await w.live.legacyReport(ADMIN, { token: CARD, kind: 'activity', end: false, pending: 3 });
+    expect(doc(w, CARD)).toMatchObject({ active: false, ended: true });
+
+    const dead = '3'.repeat(64);
+    await w.live.registerCard({ ...PHONE, token: dead, activityId: 'B' });
+    w.replies.set(dead, { sent: false, dead: true });
+    w.order('ORD-1', 20);
+    await w.live.dispatch();
+    expect(doc(w, dead)).toMatchObject({ active: false, dead: true });
+    await w.live.legacyReport(ADMIN, { token: dead, kind: 'activity', end: false });
+    expect(doc(w, dead)!.active).toBe(false);
+  });
+
+  it('stopping creates nothing for a token it never saw', async () => {
+    const w = world();
+    expect(await w.live.unregisterCard({ token: CARD })).toBe(false);
+    expect(await w.live.removeStart({ token: START })).toBe(false);
+    expect(w.db.table('apnsAdminLiveTokens').size).toBe(0);
+  });
+
+  it('signing out takes the phone and all it registered', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    expect(await w.live.unenroll(PHONE)).toBe(true);
+    expect([...w.db.table('apnsAdminLiveTokens').values()].some((d) => d.active)).toBe(false);
+    expect(await w.live.registerStart({ ...PHONE, token: START })).toBe(403);
+  });
+});
+
+describe('dispatch', () => {
+  it('counts from the stored data: push-to-start, update, then end', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    expect(w.sent.map((s) => [s.token, s.aps.event])).toEqual([[START, 'start']]);
+
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.order('ORD-2', 12);
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: CARD, priority: 10, aps: { event: 'update', 'content-state': { pending: 2, today: 2 } } });
+
+    // The same data again moves nothing: nothing accumulates.
+    const before = w.sent.length;
+    await w.live.dispatch();
+    expect(w.sent.length).toBe(before);
+    expect(w.wakes.at(-1)).toBeGreaterThan(w.clock.now);
+
+    for (const o of w.orders) o.status = 'ملغي';
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(w.sent.at(-1)!.aps).toMatchObject({ event: 'end', 'content-state': { phase: 'clear' } });
+    expect(doc(w, CARD)).toMatchObject({ active: false, ended: true });
+  });
+
+  it('a failed read ends no card', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.breakReads();
+    await expect(w.live.dispatch()).rejects.toThrow('read failed');
+    expect(w.sent).toEqual([]);
+  });
+});
+
+describe('«استلمت المحادثة»', () => {
+  const waiting = (w: ReturnType<typeof world>, id: string, at: string, extra: object = {}) =>
+    w.db.table('whatsappConversations').set(id, { status: 'needs_support', supportRequestedAt: at, ...extra });
+
+  it('claim, back to the bot, handoff again, then another account replies: never locked out', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    waiting(w, 'one', '2026-12-09T10:00:00Z', { mode: 'human' });
+    const conv = () => w.db.table('whatsappConversations').get('one');
+    // As waUpsertConversation applies a patch.
+    const upsert = (patch: { mode?: string; status?: string }) => w.db.table('whatsappConversations').set('one', { ...conv(), ...patch, ...claimRelease(patch) });
+
+    expect((await w.live.claim(PHONE)).claimed).toBe(true);
+    expect(conv()).toMatchObject({ status: 'needs_support', claimedBy: 'volcanokw@gmail.com' });
+    expect(conv().assignedTo).toBeUndefined();
+    expect(assignedToAnother(conv(), 'partner@gmail.com')).toBe(false);
+    expect((await w.live.stateFor(PHONE))!.state.phase).toBe('clear');
+    expect((await w.live.claim(PHONE)).claimed).toBe(false);
+
+    upsert({ mode: 'bot', status: 'open' });
+    expect(conv().claimedBy).toBe('');
+    upsert({ mode: 'human', status: 'needs_support' });
+    expect(assignedToAnother(conv(), 'partner@gmail.com')).toBe(false);
+    expect((await w.live.stateFor(PHONE))!.state).toMatchObject({ support: 1 });
+    // A closed conversation drops its claim too; a reply (status open) keeps it.
+    expect(claimRelease({ status: 'closed' })).toEqual({ claimedBy: '', claimedAt: '' });
+    expect(claimRelease({ mode: 'human', status: 'open' })).toEqual({});
+  });
+
+  it('skips a conversation known only by a business-scoped id', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    waiting(w, 'bsuid:abc', '2026-12-09T09:00:00Z', { identityType: 'business_scoped_user_id' });
+    waiting(w, 'real', '2026-12-09T10:00:00Z');
+    await w.live.claim(PHONE);
+    expect(w.db.table('whatsappConversations').get('real').claimedBy).toBe('volcanokw@gmail.com');
+    expect(w.db.table('whatsappConversations').get('bsuid:abc').claimedBy).toBeUndefined();
+  });
+
+  it('the enrolled manager takes the one that waited longest and is nobody else’s', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    waiting(w, 'newer', '2026-12-09T11:00:00Z');
+    waiting(w, 'taken', '2026-12-09T09:00:00Z', { assignedTo: 'someone@gmail.com' });
+    waiting(w, 'oldest', '2026-12-09T10:00:00Z');
+    expect(await w.live.claim(PHONE)).toEqual({ status: 200, claimed: true });
+    expect(w.db.table('whatsappConversations').get('oldest')).toMatchObject({ status: 'needs_support', mode: 'human', claimedBy: 'volcanokw@gmail.com' });
+    expect(w.db.table('whatsappConversations').get('newer').status).toBe('needs_support');
+  });
+
+  it('a partner’s phone and a wrong key take nothing', async () => {
+    const w = world();
+    await w.live.enroll({ uid: 'p', email: 'partner@gmail.com' }, PHONE);
+    waiting(w, 'one', '2026-12-09T10:00:00Z');
+    expect(await w.live.claim(PHONE)).toEqual({ status: 403, claimed: false });
+    expect(await w.live.claim({ ...PHONE, deviceKey: 'c'.repeat(64) })).toEqual({ status: 403, claimed: false });
+    expect(w.db.table('whatsappConversations').get('one').status).toBe('needs_support');
+  });
+
+  it('the Android notification reads the same counts for the phone’s role', async () => {
+    const w = world();
+    await w.live.enroll({ uid: 'p', email: 'partner@gmail.com' }, PHONE);
+    w.order('ORD-1', 3);
+    waiting(w, 'one', '2026-12-09T10:00:00Z');
+    expect((await w.live.stateFor(PHONE))!.state).toMatchObject({ pending: 1, phase: 'queue' });
+    expect(await w.live.stateFor({ ...PHONE, deviceKey: 'c'.repeat(64) })).toBeNull();
+  });
+});
+
+describe('wake-ups', () => {
+  const claims = { email: 't@p.iam.gserviceaccount.com', email_verified: true, aud: 'https://admin.alturathkw.shop/api/admin-live/heartbeat' };
+
+  it('only the dedicated account, on this service’s own address', async () => {
+    expect(triggerClaimsAllowed(claims, claims.email, 'admin.alturathkw.shop')).toBe(true);
+    expect(triggerClaimsAllowed({ ...claims, email: 'x@p.iam.gserviceaccount.com' }, claims.email, 'admin.alturathkw.shop')).toBe(false);
+    expect(triggerClaimsAllowed({ ...claims, aud: 'https://evil.example/' }, claims.email, 'admin.alturathkw.shop')).toBe(false);
+    const status: number[] = [];
+    const next = vi.fn();
+    const res = { status: (code: number) => { status.push(code); return { end: () => {} }; } };
+    const auth = liveTriggerAuth({ serviceAccount: () => claims.email, audienceHosts: () => 'admin.alturathkw.shop', verify: async (t) => { if (t !== 'good') throw new Error(); return claims; } });
+    await auth({ headers: {} }, res, next);
+    await auth({ headers: { authorization: 'Bearer forged' } }, res, next);
+    expect(status).toEqual([401, 401]);
+    await auth({ headers: { authorization: 'Bearer good' } }, res, next);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('runs are spaced and none is lost', async () => {
+    let time = 0;
+    const run = vi.fn(async () => {});
+    const spaced = spacedRunner(run, 5_000, () => time, async (ms) => { time += ms; });
+    await Promise.all([spaced(), spaced(), spaced()]);
+    await spaced();
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('the alert path does not wait for the card, and a claim is wired to the shared rules', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).not.toMatch(/await live\b/);
+    expect(server).toMatch(/\.\.\.claimRelease\(patch\),/);
+    expect(server).toMatch(/if \(assignedToAnother\(conversationBeforeReply,/);
+    expect(server).not.toMatch(/claimPatch[\s\S]{0,300}(assignedTo|lastMessageAt):/);
+  });
+
+  it('the server routes keep their guards', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).toMatch(/app\.post\(\["\/api\/admin-live\/events", "\/api\/admin-live\/heartbeat"\], liveTriggerOnly,/);
+    expect(server).toMatch(/liveRoute\("\/api\/admin-live\/enroll"[\s\S]{0,120}liveIdentity\(req\)/);
+  });
+
+  it('the setup script targets the container that runs the server and adds no scheduler or paid setting', () => {
+    const script = readFileSync(new URL('../../scripts/setup-admin-live-events.sh', import.meta.url), 'utf8');
+    expect(script).not.toMatch(/gcloud scheduler|min-instances|no-cpu-throttling|run services update/);
+    expect(script).toContain('admin-live-trigger');
+  });
+});

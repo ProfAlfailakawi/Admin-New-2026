@@ -1,5 +1,8 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
-import { alertDelta, applyDelta, isLiveKind, isLiveRole, isLiveToken, liveEventKey, liveRoleFor, MAX_APPLIED_EVENTS, planLiveSends, reportedCounts, type LiveTokenRecord, type QueueCounts } from './src/lib/adminLivePush.ts';
+import { createAdminLive } from './src/lib/adminLiveService.ts';
+import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
+import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
+import { OAuth2Client } from 'google-auth-library';
 import { inheritPushRecipientEmail } from './src/lib/pushRecipientIdentity.ts';
 import { isCachedVersionStale, shouldApplyCachedVersion } from './src/lib/cacheFreshness.ts';
 import { isTransientApnsFailure, mergeApnsIntoPushResult, settleWithin, type ApnsFanOutOutcome } from './src/lib/apnsDelivery.ts';
@@ -2629,6 +2632,7 @@ async function waUpsertConversation(phone: string, patch: any = {}) {
     humanLastReplyAt: patch.humanLastReplyAt,
     autoResumeAt: patch.autoResumeAt,
     botAutoResumedAt: patch.botAutoResumedAt,
+    ...claimRelease(patch),
   });
   try {
     const snap = await ref.get();
@@ -6650,6 +6654,9 @@ app.post("/api/whatsapp/restart-bridge", async (_req, res) => {
 });
 
 
+// When this instance last recorded a claim (the inbox's delta poll above).
+let waLastClaimAt = "";
+
 app.get("/api/whatsapp/conversations", async (req, res) => {
   try {
     if (!db || !firebaseInitialized) return res.status(503).json({ success: false, error: "Firestore Admin is not ready" });
@@ -6664,6 +6671,13 @@ app.get("/api/whatsapp/conversations", async (req, res) => {
     ref = ref.orderBy("lastMessageAt", "desc").limit(Math.min(100, Math.max(10, Number(req.query.limit || 50))));
     const snap = await ref.get();
     let items = snap.docs.map((d: any) => ({ id: d.id, ...(d.data() || {}) }));
+    // A claim moves no lastMessageAt. This instance remembers its last one, so the extra read happens only then; the
+    // inbox's full refresh covers a restart.
+    if (sinceValid && waLastClaimAt > since && Date.now() - new Date(waLastClaimAt).getTime() < 11 * 60 * 1000) {
+      const claimed = await db.collection("whatsappConversations").where("claimedAt", ">", since).limit(20).get();
+      const known = new Set(items.map((x: any) => x.id));
+      items = items.concat(claimed.docs.filter((d: any) => !known.has(d.id)).map((d: any) => ({ id: d.id, ...(d.data() || {}) })));
+    }
     if (status && status !== "all") items = items.filter((x: any) => x.status === status || x.mode === status);
     res.json({ success: true, conversations: items, delta: sinceValid });
   } catch (error: any) {
@@ -6694,7 +6708,7 @@ app.post("/api/whatsapp/conversations/:phone/reply", async (req, res) => {
     if (!phone || !text) return res.status(400).json({ success: false, error: "Missing phone or text" });
     const conversationBeforeReply = await waGetConversation(phone);
     if (conversationBeforeReply?.identityType === "business_scoped_user_id") return res.status(409).json({ success: false, error: "This BSUID conversation is recorded for handoff; sending by BSUID is not enabled" });
-    if (conversationBeforeReply?.mode === "human" && conversationBeforeReply?.assignedTo && String(conversationBeforeReply.assignedTo).toLowerCase() !== String((req as any).waConsoleUser?.email || "").toLowerCase()) {
+    if (assignedToAnother(conversationBeforeReply, (req as any).waConsoleUser?.email)) {
       return res.status(409).json({ success: false, error: "Conversation is assigned to another staff member" });
     }
     const cancelledBotReplies = await waCancelPendingBotOutbox(phone, "human_reply_started");
@@ -8880,38 +8894,79 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     }
   });
 
-  // iPhone app's Live Activity: the push-to-start token or a card's own token, and the counts the app last read (baseline).
-  // Signed-in, allow-listed recipients only (Firebase ID token in Authorization: Bearer, as the native screens send it).
-  app.post("/api/push/live-token", async (req, res) => {
-    try {
-      const header = String(req.headers?.authorization || "");
-      const idToken = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
-      if (!idToken) return res.status(401).json({ error: "sign in" });
-      const decoded: any = await admin.auth().verifyIdToken(idToken).catch(() => null);
-      const email = String(decoded?.email || "").trim().toLowerCase();
-      if (!decoded || !ALLOWED_PUSH_RECIPIENT_EMAILS.has(email)) return res.status(403).json({ error: "recipient not allowed" });
+  // ── The admin Live Activity (src/lib/adminLiveService.ts) ──────────────────────────────────────────────
+  // A signed-in, allow-listed person (Firebase ID token in Authorization: Bearer), or null.
+  const liveIdentity = async (req: any): Promise<{ uid: string; email: string } | null> => {
+    const header = String(req.headers?.authorization || "");
+    const idToken = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    if (!idToken) return null;
+    const decoded: any = await admin.auth().verifyIdToken(idToken).catch(() => null);
+    const email = String(decoded?.email || "").trim().toLowerCase();
+    return decoded && ALLOWED_PUSH_RECIPIENT_EMAILS.has(email) ? { uid: String(decoded.uid || ""), email } : null;
+  };
+  const liveRoute = (path: string, handle: (req: any, res: any) => Promise<unknown>) =>
+    app.post(path, async (req, res) => {
+      res.setHeader("Cache-Control", "no-store");
       if (!db) return res.status(503).json({ error: "unavailable" });
-      const { token, kind, end } = req.body || {};
-      if (!isLiveToken(token) || !isLiveKind(kind)) return res.status(400).json({ error: "invalid" });
-      // The role comes from the verified account (as firestore.rules isAdmin), never from the body.
-      const role = liveRoleFor({ uid: decoded.uid, email: decoded.email });
-      const id = crypto.createHash("sha256").update(token).digest("hex").slice(0, 40);
-      await db.collection("apnsAdminLiveTokens").doc(id).set({
-        token, kind, role, email, active: end !== true, updatedAtMs: Date.now(),
-        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      }, { merge: true });
-      const queueRef = db.collection("adminLive").doc("queue");
-      const previous = (await queueRef.get()).data() || {};
-      const counts = reportedCounts(req.body, { pending: Number(previous.pending) || 0, support: Number(previous.support) || 0 });
-      if (counts) {
-        // Only the admin's reading sets the WhatsApp baseline; a partner's sets the orders count alone.
-        const next = role === "admin" ? counts : { pending: counts.pending };
-        await queueRef.set({ ...next, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      try {
+        await handle(req, res);
+      } catch (error: any) {
+        console.error(`${path} error:`, error?.message || error);
+        if (!res.headersSent) res.status(500).json({ error: "failed" });
       }
-      return res.json({ success: true });
+    });
+
+  // Older app builds report their tokens here, signed in. Their counts are no longer used: the server counts.
+  liveRoute("/api/push/live-token", async (req, res) => {
+    // As before: no token or one that does not verify is 401, an account that may not receive pushes is 403.
+    const idToken = /^bearer (.+)$/i.exec(String(req.headers?.authorization || ""))?.[1]?.trim();
+    if (!idToken || !(await admin.auth().verifyIdToken(idToken).catch(() => null))) return res.status(401).json({ error: "sign in" });
+    const who = await liveIdentity(req);
+    if (!who) return res.status(403).json({ error: "recipient not allowed" });
+    if (!(await adminLive.legacyReport(who, req.body))) return res.status(400).json({ error: "invalid" });
+    return res.json({ success: true });
+  });
+  // A signed-in person enrols their phone: from then on its native code registers tokens without the page.
+  liveRoute("/api/admin-live/enroll", async (req, res) => {
+    const who = await liveIdentity(req);
+    if (!who) return res.status(403).json({ error: "recipient not allowed" });
+    if (!(await adminLive.enroll(who, req.body))) return res.status(400).json({ error: "invalid" });
+    return res.json({ success: true });
+  });
+  liveRoute("/api/admin-live/unenroll", async (req, res) => { await adminLive.unenroll(req.body); res.json({ success: true }); });
+  liveRoute("/api/admin-live/register", async (req, res) => { res.status(await adminLive.registerCard(req.body)).json({}); });
+  liveRoute("/api/admin-live/unregister", async (req, res) => { await adminLive.unregisterCard(req.body); res.json({ success: true }); });
+  liveRoute("/api/admin-live/start-token", async (req, res) => { res.status(await adminLive.registerStart(req.body)).json({}); });
+  liveRoute("/api/admin-live/start-token/remove", async (req, res) => { await adminLive.removeStart(req.body); res.json({ success: true }); });
+  liveRoute("/api/admin-live/claim", async (req, res) => {
+    const outcome = await adminLive.claim(req.body);
+    if (outcome.claimed) await runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after claim:", error?.message || error));
+    res.status(outcome.status).json({ claimed: outcome.claimed });
+  });
+  liveRoute("/api/admin-live/state", async (req, res) => {
+    const reading = await adminLive.stateFor(req.body);
+    if (!reading) return res.status(403).json({ error: "not enrolled" });
+    return res.json(reading);
+  });
+  // Eventarc (every write to the stored orders and to a WhatsApp conversation) and Cloud Tasks (the next moment a
+  // card needs the server). Both sign with one dedicated account; nobody else is let in.
+  const liveTriggerOnly = liveTriggerAuth({
+    serviceAccount: () => ADMIN_LIVE_TRIGGER_SA,
+    audienceHosts: () => ADMIN_LIVE_EVENTS_HOSTS,
+    verify: async (idToken) => (await adminLiveTokenVerifier.verifyIdToken({ idToken })).getPayload(),
+  });
+  app.post(["/api/admin-live/events", "/api/admin-live/heartbeat"], liveTriggerOnly, async (req, res) => {
+    if (!String(req.headers["ce-document"] || req.headers["ce-subject"] || "").includes("whatsappConversations/")) adminLive.touchOrders();
+    try {
+      await runAdminLive();
+      return res.status(204).end();
     } catch (error: any) {
-      console.error("live-token error:", error?.message || error);
-      return res.status(500).json({ error: "failed" });
+      console.warn("[APNS LIVE] dispatch failed:", error?.message || error);
+      // Cloud Tasks gives up after its few attempts. Pub/Sub would redeliver for a day: acknowledge the event and
+      // book one later try instead.
+      if (req.path === "/api/admin-live/heartbeat") return res.status(500).end();
+      await bookAdminLiveWake(Date.now() + 5 * 60_000);
+      return res.status(204).end();
     }
   });
 
@@ -9449,11 +9504,11 @@ async function sendApnsToToken(
   });
 }
 
-// ═══ Live Activity «ما ينتظر» driven by the server (src/lib/adminLivePush.ts) ═══════════════════════════════
-// Tokens: apnsAdminLiveTokens (push-to-start and per-card tokens, reported by the signed-in app). Counts: adminLive/queue
-// (the app's last reading as the baseline, moved by each alert event once). Sent inside the request or cron run that raised
-// the alert: no timer of its own. Silent updates; a push-to-start carries one generic line only.
-function sendApnsLiveActivity(token: string, payload: unknown): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
+// ═══ Live Activity «ما ينتظر» driven by the server (src/lib/adminLiveService.ts) ════════════════════════════
+// Counted from the stored orders and conversations. Woken by the alert paths below, by Eventarc and by Cloud Tasks;
+// everything is sent inside the request that woke it (Cloud Run gives CPU only during requests): no timer.
+// Set up once with scripts/setup-admin-live-events.sh; the defaults match what that script creates.
+function sendApnsLiveActivity(token: string, payload: unknown, priority: 5 | 10 = 10): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
   const jwt = getApnsJwt();
   if (!jwt) return Promise.resolve({ sent: false, reason: "APNS_NOT_CONFIGURED" });
   const topic = process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath.admin";
@@ -9475,7 +9530,7 @@ function sendApnsLiveActivity(token: string, payload: unknown): Promise<{ sent: 
       authorization: `bearer ${jwt}`,
       "apns-topic": `${topic}.push-type.liveactivity`,
       "apns-push-type": "liveactivity",
-      "apns-priority": "10",
+      "apns-priority": String(priority),
       "apns-expiration": "0",
       "content-type": "application/json",
     });
@@ -9496,44 +9551,68 @@ function sendApnsLiveActivity(token: string, payload: unknown): Promise<{ sent: 
   });
 }
 
-async function pushAdminLiveActivities(alertType: string, eventKey: string) {
+const ADMIN_LIVE_TRIGGER_SA = String(process.env.LIVE_TRIGGER_SA || "admin-live-trigger@gen-lang-client-0200723670.iam.gserviceaccount.com");
+const ADMIN_LIVE_EVENTS_HOSTS = String(process.env.LIVE_EVENTS_HOSTS || "admin.alturathkw.shop|service-tmfwnd25wq-ey.a.run.app|service-119610604304.europe-west3.run.app");
+const ADMIN_LIVE_QUEUE = String(process.env.LIVE_HEARTBEAT_QUEUE || "projects/gen-lang-client-0200723670/locations/europe-west3/queues/admin-live-heartbeat");
+const ADMIN_LIVE_HEARTBEAT_URL = String(process.env.LIVE_HEARTBEAT_URL || "https://admin.alturathkw.shop/api/admin-live/heartbeat");
+const adminLiveTokenVerifier = new OAuth2Client();
+
+// The orders as the page holds them. Any failed read throws: a card must never say «nothing waits» because of one.
+async function loadSiteOrdersForLive() {
+  const root = db.collection("appData").doc("shared_company_data");
+  const [snap, shard, newest] = await Promise.all([
+    root.get(),
+    loadFullAppDataShard(root, "orders"),
+    db.collection("orders").orderBy("date", "desc").limit(50).get(),
+  ]);
+  if (!snap.exists) throw new Error("shared company data is missing");
+  const shared = snap.data() || {};
+  return {
+    mirror: Array.isArray(shard) && shard.length ? shard : Array.isArray(shared.orders) ? shared.orders : [],
+    newest: newest.docs.map((d: any) => ({ id: d.id, ...(d.data() || {}) })),
+    cutoffMs: new Date(shared.__adminLastAuthoritativeWriteAt || "").getTime() || 0,
+  };
+}
+
+// One wake-up per five-minute slot, so many runs book one task.
+async function bookAdminLiveWake(atMs: number) {
+  if (!process.env.K_SERVICE) return;
+  const slot = Math.ceil(atMs / 300_000) * 300_000;
   try {
-    const delta = alertDelta(alertType);
-    if (!delta || !db || !getApnsJwt()) return;
-    const queueRef = db.collection("adminLive").doc("queue");
-    const counts = await db.runTransaction(async (tx: any) => {
-      const data = (await tx.get(queueRef)).data() || {};
-      const applied: string[] = Array.isArray(data.applied) ? data.applied : [];
-      if (applied.includes(eventKey)) return null;
-      const next = applyDelta({ pending: Number(data.pending) || 0, support: Number(data.support) || 0 }, delta);
-      tx.set(queueRef, { ...next, applied: [...applied, eventKey].slice(-MAX_APPLIED_EVENTS), updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-      return next as QueueCounts;
+    await createHttpTask({
+      queuePath: ADMIN_LIVE_QUEUE,
+      taskId: crypto.createHash("sha256").update(`admin-live|${slot}`).digest("hex"),
+      url: ADMIN_LIVE_HEARTBEAT_URL,
+      body: {},
+      scheduleAtMs: slot,
+      oidcServiceAccount: ADMIN_LIVE_TRIGGER_SA,
     });
-    if (!counts) return;
-    const snap = await db.collection("apnsAdminLiveTokens").where("active", "==", true).get();
-    const records: Array<LiveTokenRecord & { ref: any }> = snap.docs.map((d: any) => {
-      const x = d.data() || {};
-      return { ref: d.ref, token: String(x.token || ""), kind: x.kind, role: x.role, email: String(x.email || ""), active: true,
-        updatedAtMs: Number(x.updatedAtMs) || 0 };
-    }).filter((r: any) => isLiveToken(r.token) && isLiveKind(r.kind) && isLiveRole(r.role) && ALLOWED_PUSH_RECIPIENT_EMAILS.has(r.email));
-    const sends = planLiveSends(records, counts, delta, Date.now());
-    const batch = db.batch();
-    let changes = 0;
-    await Promise.all(sends.map(async (send) => {
-      const result = await sendApnsLiveActivity(send.token, send.payload);
-      const record = records.find(r => r.token === send.token);
-      if (!record) return;
-      if ((!result.sent && result.dead) || (result.sent && send.kind === "activity" && send.endsToken)) {
-        batch.update(record.ref, { active: false, endedAt: admin.firestore.FieldValue.serverTimestamp() });
-        changes++;
-      } else if (!result.sent) {
-        console.warn("[APNS LIVE] send failed:", result.reason);
-      }
-    }));
-    if (changes > 0) await batch.commit();
   } catch (error: any) {
-    console.warn("[APNS LIVE] skipped:", error?.message || String(error));
+    console.warn("[APNS LIVE] could not book a wake-up:", error?.message || error);
   }
+}
+
+const adminLive = createAdminLive({
+  db: () => db,
+  loadOrders: loadSiteOrdersForLive,
+  send: sendApnsLiveActivity,
+  canSend: () => Boolean(getApnsJwt()),
+  allowedEmail: (email) => ALLOWED_PUSH_RECIPIENT_EMAILS.has(email),
+  bookWake: bookAdminLiveWake,
+  // Not `assignedTo` and not the status (src/lib/waClaim.ts); lastMessageAt stays the time of the last message.
+  claimPatch: (email) => {
+    waLastClaimAt = waNowIso();
+    return { mode: "human", claimedBy: email, claimedAt: waLastClaimAt, botPausedAt: waLastClaimAt, autoResumeAt: waHumanAutoResumeAt(), updatedAt: waLastClaimAt };
+  },
+  graceMs: PAYMENT_PENDING_GRACE_MS,
+});
+const runAdminLive = spacedRunner(() => adminLive.dispatch(), 5_000);
+
+// After an alert: the card follows the same moment. The alert (a customer reply, a payment) never waits for it; the
+// Eventarc event of the same write also runs it, inside its own request.
+function pushAdminLiveActivities() {
+  adminLive.touchOrders();
+  runAdminLive().catch((error: any) => console.warn("[APNS LIVE] skipped:", error?.message || String(error)));
 }
 
 // One APNs delivery per (event, device): the smart-alert and new-order paths can both run for the same event.
@@ -9546,9 +9625,8 @@ type ApnsAdminAlertInput = { title: string; body: string; url: string; alertType
 
 async function deliverApnsAdminAlert(input: ApnsAdminAlertInput): Promise<ApnsFanOutOutcome> {
   const outcome: ApnsFanOutOutcome = { delivered: 0, failed: 0 };
-  // The Lock Screen card «ما ينتظر» follows the same alert. It runs alongside the alert below and never
-  // blocks or alters it, but it is awaited too, for the same reason (src/lib/apnsDelivery.ts).
-  const live = pushAdminLiveActivities(input.alertType, liveEventKey(input.alertType, input.eventId, input.url));
+  // The Lock Screen card «ما ينتظر» follows the same alert, alongside it: never awaited, never blocking.
+  pushAdminLiveActivities();
   try {
     if (!db || !getApnsJwt()) return outcome;
     const snap = await db.collection("apnsAdminTokens").where("active", "==", true).get();
@@ -9594,8 +9672,6 @@ async function deliverApnsAdminAlert(input: ApnsAdminAlertInput): Promise<ApnsFa
   } catch (error: any) {
     // Never let the iPhone-app path affect the existing FCM alert pipeline.
     console.warn("[APNS ADMIN] fan-out skipped:", error?.message || String(error));
-  } finally {
-    await live;
   }
   return outcome;
 }

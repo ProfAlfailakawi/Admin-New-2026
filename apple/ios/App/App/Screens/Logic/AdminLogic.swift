@@ -569,6 +569,7 @@ struct WAConversation: Codable, Identifiable, Hashable {
     var lastMessageText: String = ""
     var lastMessageDirection: String = ""
     var lastMessageAt: String = ""
+    var claimedBy: String = ""
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -579,10 +580,13 @@ struct WAConversation: Codable, Identifiable, Hashable {
         mode = s(.mode).isEmpty ? "bot" : s(.mode); status = s(.status).isEmpty ? "open" : s(.status)
         unreadCount = (try? c.decodeIfPresent(Int.self, forKey: .unreadCount)) ?? 0
         lastMessageText = s(.lastMessageText); lastMessageDirection = s(.lastMessageDirection); lastMessageAt = s(.lastMessageAt)
+        claimedBy = s(.claimedBy)
     }
 
     var title: String { customerName.isEmpty ? phone : customerName }
     var needsSupport: Bool { status == "needs_support" }
+    /// Waiting on the Live Activity: nobody has pressed «استلمت المحادثة» for it (server: `claimedBy`).
+    var waitsOnCard: Bool { needsSupport && claimedBy.isEmpty }
     var isHuman: Bool { mode == "human" }
     var isClosed: Bool { status == "closed" }
     var when: Date? { AdminLogic.parseDate(lastMessageAt) }
@@ -676,6 +680,7 @@ enum WALogic {
 
     static func unreadTotal(_ list: [WAConversation]) -> Int { list.reduce(0) { $0 + $1.unreadCount } }
     static func needsSupportCount(_ list: [WAConversation]) -> Int { list.filter(\.needsSupport).count }
+    static func cardSupportCount(_ list: [WAConversation]) -> Int { list.filter(\.waitsOnCard).count }
 }
 
 // MARK: - The invoice as a document (iOS Quick Look and the Mac's print/export share it)
