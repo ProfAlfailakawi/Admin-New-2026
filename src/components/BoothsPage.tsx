@@ -282,8 +282,9 @@ const DaySheet: React.FC<{
       footer={
         <>
           <div className="bx-foot-total">
-            <span>{totals.sold} قطعة · ربحها</span>
-            <Money value={round3(totals.profit)} className={totals.profit < 0 ? 'is-loss' : 'is-gain'} />
+            <span>الإجمالي · {totals.sold} قطعة</span>
+            <Money value={round3(totals.revenue)} className="is-gain" />
+            <span className="bx-foot-profit">الربح <bdi dir="ltr" className={totals.profit < 0 ? 'is-loss' : ''}>{money(round3(totals.profit))}</bdi> د.ك</span>
           </div>
           <button type="button" className="bx-btn bx-btn--primary" onClick={save}><Check size={18} />حفظ</button>
         </>
