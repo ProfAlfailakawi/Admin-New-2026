@@ -254,9 +254,16 @@ export interface Invoice {
   deliverySettlementSupplierId?: string;
 }
 
+/** نوع مصروف المعرض. غيابه يعني «مرة وحدة» (كل المصاريف القديمة). */
+export type ExpenseRecurrence = 'once' | 'daily' | 'monthly';
+
 export interface Expense {
   /** مصروف يخص معرضاً أو بوثاً. */
   boothId?: string;
+  /** يومي أو شهري: هذا السجل استحقاق مولَّد من قاعدة في المعرض (booth.expenseRules). */
+  recurrence?: ExpenseRecurrence;
+  /** رقم القاعدة التي ولّدت هذا الاستحقاق. */
+  ruleId?: string;
   id: string;
   description: string;
   category: string;
@@ -471,11 +478,35 @@ export interface BoothDay {
   isDeleted?: boolean;
 }
 
+/**
+ * مصروف متكرر على معرض. لا يُحفظ في المصروفات نفسه؛ استحقاقاته تُولَّد منه
+ * (syncBoothExpenses) بأرقام ثابتة، فلا تتكرر ولا تُحسب مرتين.
+ */
+export interface BoothExpenseRule {
+  id: string;
+  description: string;
+  kind: 'daily' | 'monthly';
+  /** مبلغ اليوم أو الشهر الأصلي. */
+  amount: number;
+  /** تغييرات المبلغ: كل تغيير يسري من يومه (YYYY-MM-DD بتوقيت الكويت) وما بعده، فلا يعيد تسعير ما مضى. */
+  amounts?: { from: string; amount: number }[];
+  /** يومي: مبلغ مختلف ليوم معيّن، المفتاح YYYY-MM-DD. */
+  dayAmounts?: Record<string, number>;
+  /** يومي: أيام لا يُحسب فيها المصروف. */
+  skipDays?: string[];
+  paymentMethod?: PaymentMethod;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export interface Booth {
   id: string;
   name: string;
   status: 'open' | 'closed';
   days: BoothDay[];
+  expenseRules?: BoothExpenseRule[];
+  /** فترات التسكير ثم إعادة الفتح (YYYY-MM-DD بتوقيت الكويت). لا يُحسب فيها مصروف يومي ولا شهري. */
+  closures?: { closedOn: string; reopenedOn: string }[];
   createdAt: string;
   updatedAt: string;
   closedAt?: string;

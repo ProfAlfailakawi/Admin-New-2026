@@ -169,6 +169,7 @@ const ProactiveAlerts = React.lazy(() => import('./components/ProactiveAlerts'))
 const InstallPrompt = React.lazy(() => import('./components/InstallPrompt'));
 const InstagramMagicWand = React.lazy(() => import('./components/InstagramMagicWand').then(m => ({ default: m.InstagramMagicWand })));
 import { recalculateStateBalances } from './lib/business-logic';
+import { syncBoothExpenses } from './lib/booths';
 import { INITIAL_DATA, GET_DEMO_DATA, DEFAULT_SQUADS } from './data';
 import { IS_DEMO_MODE, exitDemoMode } from './lib/demoMode';
 import DemoBanner from './components/DemoBanner';
@@ -3687,6 +3688,18 @@ const MainApp: React.FC = () => {
       return recalculateStateBalances({ ...prev, invoices, products });
     });
   }, [data.invoices, ledgerTombstonesVersion]);
+
+  // Booth daily/monthly expenses: a new month (or a payment day) adds its charge to the expenses,
+  // so reports stay right even if nobody opens the booths page. Idempotent: no change, no write.
+  useEffect(() => {
+    if (dataLoading || userRole !== 'admin') return;
+    if (!(data.booths || []).some(b => !b.isDeleted && b.expenseRules?.length)) return;
+    if (syncBoothExpenses(data) === data) return;
+    setData(prev => {
+      const next = syncBoothExpenses(prev);
+      return next === prev ? prev : recalculateStateBalances(next);
+    });
+  }, [data.booths, dataLoading, userRole]);
 
   // Financial records are accounting-critical. Persist expenses and supplier payments quickly,
   // independently of the large 8-second full-state save. The previous supplier-only effect also
