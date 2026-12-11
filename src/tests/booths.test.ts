@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { closeBooth, ruleOccurrences, summarizeBooth, syncBoothExpenses, syncBoothInvoices } from '../lib/booths';
+import {
+  changeRuleAmount, closeBooth, dayKey, noonOf, reopenBooth, ruleOccurrences, summarizeBooth, syncBoothExpenses, syncBoothInvoices,
+} from '../lib/booths';
 import { computeInvoiceCost, computeInvoiceSubtotal } from '../lib/invoice-calculations';
 import type { AppState, Booth, BoothExpenseRule, BoothLine, Expense } from '../types';
 
@@ -54,8 +56,8 @@ describe('booths', () => {
 });
 
 describe('booth expense types', () => {
-  const NOW = '2026-12-20T12:00:00';
-  const at = (key: string) => `${key}T12:00:00`;
+  const NOW = '2026-12-20T12:00:00+03:00';
+  const at = (key: string) => `${key}T12:00:00+03:00`;
   const rule = (over: Partial<BoothExpenseRule> = {}): BoothExpenseRule =>
     ({ id: 'r1', description: 'عمالة', kind: 'daily', amount: 15, createdAt: at('2026-12-01'), ...over });
   /** معرض بأيام دفعات في التواريخ المعطاة. */
@@ -91,7 +93,7 @@ describe('booth expense types', () => {
   it('daily: a deleted payment day is not charged, and two payments on one day count once', () => {
     const b = expo(['2026-12-01', '2026-12-02', '2026-12-03'], { expenseRules: [rule()] });
     b.days[2].isDeleted = true;
-    b.days.push({ id: 'd9', date: '2026-12-01T18:00:00', lines: [line()] });
+    b.days.push({ id: 'd9', date: '2026-12-01T18:00:00+03:00', lines: [line()] });
     expect(summarizeBooth(b, [], NOW).recurring[0].total).toBe(30);
   });
 
@@ -110,9 +112,9 @@ describe('booth expense types', () => {
 
   it('monthly: once per calendar month across month and year boundaries', () => {
     const b = expo(['2026-11-03'], { expenseRules: [rule({ kind: 'monthly', amount: 120 })] });
-    const keys = ruleOccurrences(b, b.expenseRules![0], '2027-02-01T09:00:00').map(o => o.key);
+    const keys = ruleOccurrences(b, b.expenseRules![0], '2027-02-01T09:00:00+03:00').map(o => o.key);
     expect(keys).toEqual(['2026-11', '2026-12', '2027-01', '2027-02']);
-    expect(summarizeBooth(b, [], '2027-02-01T09:00:00').expensesTotal).toBe(480);
+    expect(summarizeBooth(b, [], '2027-02-01T09:00:00+03:00').expensesTotal).toBe(480);
   });
 
   it('monthly: opening month counts even mid-month; a mid-month close stops the next months', () => {
@@ -129,7 +131,7 @@ describe('booth expense types', () => {
       status: 'closed', closedAt: at('2026-12-06'),
       expenseRules: [rule(), rule({ id: 'r2', kind: 'monthly', amount: 120, description: 'إيجار البوث' })],
     });
-    const s = summarizeBooth(b, [], '2027-03-01T12:00:00');
+    const s = summarizeBooth(b, [], '2027-03-01T12:00:00+03:00');
     expect(s.recurring.map(r => [r.count, r.total])).toEqual([[6, 90], [1, 120]]);
     // فتحه من جديد يكمل الحساب.
     const reopened = summarizeBooth({ ...b, status: 'open', closedAt: '' }, [], NOW);
@@ -161,7 +163,7 @@ describe('booth expense types', () => {
   it('keeps the stored records in step with edits, a new month, and deletion', () => {
     const b = expo(['2026-11-25'], { expenseRules: [rule({ kind: 'monthly', amount: 100 })] });
     const st = { booths: [b], expenses: [], invoices: [] } as unknown as AppState;
-    const nov = syncBoothExpenses(st, undefined, '2026-11-30T12:00:00');
+    const nov = syncBoothExpenses(st, undefined, '2026-11-30T12:00:00+03:00');
     expect(boothTotalInExpenses(nov)).toBe(100);
     const dec = syncBoothExpenses(nov, undefined, NOW);
     expect(boothTotalInExpenses(dec)).toBe(200);
@@ -171,5 +173,75 @@ describe('booth expense types', () => {
     expect(noRule.expenses).toHaveLength(0);
     const deleted = syncBoothExpenses({ ...pricier, booths: [{ ...b, isDeleted: true }] }, undefined, NOW);
     expect(deleted.expenses).toHaveLength(0);
+  });
+
+  it('reopening keeps the closed gap: no rent for a month that starts while closed, no daily charge inside it', () => {
+    const b = expo(['2026-10-20', '2026-11-19', '2026-12-12'], {
+      expenseRules: [rule({ kind: 'monthly', amount: 100 }), rule({ id: 'r2', amount: 10 })],
+    });
+    b.days.push({ id: 'late', date: at('2026-11-25'), lines: [line()] }); // سُجّل والمعرض مسكّر
+    const closed = closeBooth(b, 'sold', at('2026-11-20'));
+    const reopened = reopenBooth(closed, at('2026-12-10'));
+    expect(reopened.closures).toEqual([{ closedOn: '2026-11-20', reopenedOn: '2026-12-10' }]);
+    const s = summarizeBooth(reopened, [], '2027-01-15T12:00:00+03:00');
+    // أكتوبر (الافتتاح) + نوفمبر + يناير؛ ديسمبر بدأ والمعرض مسكّر.
+    expect(s.recurring[0].occurrences.map(o => o.key)).toEqual(['2026-10', '2026-11', '2027-01']);
+    expect(s.recurring[1].occurrences.map(o => o.key)).toEqual(['2026-10-20', '2026-11-19', '2026-12-12']);
+    expect(s.expensesTotal).toBe(330);
+    // يوم التسكير ويوم إعادة الفتح مفتوحان، وإعادة الفتح في يوم التسكير لا تضيف فترة.
+    expect(reopenBooth(closed, at('2026-11-20')).closures).toBeUndefined();
+  });
+
+  it('booths reopened before this change (no closures) accrue exactly as before', () => {
+    const legacy = expo(['2026-10-20'], { expenseRules: [rule({ kind: 'monthly', amount: 100 })], status: 'open', closedAt: '' });
+    expect(ruleOccurrences(legacy, legacy.expenseRules![0], NOW).map(o => o.key)).toEqual(['2026-10', '2026-11', '2026-12']);
+  });
+
+  it('a rate change applies from its day on and never reprices the past', () => {
+    const daily = rule();
+    const b = expo(twelve, { expenseRules: [daily] });
+    const before = summarizeBooth(b, [], NOW).expensesTotal;
+    const changed = changeRuleAmount(daily, 18, '2026-12-07');
+    const s = summarizeBooth({ ...b, expenseRules: [changed] }, [], NOW);
+    expect([before, s.expensesTotal]).toEqual([180, 6 * 15 + 6 * 18]);
+    expect(s.recurring[0].occurrences.slice(0, 6).every(o => o.amount === 15 && !o.overridden)).toBe(true);
+    // تغييران في اليوم نفسه: يبقى الأخير. والرجوع لنفس المبلغ لا يضيف شيئاً.
+    expect(changeRuleAmount(changed, 20, '2026-12-07').amounts).toEqual([{ from: '2026-12-07', amount: 20 }]);
+    expect(changeRuleAmount(changed, 18, '2026-12-10')).toBe(changed);
+    // التعديل اليومي يبقى فوق المبلغ الساري.
+    const withDay = { ...changed, dayAmounts: { '2026-12-08': 5, '2026-12-02': 15 } };
+    const [r] = summarizeBooth({ ...b, expenseRules: [withDay] }, [], NOW).recurring;
+    expect(r.total).toBe(5 * 15 + 15 + 5 * 18 + 5);
+    expect(r.occurrences.filter(o => o.overridden).map(o => o.key)).toEqual(['2026-12-08']);
+
+    const monthly = rule({ kind: 'monthly', amount: 100 });
+    const m = expo(['2026-11-10'], { expenseRules: [changeRuleAmount(monthly, 150, '2026-12-15')] });
+    expect(ruleOccurrences(m, m.expenseRules![0], '2027-01-02T12:00:00+03:00').map(o => o.amount)).toEqual([100, 100, 150]);
+  });
+
+  it('day and month keys follow Kuwait time on any device', () => {
+    const tz = process.env.TZ;
+    const run = () => {
+      const b = expo([], { createdAt: '2026-11-30T22:30:00Z', expenseRules: [rule({ kind: 'monthly', amount: 100 }), rule({ id: 'r2' })] });
+      b.days.push({ id: 'x', date: '2026-12-01T22:30:00Z', lines: [line()] });
+      const st = { booths: [b], expenses: [], invoices: [] } as unknown as AppState;
+      return syncBoothExpenses(st, undefined, '2026-12-03T00:00:00Z').expenses.map(e => `${e.id}@${e.date}`);
+    };
+    try {
+      process.env.TZ = 'America/Los_Angeles';
+      expect(new Date('2026-12-01T22:30:00Z').getDate()).toBe(1); // الجهاز فعلاً على توقيت لوس أنجلس
+      expect(dayKey('2026-12-01T22:30:00Z')).toBe('2026-12-02');
+      expect(noonOf('2026-12-02')).toBe('2026-12-02T09:00:00.000Z');
+      const la = run();
+      process.env.TZ = 'Asia/Kuwait';
+      const kw = run();
+      expect(la).toEqual(kw);
+      expect(la).toEqual([
+        'EXP-EXPO-r1-2026-12@2026-12-01T09:00:00.000Z',
+        'EXP-EXPO-r2-2026-12-02@2026-12-02T09:00:00.000Z',
+      ]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+    }
   });
 });

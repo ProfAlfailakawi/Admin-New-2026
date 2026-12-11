@@ -38,6 +38,8 @@ export interface ExpenseOccurrence {
   /** YYYY-MM-DD لليومي، YYYY-MM للشهري. */
   key: string;
   date: string;
+  /** مبلغ القاعدة الساري في ذلك اليوم (قبل أي تعديل ليوم بعينه). */
+  rate: number;
   amount: number;
   /** يومي: مبلغ هذا اليوم معدّل يدوياً. */
   overridden: boolean;
@@ -90,12 +92,18 @@ export const boothExpenses = (expenses: Expense[] | undefined, boothId: string) 
  */
 
 const pad = (n: number) => String(n).padStart(2, '0');
-/** تاريخ اليوم بتوقيت الجهاز (لا بتوقيت UTC). */
+/** المنطقة الزمنية للنشاط. المفاتيح والأرقام لا تتغير مهما كانت منطقة الجهاز. */
+export const BUSINESS_TZ = 'Asia/Kuwait';
+const kuwaitDay = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+/** اليوم YYYY-MM-DD بتوقيت الكويت. */
 export const dayKey = (d: Date | string) => {
   const x = new Date(d);
-  return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  if (Number.isNaN(x.getTime())) return '';
+  const parts = Object.fromEntries(kuwaitDay.formatToParts(x).map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 };
-const noonOf = (key: string) => new Date(`${key}T12:00:00`).toISOString();
+/** ظهر اليوم بتوقيت الكويت (+03:00، بلا توقيت صيفي). */
+export const noonOf = (key: string) => new Date(`${key}T12:00:00+03:00`).toISOString();
 
 export const expenseRecurrence = (e: Pick<Expense, 'recurrence'>): ExpenseRecurrence => e.recurrence || 'once';
 
@@ -106,26 +114,67 @@ export const accrualEnd = (booth: Booth, now: Date | string = new Date()) =>
 /** يوم الافتتاح: الأقدم بين إنشاء المعرض وأول يوم مسجّل فيه. */
 export const openingDay = (booth: Booth) => {
   const first = activeDays(booth)[0];
-  const keys = [booth.createdAt, first?.date].filter(Boolean).map(d => dayKey(d as string));
+  const keys = [booth.createdAt, first?.date].filter(Boolean).map(d => dayKey(d as string)).filter(Boolean);
   return keys.sort()[0] || '';
 };
 
+/**
+ * هل كان المعرض مفتوحاً في هذا اليوم؟ مفتوح من يوم الافتتاح حتى نهاية الحساب، إلا الأيام
+ * الواقعة بين تسكير وإعادة فتح (booth.closures). يوم التسكير ويوم إعادة الفتح محسوبان مفتوحين.
+ * المعارض القديمة بلا closures تبقى كما هي.
+ */
+export const isOpenOn = (booth: Booth, key: string, now: Date | string = new Date()) => {
+  const start = openingDay(booth);
+  if (!start || key < start || key > accrualEnd(booth, now)) return false;
+  return !(booth.closures || []).some(c => key > c.closedOn && key < c.reopenedOn);
+};
+
+/** إعادة فتح معرض مسكّر: تُحفظ فترة التسكير فلا يُحسب عليها أي مصروف. */
+export function reopenBooth(booth: Booth, now: Date | string = new Date()): Booth {
+  const closedOn = booth.closedAt ? dayKey(booth.closedAt) : '';
+  const reopenedOn = dayKey(now);
+  const closures = closedOn && reopenedOn > closedOn
+    ? [...(booth.closures || []), { closedOn, reopenedOn }]
+    : booth.closures;
+  return { ...booth, status: 'open', closedAt: '', ...(closures ? { closures } : {}) };
+}
+
+/** مبلغ القاعدة الساري في يوم معيّن: آخر تغيير بدأ في هذا اليوم أو قبله، وإلا المبلغ الأصلي. */
+export const ruleAmountOn = (rule: Pick<BoothExpenseRule, 'amount' | 'amounts'>, key: string) => {
+  let value = num(rule.amount);
+  let from = '';
+  for (const change of rule.amounts || []) {
+    if (change.from <= key && change.from >= from) { value = num(change.amount); from = change.from; }
+  }
+  return round3(value);
+};
+
+/** يغيّر مبلغ القاعدة من يوم `from` وما بعده دون أن يمسّ ما قبله. */
+export function changeRuleAmount(rule: BoothExpenseRule, amount: number, from: string): BoothExpenseRule {
+  if (round3(amount) === ruleAmountOn(rule, from)) return rule;
+  const amounts = (rule.amounts || []).filter(c => c.from !== from);
+  amounts.push({ from, amount: round3(amount) });
+  amounts.sort((a, b) => a.from.localeCompare(b.from));
+  return { ...rule, amounts };
+}
+
 /** كل استحقاقات قاعدة واحدة حتى `now` أو حتى التسكير. المصدر الوحيد لهذا الحساب. */
 export function ruleOccurrences(booth: Booth, rule: BoothExpenseRule, now: Date | string = new Date()): ExpenseOccurrence[] {
-  const end = accrualEnd(booth, now);
-  const base = num(rule.amount);
+  const open = (key: string) => isOpenOn(booth, key, now);
   if (rule.kind === 'daily') {
     const skip = new Set(rule.skipDays || []);
-    const keys = Array.from(new Set(activeDays(booth).map(d => dayKey(d.date)))).filter(k => k <= end);
+    const keys = Array.from(new Set(activeDays(booth).map(d => dayKey(d.date)))).filter(open).sort();
     return keys.map(key => {
+      const rate = ruleAmountOn(rule, key);
       const custom = rule.dayAmounts?.[key];
-      const overridden = custom !== undefined && custom !== null && Number.isFinite(Number(custom));
+      const overridden = custom !== undefined && custom !== null && Number.isFinite(Number(custom)) && round3(num(custom)) !== rate;
       const skipped = skip.has(key);
-      return { key, date: noonOf(key), amount: skipped ? 0 : round3(overridden ? num(custom) : base), overridden, skipped };
+      return { key, date: noonOf(key), rate, amount: skipped ? 0 : (overridden ? round3(num(custom)) : rate), overridden, skipped };
     });
   }
-  // شهري: مرة لكل شهر يبدأ والمعرض مفتوح، ومعه شهر الافتتاح.
+  // شهري: مرة لكل شهر يبدأ والمعرض مفتوح، ومعه شهر الافتتاح (يُحسب من يوم الافتتاح).
   const start = openingDay(booth);
+  const end = accrualEnd(booth, now);
   if (!start || start > end) return [];
   const out: ExpenseOccurrence[] = [];
   let y = Number(start.slice(0, 4));
@@ -134,7 +183,11 @@ export function ruleOccurrences(booth: Booth, rule: BoothExpenseRule, now: Date 
   for (let guard = 0; guard < 600; guard++) {
     const key = `${y}-${pad(m)}`;
     if (key > endMonth) break;
-    out.push({ key, date: noonOf(key === start.slice(0, 7) ? start : `${key}-01`), amount: round3(base), overridden: false, skipped: false });
+    const day = key === start.slice(0, 7) ? start : `${key}-01`;
+    if (open(day)) {
+      const rate = ruleAmountOn(rule, day);
+      out.push({ key, date: noonOf(day), rate, amount: rate, overridden: false, skipped: false });
+    }
     m += 1;
     if (m > 12) { m = 1; y += 1; }
   }

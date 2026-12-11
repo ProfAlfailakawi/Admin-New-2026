@@ -486,8 +486,10 @@ export interface BoothExpenseRule {
   id: string;
   description: string;
   kind: 'daily' | 'monthly';
-  /** مبلغ اليوم أو الشهر. */
+  /** مبلغ اليوم أو الشهر الأصلي. */
   amount: number;
+  /** تغييرات المبلغ: كل تغيير يسري من يومه (YYYY-MM-DD بتوقيت الكويت) وما بعده، فلا يعيد تسعير ما مضى. */
+  amounts?: { from: string; amount: number }[];
   /** يومي: مبلغ مختلف ليوم معيّن، المفتاح YYYY-MM-DD. */
   dayAmounts?: Record<string, number>;
   /** يومي: أيام لا يُحسب فيها المصروف. */
@@ -503,6 +505,8 @@ export interface Booth {
   status: 'open' | 'closed';
   days: BoothDay[];
   expenseRules?: BoothExpenseRule[];
+  /** فترات التسكير ثم إعادة الفتح (YYYY-MM-DD بتوقيت الكويت). لا يُحسب فيها مصروف يومي ولا شهري. */
+  closures?: { closedOn: string; reopenedOn: string }[];
   createdAt: string;
   updatedAt: string;
   closedAt?: string;

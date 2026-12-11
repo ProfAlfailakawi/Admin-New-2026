@@ -155,6 +155,7 @@ html[data-theme="dark"] .bx, html[data-theme="dark"] .bx-overlay {
 .bx-kinds small { font-size: 12px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .bx-kinds button.is-on { background: var(--bx-surface); color: var(--bx-green-ink); box-shadow: var(--bx-shadow); outline: 1.5px solid color-mix(in srgb, var(--bx-green-ink) 40%, transparent); outline-offset: -1.5px; }
 .bx-kinds button.is-on strong { color: var(--bx-green-ink); }
+.bx-note { font-size: 12px; font-weight: 700; color: var(--bx-muted); }
 .bx-calc { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--bx-gold-soft); color: var(--bx-gold-ink); }
 .bx-calc svg { flex: none; margin-top: 3px; }
 .bx-calc div { display: grid; gap: 2px; min-width: 0; }

@@ -7,8 +7,8 @@ import {
 import { toast } from 'sonner';
 import { AppState, Booth, BoothDay, BoothExpenseRule, BoothLine, ExpenseRecurrence, Product } from '../types';
 import {
-  BoothSummary, RecurringExpense, closeBooth, dayKey, round3, ruleOccurrences, summarizeBooth,
-  syncBoothExpenses, syncBoothInvoices,
+  BoothSummary, ExpenseOccurrence, RecurringExpense, changeRuleAmount, closeBooth, dayKey, noonOf, reopenBooth, round3,
+  ruleAmountOn, ruleOccurrences, summarizeBooth, syncBoothExpenses, syncBoothInvoices,
 } from '../lib/booths';
 import { recalculateStateBalances } from '../lib/business-logic';
 import { normalizeArabic, normalizeArabicNumerals } from '../lib/utils';
@@ -41,16 +41,23 @@ const KINDS: { id: ExpenseRecurrence; label: string; hint: string }[] = [
 ];
 const kindLabel = (k: ExpenseRecurrence) => KINDS.find(x => x.id === k)!.label;
 
+/** «15 د.ك × 12 يوم»، ومع تغيّر المبلغ: «15 د.ك × 5 يوم + 18 د.ك × 7 يوم». */
+const rateParts = (list: ExpenseOccurrence[], unit: (n: number) => string) => {
+  const groups = new Map<number, number>();
+  list.forEach(o => groups.set(o.rate, (groups.get(o.rate) || 0) + 1));
+  return Array.from(groups.entries()).map(([rate, n]) => `${short(rate)} د.ك × ${n} ${unit(n)}`).join(' + ');
+};
+
 /** «يومي: 15 د.ك × 12 يوم = 180 د.ك» */
 const breakdown = (r: Pick<RecurringExpense, 'rule' | 'occurrences' | 'count' | 'total'>) => {
-  const base = short(r.rule.amount);
   if (r.rule.kind === 'monthly') {
-    return `شهري: ${base} د.ك × ${r.count} ${r.count === 1 ? 'شهر' : 'شهور'} = ${short(r.total)} د.ك`;
+    if (!r.occurrences.length) return `شهري: ${short(ruleAmountOn(r.rule, dayKey(new Date())))} د.ك × 0 شهر = 0 د.ك`;
+    return `شهري: ${rateParts(r.occurrences, n => (n === 1 ? 'شهر' : 'شهور'))} = ${short(r.total)} د.ك`;
   }
-  const plain = r.occurrences.filter(o => !o.skipped && !o.overridden).length;
+  const plain = r.occurrences.filter(o => !o.skipped && !o.overridden);
   const edited = r.occurrences.filter(o => !o.skipped && o.overridden);
-  const skipped = r.occurrences.length - plain - edited.length;
-  let text = `يومي: ${base} د.ك × ${plain} يوم`;
+  const skipped = r.occurrences.length - plain.length - edited.length;
+  let text = `يومي: ${plain.length ? rateParts(plain, () => 'يوم') : `${short(ruleAmountOn(r.rule, dayKey(new Date())))} د.ك × 0 يوم`}`;
   if (edited.length) text += ` + ${edited.length === 1 ? 'يوم معدّل' : `${edited.length} أيام معدّلة`} (${short(edited.reduce((a, o) => a + o.amount, 0))} د.ك)`;
   text += ` = ${short(r.total)} د.ك`;
   if (skipped) text += ` · ${skipped === 1 ? 'يوم مستثنى' : `${skipped} أيام مستثناة`}`;
@@ -211,7 +218,7 @@ const DaySheet: React.FC<{
     if (!chosen.length) { toast.error('اختر صنفاً واحداً على الأقل'); return; }
     const clash = booth.days.find(d => !d.isDeleted && d.id !== existing?.id && dayKey(d.date) === date);
     if (clash) { toast.error('هذا اليوم مسجّل من قبل', { description: 'افتحه من قائمة الأيام وعدّله.' }); return; }
-    onSave({ id: existing?.id || `${booth.id}-${uid()}`, date: new Date(`${date}T12:00:00`).toISOString(), lines: chosen });
+    onSave({ id: existing?.id || `${booth.id}-${uid()}`, date: noonOf(date), lines: chosen });
   };
 
   return (
@@ -398,18 +405,22 @@ const RuleSheet: React.FC<{
   onSave: (rule: BoothExpenseRule) => void;
   onDelete: (ruleId: string) => void;
 }> = ({ booth, item, onClose, onSave, onDelete }) => {
-  const [base, setBase] = useState(item.rule.amount);
+  const today = dayKey(new Date());
+  // المبلغ الحالي. تغييره يسري من اليوم وما بعده فقط؛ ما مضى يبقى بسعره.
+  const [base, setBase] = useState(() => ruleAmountOn(item.rule, today));
   const [amounts, setAmounts] = useState<Record<string, number>>(() => ({ ...(item.rule.dayAmounts || {}) }));
   const [skip, setSkip] = useState<Set<string>>(() => new Set(item.rule.skipDays || []));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const daily = item.rule.kind === 'daily';
 
-  const draft: BoothExpenseRule = useMemo(() => ({
-    ...item.rule,
-    amount: base,
-    dayAmounts: Object.fromEntries(Object.entries(amounts).filter(([, v]) => round3(v) !== round3(base))),
-    skipDays: Array.from(skip).sort(),
-  }), [item.rule, base, amounts, skip]);
+  const draft: BoothExpenseRule = useMemo(() => {
+    const priced = changeRuleAmount(item.rule, base, today);
+    return {
+      ...priced,
+      dayAmounts: Object.fromEntries(Object.entries(amounts).filter(([key, v]) => round3(v) !== ruleAmountOn(priced, key))),
+      skipDays: Array.from(skip).sort(),
+    };
+  }, [item.rule, base, today, amounts, skip]);
   const live = useMemo(() => {
     const occurrences = ruleOccurrences(booth, draft);
     const charged = occurrences.filter(o => !o.skipped);
@@ -437,7 +448,10 @@ const RuleSheet: React.FC<{
         </>
       }
     >
-      <PriceField label={daily ? 'مبلغ اليوم' : 'مبلغ الشهر'} value={base} onChange={setBase} />
+      <div className="bx-field">
+        <PriceField label={daily ? 'مبلغ اليوم' : 'مبلغ الشهر'} value={base} onChange={setBase} />
+        <span className="bx-note">تغيير المبلغ يسري من اليوم وما بعده. الأيام والشهور اللي فاتت تبقى بسعرها.</span>
+      </div>
 
       {!live.occurrences.length && (
         <p className="bx-muted bx-center">{daily ? 'ما في أيام دفعات للحين. ينحسب أول ما تسجّل دفعة.' : 'ما بدأ أي شهر للحين.'}</p>
@@ -654,7 +668,7 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
           {!closed && <button type="button" className="bx-btn bx-btn--primary" onClick={openToday}><Plus size={18} />دفعة اليوم</button>}
           <button type="button" className="bx-btn" onClick={() => setModal({ kind: 'expense' })}><Receipt size={17} />مصروف</button>
           {closed
-            ? <button type="button" className="bx-btn" onClick={() => commit(booth.id, b => ({ ...b, status: 'open', closedAt: '' }))}><LockOpen size={17} />فتح من جديد</button>
+            ? <button type="button" className="bx-btn" onClick={() => commit(booth.id, b => reopenBooth(b))}><LockOpen size={17} />فتح من جديد</button>
             : <button type="button" className="bx-btn bx-btn--gold" onClick={() => setModal({ kind: 'close' })}><Lock size={17} />سكّر المعرض</button>}
         </div>
 
