@@ -246,3 +246,7 @@ html[data-theme="dark"] .bx, html[data-theme="dark"] .bx-overlay {
 .bx-cat.is-open .bx-cat__head svg { transform: rotate(180deg); }
 .bx-cat > .bx-picks { padding: 8px; }
 .bx-hidden { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 8px; padding: 1px 8px; border-radius: 8px; border: 1px solid var(--bx-gold); background: var(--bx-gold-soft); color: var(--bx-gold-ink); font-size: 11px; font-style: normal; font-weight: 800; vertical-align: middle; }
+
+.bx-foot-total .bx-foot-profit { font-size: 12px; font-weight: 800; }
+.bx-foot-total .bx-foot-profit bdi { color: var(--bx-green-ink); }
+.bx-foot-total .bx-foot-profit bdi.is-loss { color: var(--bx-red); }
