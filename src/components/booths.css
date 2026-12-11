@@ -165,10 +165,13 @@ html[data-theme="dark"] .bx, html[data-theme="dark"] .bx-overlay {
 .bx-kind--daily, .bx-kind--monthly { background: var(--bx-gold-soft); color: var(--bx-gold-ink); }
 .bx-recur { display: grid; gap: 8px; margin-bottom: 4px; }
 .bx-recur button { position: relative; display: grid; gap: 6px; width: 100%; padding: 12px 12px 12px 34px; border: 0; border-radius: 16px; background: var(--bx-soft); color: var(--bx-ink); text-align: right; }
-.bx-recur__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bx-recur__top strong { flex: 1; min-width: 0; font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+.bx-recur__top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.bx-recur__top strong { flex: 1 1 7em; min-width: 0; font-size: 14px; font-weight: 800; overflow-wrap: break-word; }
 .bx-recur__calc { font-size: 12px; font-weight: 700; color: var(--bx-muted); overflow-wrap: anywhere; }
 
+/* في العمود الضيق (Duo المفتوح) ينزل الوسم والمبلغ لسطر ثانٍ بدل تكسير الكلمة. */
+.bx-panel .bx-rows li { flex-wrap: wrap; column-gap: 8px; }
+.bx-panel .bx-rows li > span:first-child { flex: 1 1 7em; overflow-wrap: break-word; }
 .bx-occ { display: grid; gap: 8px; }
 .bx-occ li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 120px) auto; align-items: end; gap: 8px; padding: 10px 12px; border-radius: 16px; border: 1px solid var(--bx-line); }
 .bx-occ li:not(:has(.bx-price)) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
