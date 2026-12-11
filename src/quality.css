@@ -10,7 +10,7 @@
   --q-ink-muted: #526074;     /* slate-500 darkened: >= 5:1 on white and on slate-100 */
   --q-ink-faint: #5b6b80;     /* replaces slate-400 text on light cards: >= 4.6:1 */
   --q-emerald: #047857;
-  --q-indigo: #4338ca;
+  --q-indigo: #1a5842;
 }
 
 .admin-app-main
@@ -41,7 +41,7 @@
 
 /* Round 3b: same idea for tinted chips and portal content outside .admin-app-main.
    Only the text colour (or a solid chip fill behind white text) is deepened; layout is untouched. */
-:root { --q-red: #b91c1c; --q-rose: #be123c; --q-blue: #2563eb; --q-amber-ink: #7a5416; --q-warm-ink: #6b5b49; }
+:root { --q-red: #b91c1c; --q-rose: #be123c; --q-blue: #1f6b4f; --q-amber-ink: #7a5416; --q-warm-ink: #6b5b49; }
 
 body :is(.bg-white, .bg-slate-50, .bg-slate-100)
   .text-slate-400:not(

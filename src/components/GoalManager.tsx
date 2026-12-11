@@ -27,7 +27,7 @@ export const GoalManager: React.FC<GoalManagerProps> = ({ data, onUpdateData }) 
  return (
  <div className="space-y-6 md:space-y-8" dir="rtl">
  <div className="flex flex-col md:flex-row justify-between items-center bg-slate-950 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl border border-indigo-500/20 shadow-xl flex-row-reverse gap-4 relative overflow-hidden">
- <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,rgba(99,102,241,0.05)_50%,transparent_75%)] bg-[length:10px_10px] pointer-events-none" />
+ <div className="absolute inset-0 bg-[linear-gradient(45deg,transparent_25%,rgba(47,130,104,0.05)_50%,transparent_75%)] bg-[length:10px_10px] pointer-events-none" />
  <div className="text-right relative z-10">
  <h3 className="font-bold text-xl md:text-2xl text-white">قمرة قيادة الأهداف</h3>
  <p className="text-indigo-400 text-[10px] md:text-xs font-bold mt-1">قائد أهداف التراث</p>
@@ -41,7 +41,7 @@ export const GoalManager: React.FC<GoalManagerProps> = ({ data, onUpdateData }) 
  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-3 md:p-4">
  {/* Create / Active Goal */}
  <div className="bg-slate-900 border border-slate-800 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl text-white relative overflow-hidden group shadow-xl">
- <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(99,102,241,0.15)_0%,rgba(0,0,0,0)_70%)] pointer-events-none" />
+ <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(47,130,104,0.15)_0%,rgba(0,0,0,0)_70%)] pointer-events-none" />
  <div className="absolute top-0 right-0 w-32 h-32 md:w-64 md:h-64 bg-indigo-500/10 blur-[80px] rounded-full -mr-16 -mt-16 pointer-events-none" />
  <div className="relative z-10 flex flex-col h-full">
  {activeGoal ? (
@@ -89,7 +89,7 @@ export const GoalManager: React.FC<GoalManagerProps> = ({ data, onUpdateData }) 
  ما هو التغيير الحقيقي الذي تريد رؤيته في متجرك هذا الشهر؟ اختر أحد الأهداف المقترحة من قِبل التراث الذكي.
  </p>
  <div className="bg-slate-950/50 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl border border-indigo-500/20 relative overflow-hidden">
- <div className="absolute inset-0 bg-[linear-gradient(to_right,#6366f1_1px,transparent_1px),linear-gradient(to_bottom,#6366f1_1px,transparent_1px)] bg-[size:20px_20px] opacity-[0.03] pointer-events-none" />
+ <div className="absolute inset-0 bg-[linear-gradient(to_right,#2f8268_1px,transparent_1px),linear-gradient(to_bottom,#2f8268_1px,transparent_1px)] bg-[size:20px_20px] opacity-[0.03] pointer-events-none" />
  <AdminMicroLoader size={32} label="قراءة البيانات" className="mb-4 relative z-10" />
  <p className="text-slate-300 font-bold text-xs md:text-sm text-right relative z-10">التراث الذكي يقوم بقراءة البيانات الآن لاقتراح أهداف ذكية تناسب متجرك...</p>
  </div>

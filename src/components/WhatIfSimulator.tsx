@@ -211,7 +211,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ data, onUpdate
  <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 md:p-4 md:gap-4 md:p-3">
  {/* Controls Panel */}
  <div className="heritage-dark-card lg:col-span-1 bg-slate-950 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl border border-indigo-500/20 shadow-xl relative overflow-hidden group space-y-6 md:space-y-8">
- <div className="absolute inset-0 bg-[linear-gradient(to_right,#6366f1_1px,transparent_1px),linear-gradient(to_bottom,#6366f1_1px,transparent_1px)] bg-[size:30px_30px] opacity-[0.03] pointer-events-none" />
+ <div className="absolute inset-0 bg-[linear-gradient(to_right,#2f8268_1px,transparent_1px),linear-gradient(to_bottom,#2f8268_1px,transparent_1px)] bg-[size:30px_30px] opacity-[0.03] pointer-events-none" />
  <div className="space-y-4 relative z-10">
  <h3 className="font-bold text-base md:text-lg text-white border-b border-slate-800 pb-2">1. اختر نوع السيناريو</h3>
  <div className="grid grid-cols-1 gap-2">
@@ -355,7 +355,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ data, onUpdate
  <div className="lg:col-span-2 space-y-6 md:space-y-8">
  {scenarioType === 'promotion' ? (
  <div className="heritage-dark-card bg-slate-950 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl border border-indigo-500/20 shadow-xl relative overflow-hidden h-full flex flex-col items-center justify-center">
- <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(99,102,241,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
+ <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(47,130,104,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
  {!campaignPlan ? (
  <>
  <div className="w-16 md:w-20 h-16 md:h-20 bg-indigo-500/10 rounded-2xl flex items-center justify-center text-indigo-400 mb-6 border border-indigo-500/30 relative z-10">
@@ -435,7 +435,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ data, onUpdate
  </div>
 ) : (
  <div className="heritage-dark-card bg-slate-950 p-3 md:p-4 md:p-3 rounded-2xl md:rounded-2xl border border-indigo-500/20 shadow-xl relative overflow-hidden">
- <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(99,102,241,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
+ <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(47,130,104,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
  <h3 className="font-bold text-xl md:text-2xl text-white mb-6 md:mb-8 text-right relative z-10 flex items-center justify-end gap-3">
  <BarChart3 className="text-indigo-400" />
  الأثر المتوقع على الأرباح الشهرية
@@ -467,7 +467,7 @@ export const WhatIfSimulator: React.FC<WhatIfSimulatorProps> = ({ data, onUpdate
  <Tooltip 
  cursor={{fill: 'rgba(255,255,255,0.05)'}}
  contentStyle={{ borderRadius: '1rem', border: 'none', backgroundColor: '#0f172a', color: '#fff', boxShadow: '0 10px 25px -5px rgba(0,0,0,0.5)', fontWeight: 'bold', fontSize: '12px' }}
- itemStyle={{ color: '#818cf8', fontWeight: '900' }}
+ itemStyle={{ color: '#5fc59a', fontWeight: '900' }}
  />
  <Bar dataKey="current" fill="#475569" radius={[8, 8, 8, 8]} name="الحالي" isAnimationActive={false} />
  <Bar dataKey="projected" fill={isPositive ? '#10b981' : '#f43f5e'} radius={[8, 8, 8, 8]} name="المتوقع" isAnimationActive={false} />

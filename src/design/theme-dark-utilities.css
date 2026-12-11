@@ -132,7 +132,7 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-sky-100\/30:not(.bg-clip-text)){--tw-gradient-from:color-mix(in srgb, var(--color-sky-500) 6%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-slate-100\/50:not(.bg-clip-text)){--tw-gradient-from:color-mix(in srgb, var(--d-raised) 50%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-slate-300:not(.bg-clip-text)){--tw-gradient-from:var(--d-raised-3)!important}
-:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-slate-50:not(.bg-clip-text),.hover\:from-slate-50:hover:not(.bg-clip-text)){--tw-gradient-from:var(--d-inset)!important}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-slate-50:not(.bg-clip-text)){--tw-gradient-from:var(--d-inset)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-violet-50:not(.bg-clip-text)){--tw-gradient-from:color-mix(in srgb, var(--color-violet-500) 12%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.from-white:not(.bg-clip-text)){--tw-gradient-from:var(--d-surface)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-amber-500,.hover\:text-amber-500:hover,.text-amber-500){color:var(--color-amber-400)!important}
@@ -142,7 +142,7 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-indigo-500,.text-indigo-500){color:var(--color-indigo-400)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-indigo-600,.group:hover .group-hover\:text-indigo-700,.hover\:text-indigo-600:hover,.hover\:text-indigo-700:hover,.text-indigo-600,.text-indigo-700,.text-indigo-800,.text-indigo-900){color:var(--color-indigo-300)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-slate-600,.hover\:text-slate-600:hover,.hover\:text-slate-700:hover,.text-slate-600,.text-slate-700){color:var(--d-ink-2)!important}
-:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-slate-900,.hover\:text-slate-800:hover,.hover\:text-slate-900:hover,.text-\[\#0f3d1f\],.text-\[\#14231a\],.text-\[\#17602f\],.text-\[\#2c4b6e\],.text-\[\#335d8a\],.text-\[\#3b463f\],.text-\[\#4a3f35\],.text-\[\#55625a\],.text-\[\#5e4605\],.text-\[\#7a5c0a\],.text-\[\#8c2f29\],.text-slate-800,.text-slate-900,.text-slate-950){color:var(--d-ink)!important}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.group:hover .group-hover\:text-slate-900,.hover\:text-slate-800:hover,.hover\:text-slate-900:hover,.text-\[\#0f3d1f\],.text-\[\#14231a\],.text-\[\#164735\],.text-\[\#17602f\],.text-\[\#1f6b4f\],.text-\[\#3b463f\],.text-\[\#4a3f35\],.text-\[\#55625a\],.text-\[\#5e4605\],.text-\[\#7a5c0a\],.text-\[\#8c2f29\],.text-slate-800,.text-slate-900,.text-slate-950){color:var(--d-ink)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.hover\:bg-amber-100\/75:hover){background-color:color-mix(in srgb, var(--color-amber-500) 13%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.hover\:bg-cyan-100:hover){background-color:color-mix(in srgb, var(--color-cyan-500) 17%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.hover\:bg-emerald-200:hover){background-color:color-mix(in srgb, var(--color-emerald-500) 24%, transparent)!important}
@@ -188,7 +188,6 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.text-yellow-700){color:var(--color-yellow-300)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-\[\#e6cf7a\]:not(.bg-clip-text)){--tw-gradient-to:var(--d-raised)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-amber-50:not(.bg-clip-text)){--tw-gradient-to:color-mix(in srgb, var(--color-amber-500) 12%, transparent)!important}
-:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-amber-50\/45:not(.bg-clip-text)){--tw-gradient-to:color-mix(in srgb, var(--color-amber-500) 6%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-blue-50:not(.bg-clip-text)){--tw-gradient-to:color-mix(in srgb, var(--color-blue-500) 12%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-fuchsia-50:not(.bg-clip-text)){--tw-gradient-to:color-mix(in srgb, var(--color-fuchsia-500) 12%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.to-orange-50:not(.bg-clip-text)){--tw-gradient-to:color-mix(in srgb, var(--color-orange-500) 12%, transparent)!important}
@@ -201,7 +200,6 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-amber-50\/50:not(.bg-clip-text)){--tw-gradient-via:color-mix(in srgb, var(--color-amber-500) 6%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-emerald-50:not(.bg-clip-text)){--tw-gradient-via:color-mix(in srgb, var(--color-emerald-500) 12%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-orange-50\/20:not(.bg-clip-text)){--tw-gradient-via:color-mix(in srgb, var(--color-orange-500) 6%, transparent)!important}
-:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-slate-50:not(.bg-clip-text)){--tw-gradient-via:var(--d-inset)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-slate-50\/30:not(.bg-clip-text)){--tw-gradient-via:color-mix(in srgb, var(--d-inset) 30%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-slate-50\/40:not(.bg-clip-text)){--tw-gradient-via:color-mix(in srgb, var(--d-inset) 40%, transparent)!important}
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.via-white:not(.bg-clip-text)){--tw-gradient-via:var(--d-surface)!important}

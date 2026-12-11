@@ -31,7 +31,7 @@ need(mi < main.indexOf("from './App"), 'demoMode يجب أن يُستورد قب
 need(read('src/firebase.ts').includes('disableNetwork(db)'), 'firebase.ts لا يعطّل شبكة Firestore في العرض');
 
 const app = read('src/App.tsx');
-need(app.includes('{IS_DEMO_MODE && <DemoBanner />}'), 'شريط «نسخة تجريبية» غير معروض');
+need(app.includes('{IS_DEMO_MODE && <DemoBanner placement="header" />}') && app.includes('{IS_DEMO_MODE && <DemoBanner placement="floating" />}'), 'علامة «نسخة تجريبية» غير معروضة');
 need(/useState<'admin' \| 'partner' \| null>\(IS_DEMO_MODE \? 'admin' : null\)/.test(app), 'دور العرض تغيّر');
 
 if (errors.length) {

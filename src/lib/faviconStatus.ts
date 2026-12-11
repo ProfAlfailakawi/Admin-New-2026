@@ -13,7 +13,7 @@ const LIVE_FAVICON_ID = 'alturath-live-favicon';
 const ICON_SIZE = 192;
 
 const STATUS_COLORS: Record<FaviconStatus, string> = {
-  syncing: '#3b82f6',
+  syncing: '#357982',
   attention: '#f59e0b',
   complete: '#10b981',
 };

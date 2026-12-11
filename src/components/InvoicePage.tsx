@@ -6,6 +6,7 @@ function enforceEnglishNumbers(val: string) {
 }
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
+import { DateField } from './ui/DateField';
 import {
   ShoppingCart,
   Trash2,
@@ -1491,13 +1492,11 @@ Alturath.kw`;
                 <div className="space-y-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-500 mb-1">تاريخ التوصيل</label>
-                    <input
+                    <DateField
                       aria-label="تاريخ الفاتورة"
-                      type="date"
-                      lang="en-GB" dir="ltr"
                       value={invoiceDate}
                       onChange={(e) => setInvoiceDate(e.target.value)}
-                      className="invoice-date-input w-full bg-white border border-amber-200/90 rounded-xl px-2 py-2 text-center font-bold text-xs outline-none transition-all focus:ring-2 focus:ring-amber-500/30 [color-scheme:light]"
+                      className="invoice-date-input bg-white border border-amber-200/90 rounded-xl px-3 py-2 text-sm text-slate-800"
                     />
                   </div>
                   <div>

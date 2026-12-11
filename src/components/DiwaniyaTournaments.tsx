@@ -604,12 +604,12 @@ export const DiwaniyaTournaments: React.FC<{ data: any; setData: any, onNavigate
     { value: 'from-orange-400 to-orange-600', label: 'برتقالي', preview: '#f97316', bgClass: 'border-orange-200 bg-orange-50/50' },
     { value: 'from-slate-300 to-slate-500', label: 'فضي', preview: '#64748b', bgClass: 'border-slate-300 bg-slate-50/50' },
     { value: 'from-yellow-400 to-amber-600', label: 'ذهبي', preview: '#f59e0b', bgClass: 'border-amber-300 bg-amber-50' },
-    { value: 'from-purple-500 to-fuchsia-700', label: 'بنفسجي', preview: '#9333ea', bgClass: 'border-purple-300 bg-purple-50 shadow-lg' },
+    { value: 'from-purple-500 to-fuchsia-700', label: 'برونزي', preview: '#96691f', bgClass: 'border-purple-300 bg-purple-50 shadow-lg' },
     { value: 'from-emerald-400 to-teal-600', label: 'زمردي', preview: '#10b981', bgClass: 'border-emerald-200 bg-emerald-50' },
-    { value: 'from-blue-400 to-indigo-600', label: 'أزرق', preview: '#3b82f6', bgClass: 'border-blue-200 bg-blue-50' },
+    { value: 'from-blue-400 to-indigo-600', label: 'أخضر', preview: '#2f8268', bgClass: 'border-blue-200 bg-blue-50' },
     { value: 'from-rose-400 to-pink-600', label: 'وردي', preview: '#f43f5e', bgClass: 'border-rose-200 bg-rose-50' },
     { value: 'from-red-500 to-orange-500', label: 'ناري', preview: '#ef4444', bgClass: 'border-red-200 bg-red-50' },
-    { value: 'from-cyan-400 to-sky-600', label: 'سماوي', preview: '#06b6d4', bgClass: 'border-cyan-200 bg-cyan-50' },
+    { value: 'from-cyan-400 to-sky-600', label: 'بترولي', preview: '#357982', bgClass: 'border-cyan-200 bg-cyan-50' },
   ];
 
   const handleCopyLink = () => {

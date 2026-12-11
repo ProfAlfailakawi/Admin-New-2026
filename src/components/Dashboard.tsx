@@ -380,7 +380,7 @@ const BIEngineCore: React.FC<{ data: AppState }> = ({ data }) => {
       <DnaHubMap
         ariaLabel="الهامش والمؤشرات المالية"
         animate={false}
-        minHeight={320}
+        minHeight={260}
         center={{
           value: `${Math.round(healthScore)}%`,
           label: "الهامش",
@@ -2766,7 +2766,7 @@ const [isPending, startTransition] = useTransition();
                       className="bg-gradient-to-br from-[#1a1a2e] to-[#16213e] rounded-2xl p-3 md:p-4 shadow-xl relative overflow-hidden"
                       dir="rtl"
                     >
-                      <div className="absolute top-0 right-0 w-full h-2 bg-gradient-to-l from-[#0f3460] via-[#e94560] to-[#0f3460]" />
+                      <div className="absolute top-0 right-0 w-full h-2 bg-gradient-to-l from-[#123e48] via-[#e94560] to-[#123e48]" />
                       <h3 className="font-bold text-2xl text-white flex items-center gap-3 mb-6 relative z-10 text-right">
                         مصفوفة هندسة المنيو الذكية{" "}
                         <Layers className="text-[#e94560]" size={24} />
@@ -3091,10 +3091,10 @@ const [isPending, startTransition] = useTransition();
             )}
 
             {isIntelligenceGroup && (
-                <div className="space-y-6 md:space-y-8 max-w-[1600px] mx-auto px-3 sm:px-5 md:px-6 xl:px-8 relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-1000 w-full pb-20 overflow-x-clip" dir="rtl">
+                <div className="space-y-3 md:space-y-8 max-w-[1600px] mx-auto px-3 sm:px-5 md:px-6 xl:px-8 relative z-10 animate-in fade-in slide-in-from-bottom-4 duration-1000 w-full pb-20 overflow-x-clip" dir="rtl">
                   
                   {/* Dashboard - المختبر الذكي Intro - Re-styled for premium feel */}
-                  <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 md:gap-6 pt-4 md:pt-6 border-b border-slate-200 pb-5 md:pb-7 min-w-0">
+                  <div className="flex flex-col lg:flex-row items-start lg:items-end justify-between gap-4 md:gap-6 pt-1 md:pt-6 border-b border-slate-200 pb-3 md:pb-7 min-w-0">
                     <div className="space-y-2">
                       <div className="flex items-center gap-3 mb-2">
                         <div className="w-2.5 h-2.5 rounded-full bg-indigo-600" />
@@ -3535,7 +3535,7 @@ const [isPending, startTransition] = useTransition();
                               <span className="text-amber-100 font-bold text-xs lg:text-sm">مخاطر الموردين</span>
                             </div>
                             <div className="bg-white/5 backdrop-blur-md border border-white/10 px-3 lg:px-5 py-2 lg:py-3 rounded-xl lg:rounded-2xl flex items-center gap-2 lg:gap-3">
-                              <div className="w-1.5 lg:w-2.5 h-1.5 lg:h-2.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.8)] animate-pulse" />
+                              <div className="w-1.5 lg:w-2.5 h-1.5 lg:h-2.5 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(47,130,104,0.8)] animate-pulse" />
                               <span className="text-indigo-100 font-bold text-xs lg:text-sm">أنماط الاحتيال</span>
                             </div>
                           </div>
@@ -4644,7 +4644,7 @@ const [isPending, startTransition] = useTransition();
                         initial={{ opacity: 0, scale: 0.9, y: 20 }}
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-                        id="focused-insight-result" className="bg-white rounded-2xl md:rounded-2xl border-4 border-indigo-500/20 shadow-[0_30px_100px_-20px_rgba(79,70,229,0.3)] p-3 md:p-4 lg:p-3 md:p-4 relative overflow-hidden mt-8 z-[500]"
+                        id="focused-insight-result" className="bg-white rounded-2xl md:rounded-2xl border-4 border-indigo-500/20 shadow-[0_30px_100px_-20px_rgba(31,107,79,0.3)] p-3 md:p-4 lg:p-3 md:p-4 relative overflow-hidden mt-8 z-[500]"
                         dir="rtl"
                       >
                         <button
@@ -5043,7 +5043,7 @@ const [isPending, startTransition] = useTransition();
                       )}
                       style={{
                         background:
-                          "linear-gradient(135deg, rgba(49, 46, 129, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%)",
+                          "linear-gradient(135deg, rgba(11, 42, 49, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%)",
                       }}
                     >
                       <div className="flex items-center gap-3 mb-6 relative z-10 flex-row-reverse">
@@ -5188,8 +5188,8 @@ const [isPending, startTransition] = useTransition();
                           )}
                         >
                           <div className="flex justify-between items-start mb-2 flex-row-reverse">
-                            <Cpu className="text-[#335d8a]" size={24} />
-                            <span className="bg-[#d5e0eb] text-[#2c4b6e] text-[10px] font-bold px-3 py-1 rounded-full">
+                            <Cpu className="text-[#1f6b4f]" size={24} />
+                            <span className="bg-[#d5e0eb] text-[#164735] text-[10px] font-bold px-3 py-1 rounded-full">
                               النبض الاستراتيجي
                             </span>
                           </div>
@@ -5412,7 +5412,7 @@ const [isPending, startTransition] = useTransition();
                   id="customers-pulse-section"
                   className="bg-slate-950 rounded-2xl md:rounded-2xl p-3 md:p-4 border border-slate-800 shadow-xl relative overflow-hidden group"
                 >
-                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(56,189,248,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
+                  <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(53,121,130,0.1)_0%,rgba(0,0,0,0)_60%)] pointer-events-none" />
                   <div className="absolute top-0 right-0 w-64 h-64 bg-slate-800/30 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 pointer-events-none" />
 
                   <h3 className="font-bold text-2xl text-white mb-4 flex items-center gap-3 justify-end relative z-10">
@@ -5713,7 +5713,7 @@ const [isPending, startTransition] = useTransition();
                                     <div className="absolute inset-0 bg-indigo-400/10 animate-pulse" />
                                   </div>
 
-                                  <div className="absolute bottom-full left-0 mb-4 invisible group-hover/prod-names:visible opacity-0 group-hover/prod-names:opacity-100 transition-all transform translate-y-4 group-hover/prod-names:translate-y-0 bg-[#0f172a]/95 backdrop-blur-2xl border border-indigo-500/40 p-3 md:p-3 rounded-2xl shadow-[0_30px_60px_rgba(79,70,229,0.4)] z-[500] min-w-[260px] max-w-[320px] text-right">
+                                  <div className="absolute bottom-full left-0 mb-4 invisible group-hover/prod-names:visible opacity-0 group-hover/prod-names:opacity-100 transition-all transform translate-y-4 group-hover/prod-names:translate-y-0 bg-[#0f172a]/95 backdrop-blur-2xl border border-indigo-500/40 p-3 md:p-3 rounded-2xl shadow-[0_30px_60px_rgba(31,107,79,0.4)] z-[500] min-w-[260px] max-w-[320px] text-right">
                                     <div className="flex items-center justify-between border-b border-white/10 pb-3 mb-3 flex-row-reverse">
                                       <p className="text-[11px] font-bold text-indigo-300">
                                         الأصناف قيد التحليل

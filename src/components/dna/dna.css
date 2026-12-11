@@ -25,7 +25,7 @@
   --dna-warn-soft: #f6ecd8;
   --dna-danger: #a2433d;
   --dna-danger-soft: #f7e5e3;
-  --dna-info: #2f5f7f;
+  --dna-info: #1d5663;
   --dna-info-soft: #e5eef4;
   --dna-r-lg: 24px;
   --dna-r: 18px;
@@ -70,10 +70,10 @@
 }
 [data-dna-tone='mint'] { --t-fg: #2f7d65; --t-bgl: #e2f0e9; }
 [data-dna-tone='amber'] { --t-fg: #b87a26; --t-bgl: #f8ecd7; }
-[data-dna-tone='indigo'] { --t-fg: #5570d8; --t-bgl: #e8ecfb; }
+[data-dna-tone='indigo'] { --t-fg: #2f8268; --t-bgl: #e3f0ea; }
 [data-dna-tone='coral'] { --t-fg: #cf5e4e; --t-bgl: #f9e5e0; }
-[data-dna-tone='lilac'] { --t-fg: #8466d6; --t-bgl: #eee9fb; }
-[data-dna-tone='sky'] { --t-fg: #37799f; --t-bgl: #e2eff6; }
+[data-dna-tone='lilac'] { --t-fg: #96691f; --t-bgl: #eee9fb; }
+[data-dna-tone='sky'] { --t-fg: #26646e; --t-bgl: #e1eeef; }
 [data-dna-tone='sand'] { --t-fg: #8f6f3c; --t-bgl: #f2ece0; }
 [data-dna-tone='slate'] { --t-fg: #5b6a72; --t-bgl: #eceff0; }
 [data-dna-tone='warn'] { --t-fg: var(--dna-warn); --t-bgl: var(--dna-warn-soft); }

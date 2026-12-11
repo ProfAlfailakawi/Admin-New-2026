@@ -2908,7 +2908,7 @@ Generate a believable Kuwaiti occasion / delivery / gathering image without requ
         <motion.div 
           animate={{ x: ['-100%', '100%'] }} 
           transition={{ repeat: Infinity, duration: 2, ease: "linear", repeatType: "mirror" }} 
-          className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-violet-400 to-transparent shadow-[0_0_15px_rgba(167,139,250,0.8)]" 
+          className="absolute inset-0 w-1/2 bg-gradient-to-r from-transparent via-violet-400 to-transparent shadow-[0_0_15px_rgba(201,160,70,0.8)]" 
         />
       </div>
       <div className="w-20 h-20 relative flex items-center justify-center mb-6">
