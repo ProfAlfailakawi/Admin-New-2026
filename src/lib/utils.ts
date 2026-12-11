@@ -40,18 +40,22 @@ export const coerceDateValue = (dateVal: any): Date | null => {
   }
 };
 
+// Built once: a new formatter per call was most of the invoice log's paint time.
+let kuwaitClockFormatCache: Intl.DateTimeFormat | undefined;
+const kuwaitClockFormat = () => (kuwaitClockFormatCache ??= new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuwait',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+}));
+
 const getKuwaitDateParts = (dateVal: any) => {
   const date = coerceDateValue(dateVal) || new Date();
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kuwait',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
+  const parts = kuwaitClockFormat().formatToParts(date);
   const getPart = (type: string) => parts.find((part) => part.type === type)?.value || '';
   return {
     year: getPart('year'),
@@ -135,19 +139,23 @@ export const getInvoiceSortTimestamp = (invoice: any): number => {
   return resolved?.getTime() || 0;
 };
 
+// Built once: a new formatter per call was most of the invoice log's paint time.
+let kuwaitDisplayFormatCache: Intl.DateTimeFormat | undefined;
+const kuwaitDisplayFormat = () => (kuwaitDisplayFormatCache ??= new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuwait',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true
+}));
+
 export const formatKuwaitiDate = (dateVal: any): { date: string; time: string; full: string } => {
   const d = coerceDateValue(dateVal);
   if (!d) return { date: '', time: '', full: '' };
 
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kuwait',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true
-  }).formatToParts(d);
+  const parts = kuwaitDisplayFormat().formatToParts(d);
 
   const getPart = (type: string) => parts.find((part) => part.type === type)?.value || '';
   const date = `${getPart('day')}/${getPart('month')}/${getPart('year')}`;

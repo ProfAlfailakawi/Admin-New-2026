@@ -201,6 +201,7 @@ final class ShellModel: ObservableObject {
         if id == ShellScript.accountID { run("window.__nativeShell && window.__nativeShell.account()") }
         else if id == ShellScript.searchID { openSearch() }
         else { run("window.__nativeShell && window.__nativeShell.dock(\(Self.quote(id)))") }
+        if id != ShellScript.searchID { DuoTabLoading.shared.track(bridge.webView) }
     }
     func openSearch() { run("window.__nativeShell && window.__nativeShell.search()") }
     /// Web-first: a record asked for from outside opens the page's invoice log searched by its number.
@@ -420,16 +421,83 @@ final class WebSlotController: UIViewController {
         pinBottom()
         // A fold or a sidebar can change the page's width without a window transition reaching
         // this slot (half-open iPhone Duo kept a squeezed home page). Any real size change of
-        // the web view tells the page to lay out again.
+        // the web view tells the page to lay out again, then checks that it did (the slot's own size is
+        // watched too: a web view left at its old frame never reports a new size of its own).
         if web.parent === self {
             let size = web.view.bounds.size
-            if size.width > 0, size != lastWebSize {
+            if size.width > 0, size != lastWebSize || view.bounds.size != lastSlotSize {
                 lastWebSize = size
+                lastSlotSize = view.bounds.size
                 relayoutPage()
+                verifyViewport()
             }
         }
     }
     private var lastWebSize: CGSize = .zero
+    private var lastSlotSize: CGSize = .zero
+    private var sides: (leading: NSLayoutConstraint, trailing: NSLayoutConstraint)?
+    private var pendingCheck: DispatchWorkItem?
+    private static let slots = NSHashTable<WebSlotController>.weakObjects()
+
+    /// The window changed width class (Duo opened or closed): once the containers have been swapped, the
+    /// slot now on screen takes the web view if it does not have it, and the page's width is checked.
+    static func settle() {
+        for delay in [0.35, 1.2] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                let web = ShellModel.shared.bridge
+                let onScreen = slots.allObjects.filter { $0.viewIfLoaded?.window != nil && $0.mayAdopt }
+                if let current = onScreen.first(where: { web.parent === $0 }) { current.verifyViewport() }
+                else if let next = onScreen.first { next.adopt(); next.verifyViewport() }
+            }
+        }
+    }
+
+    private var mayAdopt: Bool {
+        WebSlotPolicy.mayAdopt(placement: placement.rawValue,
+                               regularWindow: viewIfLoaded?.window.map { $0.traitCollection.horizontalSizeClass == .regular },
+                               signedIn: ShellModel.shared.signedIn)
+    }
+
+    private func verifyViewport(attempt: Int = 0) {
+        pendingCheck?.cancel()
+        let check = DispatchWorkItem { [weak self] in
+            let web = ShellModel.shared.bridge
+            guard let self, web.parent === self, self.view.window != nil, let webView = web.webView else { return }
+            webView.evaluateJavaScript("document.documentElement.clientWidth") { [weak self] value, _ in
+                guard let self, web.parent === self else { return }
+                let step = WebViewportRepair.step(slot: Double(self.view.bounds.width), web: Double(webView.bounds.width),
+                                                  page: (value as? NSNumber)?.doubleValue, attempt: attempt)
+                if step == .none { return }
+                #if DEBUG
+                NSLog("[NativeShell] viewport step=%@ slot=%.0f web=%.0f", String(describing: step), self.view.bounds.width, webView.bounds.width)
+                #endif
+                switch step {
+                case .none: return
+                case .relayout:
+                    self.view.setNeedsLayout()
+                    self.view.layoutIfNeeded()
+                    self.relayoutPage()
+                case .nudge:
+                    // A one-point change of frame makes WebKit measure its viewport again.
+                    self.sides?.trailing.constant = -1
+                    self.view.layoutIfNeeded()
+                    DispatchQueue.main.async { [weak self] in
+                        self?.sides?.trailing.constant = 0
+                        self?.view.layoutIfNeeded()
+                        self?.relayoutPage()
+                    }
+                case .reattach:
+                    web.willMove(toParent: nil)
+                    web.view.removeFromSuperview()
+                    web.removeFromParent()
+                    self.adopt()
+                }
+                self.verifyViewport(attempt: attempt + 1)
+            }
+        }
+        pendingCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: check)
+    }
 
     /// The page stops above the tab bar only while that bar runs along the bottom. When the
     /// system sets the tabs down the side (iPhone Duo closed), the page reaches the bottom edge.
@@ -466,6 +534,8 @@ final class WebSlotController: UIViewController {
     func adopt() {
         let model = ShellModel.shared
         let web = model.bridge
+        Self.slots.add(self)
+        guard mayAdopt else { return }
         model.placement = placement
         #if DEBUG
         NSLog("[NativeShell] adopt placement=%@ already=%d", placement.rawValue, web.parent === self ? 1 : 0)
@@ -483,12 +553,15 @@ final class WebSlotController: UIViewController {
         let b = web.view.bottomAnchor.constraint(equalTo: bottomAnchor)
         bottom = b
         bottomIsOverBar = stopsAtBottomBar
+        let leading = web.view.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        let trailing = web.view.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        sides = (leading, trailing)
         NSLayoutConstraint.activate([
             // Inside the shell the page starts under the status bar, never behind it: the web
             // header has no safe-area padding of its own. Signed out, the page is shown as before.
             web.view.topAnchor.constraint(equalTo: placement == .bare ? view.topAnchor : view.safeAreaLayoutGuide.topAnchor),
-            web.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            web.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            leading,
+            trailing,
             b
         ])
         web.didMove(toParent: self)
@@ -582,6 +655,9 @@ struct ShellRoot: View {
                     .zIndex(1)
             }
         }
+        .duoTabLoading()
+        .duoTypeCap()
+        .onChange(of: sizeClass) { _ in WebSlotController.settle() }
         .onReceive(model.$pageReady) { ready in if ready { lift(after: 0.35) } }
         .onAppear { lift(after: 15) }   // never hold the page hostage
         .tint(Color("ShellAccent"))
@@ -700,7 +776,7 @@ struct MoreView: View {
                         }
                     }
                 }
-                if model.canSearch {
+                if model.canSearch && !model.tabsOnSide {
                     Section {
                         NavigationLink(value: ShellScript.searchID) {
                             ShellRow(item: ShellNavItem(id: ShellScript.searchID, label: "بحث سريع", badge: 0))
@@ -717,6 +793,15 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("المزيد")
+            // Duo closed: the rail keeps the same two capsules on every tab (search above the tabs).
+            .toolbar {
+                if model.tabsOnSide && model.canSearch {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { path.append(ShellScript.searchID) } label: { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel("بحث")
+                    }
+                }
+            }
             // Shown once (MaxDisplayCount 1). It is done for good once the list has been seen: this also
             // covers an app that reopens with «المزيد» already selected, where no tab change fires.
             .onAppear { AppQuickAccessTipRow.markSeen() }
@@ -767,34 +852,6 @@ struct ShellRow: View {
     }
 }
 
-/// Brings the sidebar back when it has slid away. Glass, like the system chrome.
-struct SidebarButton: View {
-    let action: () -> Void
-    var body: some View {
-        Button(action: { selectionHaptic(); action() }) {
-            Image(systemName: "sidebar.right")
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 48, height: 48)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color("ShellAccent"))
-        .modifier(GlassCircle())
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-        .accessibilityLabel("القائمة")
-        .accessibilityHint("يُظهر الشريط الجانبي بكل الصفحات")
-    }
-}
-
-private struct GlassCircle: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            content.background(.regularMaterial, in: Circle())
-        }
-    }
-}
-
 /// iPad, Mac and Duo open: a sidebar with every destination.
 struct SplitShell: View {
     @ObservedObject var model: ShellModel
@@ -840,12 +897,10 @@ struct SplitShell: View {
                 AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
             }
                 .toolbar(.hidden, for: .navigationBar)
-                .overlay(alignment: .bottom) {
-                    if visibility == .detailOnly {
-                        SidebarButton { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .all } }
-                            .padding(16)
-                            .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
-                    }
+                // Never floating over the page: a title bar above it while the sidebar is away.
+                .duoMenuBar(shown: visibility == .detailOnly, title: model.label(for: model.active ?? "")) {
+                    selectionHaptic()
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .all }
                 }
         }
         .navigationSplitViewStyle(.balanced)

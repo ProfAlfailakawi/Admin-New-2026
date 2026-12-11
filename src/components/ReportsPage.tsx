@@ -89,6 +89,8 @@ import {
 import OrderPage from "./OrderPage";
 import { arLabel } from '../lib/arabicLabels';
 import { DnaEmpty, DnaCountUp } from "./dna/DnaKit";
+import { useRowWindow } from "../lib/useRowWindow";
+import { DuoBookPane, DuoStandBoard, useDuoPosture, useKeepPlace, type StandDelivery } from "./InvoiceDuo";
 import { ReportsInsights } from "./ReportsInsights";
 import { openWhatsApp, printHtmlDocument } from "../lib/nativeExternal";
 
@@ -427,7 +429,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
     const [endDate, setEndDate] = useState(
       new Date().toISOString().split("T")[0],
     );
-    const cancelledOrderInvoiceIds = new Set(
+    const cancelledOrderInvoiceIds = useMemo(() => new Set(
       (data?.orders || [])
         .filter(
           (o) =>
@@ -436,12 +438,13 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
             o.linkedInvoiceId,
         )
         .map((o) => o.linkedInvoiceId as string),
-    );
+    ), [data?.orders]);
     const activeInvoices = useMemo(() => unifiedInvoices.filter(
       (inv) => !isHiddenAsDeleted(inv) && !cancelledOrderInvoiceIds.has(inv.id),
     ), [unifiedInvoices, cancelledOrderInvoiceIds]);
 
-    const filteredInvoices = activeInvoices
+    const minute = Math.floor(Date.now() / 60000);
+    const filteredInvoices = useMemo(() => activeInvoices
       .filter((inv) => {
         const customer = customersMap.get(String(inv.customerId));
         const noteValue =
@@ -504,7 +507,11 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
         const dateB = getInvoiceSortTimestamp(b);
         if (dateB !== dateA) return dateB - dateA;
         return String(b.id || "").localeCompare(String(a.id || ""), "en", { numeric: true });
-      });
+      }), [activeInvoices, customersMap, productsMap, search, timeFilter, startDate, endDate, minute]);
+
+    // Hundreds of rows at once held the screen for tens of seconds: draw a page, then the next as it is
+    // reached. Counts, totals and charts above still read the whole filtered list.
+    const rowWindow = useRowWindow(filteredInvoices.length, `${search}|${timeFilter}|${startDate}|${endDate}`);
 
     // Each invoice reports the payment actually matched against it by the central
     // settlement engine, instead of subtracting the supplier's lifetime payments from
@@ -1131,6 +1138,401 @@ Alturath.kw`;
       return `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(sanitizeWhatsAppText(finalMessage))}`;
     };
 
+    const renderRowActions = (inv: any) => (
+      <div className="flex items-center gap-2 justify-end">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            const paymentLink =
+              inv.paymentLink ||
+              (inv as any).paymentUrl ||
+              (inv as any).payment_url ||
+              (inv as any).url ||
+              (inv as any).link ||
+              (inv as any).splitLink ||
+              (inv as any).split_link ||
+              (inv as any).split_url;
+            const isPaidNow =
+              isPaidStatus(inv.paymentStatus) ||
+              isPaidStatus((inv as any).status);
+
+            if (
+              (!paymentLink ||
+                paymentLink.trim() === "") &&
+              !isPaidNow &&
+              !isCancelledStatus(
+                inv.status as string,
+              )
+            ) {
+              handleRegeneratePayment(inv);
+            } else {
+              const waLink = getWhatsAppLink(inv);
+              if (waLink && waLink !== "#") {
+                openWhatsApp(waLink, "noopener,noreferrer");
+              } else {
+                import("sonner").then((m) =>
+                  m.toast.error(
+                    "ما نقدر نفتح واتساب لأن رقم العميل مو موجود",
+                  ),
+                );
+              }
+            }
+          }}
+          className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-emerald-50 rounded-lg text-slate-500 hover:text-emerald-500 transition-colors"
+          title="إرسال الفاتورة عبر واتساب"
+        >
+          <MessageSquare size={16} />
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            handlePrint(inv);
+          }}
+          className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
+          title="طباعة"
+        >
+          <Printer size={16} />
+        </button>
+        {!isPartner && onEditInvoice && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleManageDelivery(inv);
+            }}
+            className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-blue-50 rounded-lg text-slate-500 hover:text-blue-600 transition-colors"
+            title="إدارة التوصيل والمستحقات"
+            aria-label="إدارة التوصيل والمستحقات"
+          >
+            <Truck size={16} />
+          </button>
+        )}
+        {!isPartner && (
+          <>
+            {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleEditInvoice(inv);
+                }}
+                className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
+                title="تعديل"
+              >
+                <Edit2 size={16} />
+              </button>
+            )}
+            {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setInvoiceToDelete(inv.id);
+                }}
+                className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-red-50 rounded-lg text-slate-300 hover:text-red-500 transition-colors"
+                title="حذف"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+
+    const renderDetail = (inv: any) => (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-4 md:p-3 mt-4">
+        <div>
+          <h4 className="text-[11px] font-bold uppercase text-slate-500 mb-4 flex items-center gap-2">
+            <Package size={12} /> محتويات
+            الطلب (المنتجات)
+          </h4>
+          <div className="space-y-2">
+            {(Array.isArray(inv.items) ? inv.items : []).map(
+              (item, idx) => {
+                const product = (
+                  data?.products || []
+                ).find(
+                  (p) =>
+                    p.id === item.productId,
+                );
+                const price =
+                  computeInvoiceItemBasePrice(
+                    item,
+                    data?.products || [],
+                  );
+                return (
+                  <div
+                    key={idx}
+                    className="bg-white p-3 rounded-xl border border-slate-100 flex flex-col gap-2"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-sm">
+                          {product?.name ||
+                            item.name ||
+                            item.productName ||
+                            "منتج غير معروف"}
+                        </span>
+                        {product?.supplierId && (
+                          <span className="text-[11px] font-extralight text-slate-400 block -mt-0.5 opacity-70 tracking-tight">
+                            {(data.suppliers || []).find(s => s.id === product.supplierId)?.name}
+                          </span>
+                        )}
+                        {item.itemNotes && (
+                          <span className="text-[11px] text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded mt-1 inline-block w-fit">
+                            ملاحظة:{" "}
+                            {item.itemNotes}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-col text-[11px] md:text-xs font-bold items-end text-left justify-end">
+                        <div className="text-slate-500">
+                          <div>
+                            الكمية:{" "}
+                            {item.quantity ||
+                              1}{" "}
+                            ×{" "}
+                            {Number(
+                              price,
+                            ).toFixed(3)}
+                          </div>
+                        </div>
+                        <div className="text-slate-800 font-bold text-sm">
+                          {(
+                            Number(price) *
+                            (item.quantity ||
+                              1)
+                          ).toFixed(3)}{" "}
+                          د.ك
+                        </div>
+                      </div>
+                    </div>
+                    {Array.isArray(
+                      item.addons,
+                    ) &&
+                      item.addons.length >
+                        0 && (
+                        <div className="flex flex-col gap-1 mt-1 border-t border-slate-50 pt-2">
+                          <div className="text-[11px] font-bold text-slate-400 mb-1">
+                            تفاصيل الإضافات:
+                          </div>
+                          {(Array.isArray(item.addons) ? item.addons : []).map(
+                            (
+                              a: any,
+                              i: number,
+                            ) => {
+                              if (a.selected === false || a.isSelected === false || a.enabled === false) return null;
+                              const addonQty = computeAddonQuantity(a, item);
+                              if (addonQty === 0) return null;
+                              const userQty = a.quantity !== undefined ? Number(a.quantity) : (a.qty !== undefined ? Number(a.qty) : 1);
+                              const aTotal = computeAddonRevenue(a, item, data?.products || []);
+                              return (
+                                <div
+                                  key={i}
+                                  className="flex justify-between text-xs text-slate-600"
+                                >
+                                  <div className="flex items-center gap-1 font-bold">
+                                    <Puzzle
+                                      size={
+                                        10
+                                      }
+                                      className="text-amber-500"
+                                    />{" "}
+                                    {a.name}{" "}
+                                    {userQty >
+                                      1 && (
+                                      <span className="text-[11px] text-slate-400">
+                                        (
+                                        {
+                                          userQty
+                                        }
+                                        x)
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div
+                                    className={
+                                      aTotal >
+                                      0
+                                        ? "font-bold text-amber-600"
+                                        : "font-bold text-emerald-600"
+                                    }
+                                  >
+                                    {aTotal >
+                                    0
+                                      ? `+${aTotal.toFixed(3)} د.ك`
+                                      : "مجاني"}
+                                  </div>
+                                </div>
+                              );
+                            },
+                          )}
+                        </div>
+                      )}
+                  </div>
+                );
+              },
+            )}
+          </div>
+
+          {Array.isArray((inv as any).splitParticipants) &&
+            (inv as any).splitParticipants.length > 0 && (
+            <div className="mt-6 space-y-2">
+              <div className="text-[11px] font-bold text-purple-600 mb-2">
+                المشاركون باللعب:
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  (inv as any)
+                    .splitParticipants || []
+                ).map(
+                  (
+                    pName: any,
+                    idx: number,
+                  ) => {
+                    const pVal =
+                      typeof pName ===
+                      "object"
+                        ? `${pName.name || "مجهول"} ${pName.phone ? `(${pName.phone})` : ""}`
+                        : pName;
+                    return (
+                      <span
+                        key={idx}
+                        className="bg-white/60 text-purple-800 text-[11px] font-bold px-2 py-1 rounded-md border border-purple-200"
+                      >
+                        {pVal}
+                      </span>
+                    );
+                  },
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-col justify-start gap-4">
+          <div className="bg-white p-4 rounded-2xl border border-slate-100 space-y-4 shadow-sm">
+            <h4 className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-2 border-b border-slate-50 pb-2">
+              <TrendingUp size={12} /> ملخص
+              الحساب
+            </h4>
+
+            <div className="space-y-2">
+              {(() => {
+                let pTotal = 0;
+                let aTotalSum = 0;
+                (Array.isArray(inv.items) ? inv.items : []).forEach(
+                  (item: any) => {
+                    const price =
+                      computeInvoiceItemBasePrice(
+                        item,
+                        data?.products || [],
+                      );
+                    pTotal +=
+                      price *
+                      (item.quantity || 1);
+                    getInvoiceItemAddons(item).forEach((a: any) => {
+                      if (a.selected === false || a.isSelected === false || a.enabled === false || a.checked === false) return;
+                      aTotalSum += computeAddonRevenue(a, item, data?.products || []);
+                    });
+                  },
+                );
+
+                return (
+                  <>
+                    <div className="flex justify-between text-xs font-bold">
+                      <span className="text-slate-500">
+                        مجموع المنتجات:
+                      </span>
+                      <span className="text-slate-800">
+                        {pTotal.toFixed(3)}{" "}
+                        د.ك
+                      </span>
+                    </div>
+                    {aTotalSum > 0 && (
+                      <div className="flex justify-between text-xs font-bold text-amber-600">
+                        <span className="text-amber-500">
+                          مجموع الإضافات:
+                        </span>
+                        <span>
+                          {aTotalSum.toFixed(3)} د.ك
+                        </span>
+                      </div>
+                    )}
+                    {(inv.discount || 0) >
+                      0 && (
+                      <div className="flex justify-between text-xs font-bold text-rose-600">
+                        <span className="text-rose-400">
+                          الخصم{" "}
+                          {inv.appliedPromoCodeName
+                            ? `(${inv.appliedPromoCodeName})`
+                            : ""}
+                          :
+                        </span>
+                        <span>
+                          -
+                          {Number(
+                            inv.discount,
+                          ).toFixed(3)}{" "}
+                          د.ك
+                        </span>
+                      </div>
+                    )}
+                    {getInvoiceDeliveryCostValue(inv) > 0 && (
+                      <div className="flex justify-between text-xs font-bold text-blue-600">
+                        <span className="text-blue-400">تكلفة التوصيل:</span>
+                        <span>{getInvoiceDeliveryCostValue(inv).toFixed(3)} د.ك</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-lg font-black border-t border-slate-100 pt-3 mt-2 text-slate-900 bg-slate-50 -mx-4 px-4 py-2">
+                      <span>
+                        الإجمالي النهائي:
+                      </span>
+                      <span className="text-primary">
+                        {(() => { try { return computeInvoiceTotal(inv, data.products || []).toFixed(3); } catch { return Number((inv as any).totalAmount || (inv as any).total || 0).toFixed(3); } })()}{" "}
+                        د.ك
+                      </span>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+
+    const { book, stand } = useDuoPosture();
+    const [standDismissed, setStandDismissed] = useState(false);
+    useEffect(() => { if (!stand) setStandDismissed(false); }, [stand]);
+    useKeepPlace(activeTab === "invoices", expandedInvoiceId);
+    const selectedInvoice = expandedInvoiceId ? filteredInvoices.find((inv) => inv.id === expandedInvoiceId) : undefined;
+    const closeSelected = React.useCallback(() => setExpandedInvoiceId(null), []);
+    const customerNameOf = (inv: any) =>
+      customersMap.get(String(inv.customerId))?.name || inv.customerName || "عميل عام (غير مسجل)";
+    // The standing board: today's deliveries only, plus the chosen invoice if it is another day's.
+    const standDeliveries = (): StandDelivery[] => {
+      const todayKey = getKuwaitDateInputValue(new Date());
+      const dueToday = (inv: any) => {
+        const raw = String(inv.deliveryDate || "");
+        const day = /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : raw && coerceDateValue(raw) ? getKuwaitDateInputValue(coerceDateValue(raw)) : "";
+        return day === todayKey;
+      };
+      return activeInvoices
+        .filter((inv: any) => inv.id === expandedInvoiceId || (dueToday(inv) && !isCancelledStatus(inv.status) && !isFailedStatus(inv.status) && !isCancelledStatus(inv.paymentStatus) && !isFailedStatus(inv.paymentStatus)))
+        .sort((a: any, b: any) => String(a.deliveryTime || "99").localeCompare(String(b.deliveryTime || "99")))
+        .map((inv: any) => ({
+          id: String(inv.id),
+          customer: customerNameOf(inv),
+          time: formatDeliveryTimeDisplay(inv.deliveryTime),
+          area: inv.deliveryInfo?.zoneName || (typeof inv.address === "object" ? inv.address?.region || inv.address?.area : "") || "",
+          lines: (Array.isArray(inv.items) ? inv.items : []).map((item: any) => ({
+            quantity: Number(item.quantity || 1),
+            name: productsMap.get(String(item.productId))?.name || item.name || item.productName || "منتج غير معروف",
+            note: item.itemNotes || undefined,
+          })),
+        }));
+    };
+    const standList = stand && !standDismissed && activeTab === "invoices" ? standDeliveries() : [];
+
     return (
       <div className="space-y-6">
         {/* Tab Selector */}
@@ -1161,6 +1563,19 @@ Alturath.kw`;
           </button>
 
         </div>
+
+        <DuoBookPane
+          paneKey={book && activeTab === "invoices" && selectedInvoice ? String(selectedInvoice.id) : null}
+          title={selectedInvoice ? `فاتورة #${selectedInvoice.id}` : undefined}
+          subtitle={selectedInvoice ? customerNameOf(selectedInvoice) : undefined}
+          actions={book && selectedInvoice ? renderRowActions(selectedInvoice) : undefined}
+          onClose={closeSelected}
+        >
+          {book && selectedInvoice ? renderDetail(selectedInvoice) : null}
+        </DuoBookPane>
+        {standList.length > 0 && (
+          <DuoStandBoard deliveries={standList} startId={expandedInvoiceId} onLeave={() => setStandDismissed(true)} />
+        )}
 
         <AnimatePresence mode="wait">
           {activeTab === "orders" ? (
@@ -1407,13 +1822,16 @@ Alturath.kw`;
                           </td>
                         </tr>
                       ) : (
-                        (filteredInvoices || []).map((inv) => {
+                        filteredInvoices.slice(0, rowWindow.limit).map((inv) => {
                           const customer = customersMap.get(String(inv.customerId));
                           const isExpanded = expandedInvoiceId === inv.id;
                           return (
                             <React.Fragment key={inv.id}>
                               <motion.tr
                                 key={inv.id}
+                                id={`inv-row-${inv.id}`}
+                                data-invoice-row=""
+                                aria-selected={isExpanded}
                                 animate={
                                   shakingId === inv.id
                                     ? {
@@ -1439,6 +1857,7 @@ Alturath.kw`;
                                   "hover:bg-slate-50 transition-colors cursor-pointer group",
                                   isExpanded && "bg-slate-50/50",
                                   shakingId === inv.id && "bg-red-50/50",
+                                  book && isExpanded && "inv-selected",
                                 )}
                               >
                                 <td className="p-3 md:p-3 font-bold text-primary flex items-center gap-2 whitespace-nowrap">
@@ -1614,106 +2033,11 @@ Alturath.kw`;
                                   </div>
                                 </td>
                                 <td className="p-3 md:p-3 text-left">
-                                  <div className="flex items-center gap-2 justify-end">
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        const paymentLink =
-                                          inv.paymentLink ||
-                                          (inv as any).paymentUrl ||
-                                          (inv as any).payment_url ||
-                                          (inv as any).url ||
-                                          (inv as any).link ||
-                                          (inv as any).splitLink ||
-                                          (inv as any).split_link ||
-                                          (inv as any).split_url;
-                                        const isPaidNow =
-                                          isPaidStatus(inv.paymentStatus) ||
-                                          isPaidStatus((inv as any).status);
-
-                                        if (
-                                          (!paymentLink ||
-                                            paymentLink.trim() === "") &&
-                                          !isPaidNow &&
-                                          !isCancelledStatus(
-                                            inv.status as string,
-                                          )
-                                        ) {
-                                          handleRegeneratePayment(inv);
-                                        } else {
-                                          const waLink = getWhatsAppLink(inv);
-                                          if (waLink && waLink !== "#") {
-                                            openWhatsApp(waLink, "noopener,noreferrer");
-                                          } else {
-                                            import("sonner").then((m) =>
-                                              m.toast.error(
-                                                "ما نقدر نفتح واتساب لأن رقم العميل مو موجود",
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      }}
-                                      className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-emerald-50 rounded-lg text-slate-500 hover:text-emerald-500 transition-colors"
-                                      title="إرسال الفاتورة عبر واتساب"
-                                    >
-                                      <MessageSquare size={16} />
-                                    </button>
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handlePrint(inv);
-                                      }}
-                                      className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
-                                      title="طباعة"
-                                    >
-                                      <Printer size={16} />
-                                    </button>
-                                    {!isPartner && onEditInvoice && (
-                                      <button
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          handleManageDelivery(inv);
-                                        }}
-                                        className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-blue-50 rounded-lg text-slate-500 hover:text-blue-600 transition-colors"
-                                        title="إدارة التوصيل والمستحقات"
-                                        aria-label="إدارة التوصيل والمستحقات"
-                                      >
-                                        <Truck size={16} />
-                                      </button>
-                                    )}
-                                    {!isPartner && (
-                                      <>
-                                        {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
-                                          <button
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              handleEditInvoice(inv);
-                                            }}
-                                            className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
-                                            title="تعديل"
-                                          >
-                                            <Edit2 size={16} />
-                                          </button>
-                                        )}
-                                        {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
-                                          <button
-                                            onClick={(e) => {
-                                              e.stopPropagation();
-                                              setInvoiceToDelete(inv.id);
-                                            }}
-                                            className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-red-50 rounded-lg text-slate-300 hover:text-red-500 transition-colors"
-                                            title="حذف"
-                                          >
-                                            <Trash2 size={16} />
-                                          </button>
-                                        )}
-                                      </>
-                                    )}
-                                  </div>
+                                  {book && isExpanded ? null : renderRowActions(inv)}
                                 </td>
                               </motion.tr>
                               <AnimatePresence>
-                                {isExpanded && (
+                                {isExpanded && !book && (
                                   <tr key={`details-${inv.id}`}>
                                     <td colSpan={6} className="p-0">
                                       <motion.div
@@ -1722,266 +2046,7 @@ Alturath.kw`;
                                         exit={{ height: 0, opacity: 0 }}
                                         className="bg-slate-50/80 px-4 py-4 md:px-8 md:py-6 border-b border-slate-100"
                                       >
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-4 md:p-3 mt-4">
-                                          <div>
-                                            <h4 className="text-[11px] font-bold uppercase text-slate-500 mb-4 flex items-center gap-2">
-                                              <Package size={12} /> محتويات
-                                              الطلب (المنتجات)
-                                            </h4>
-                                            <div className="space-y-2">
-                                              {(Array.isArray(inv.items) ? inv.items : []).map(
-                                                (item, idx) => {
-                                                  const product = (
-                                                    data?.products || []
-                                                  ).find(
-                                                    (p) =>
-                                                      p.id === item.productId,
-                                                  );
-                                                  const price =
-                                                    computeInvoiceItemBasePrice(
-                                                      item,
-                                                      data?.products || [],
-                                                    );
-                                                  return (
-                                                    <div
-                                                      key={idx}
-                                                      className="bg-white p-3 rounded-xl border border-slate-100 flex flex-col gap-2"
-                                                    >
-                                                      <div className="flex justify-between items-start">
-                                                        <div className="flex flex-col">
-                                                          <span className="font-bold text-sm">
-                                                            {product?.name ||
-                                                              item.name ||
-                                                              item.productName ||
-                                                              "منتج غير معروف"}
-                                                          </span>
-                                                          {product?.supplierId && (
-                                                            <span className="text-[11px] font-extralight text-slate-400 block -mt-0.5 opacity-70 tracking-tight">
-                                                              {(data.suppliers || []).find(s => s.id === product.supplierId)?.name}
-                                                            </span>
-                                                          )}
-                                                          {item.itemNotes && (
-                                                            <span className="text-[11px] text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded mt-1 inline-block w-fit">
-                                                              ملاحظة:{" "}
-                                                              {item.itemNotes}
-                                                            </span>
-                                                          )}
-                                                        </div>
-                                                        <div className="flex flex-col text-[11px] md:text-xs font-bold items-end text-left justify-end">
-                                                          <div className="text-slate-500">
-                                                            <div>
-                                                              الكمية:{" "}
-                                                              {item.quantity ||
-                                                                1}{" "}
-                                                              ×{" "}
-                                                              {Number(
-                                                                price,
-                                                              ).toFixed(3)}
-                                                            </div>
-                                                          </div>
-                                                          <div className="text-slate-800 font-bold text-sm">
-                                                            {(
-                                                              Number(price) *
-                                                              (item.quantity ||
-                                                                1)
-                                                            ).toFixed(3)}{" "}
-                                                            د.ك
-                                                          </div>
-                                                        </div>
-                                                      </div>
-                                                      {Array.isArray(
-                                                        item.addons,
-                                                      ) &&
-                                                        item.addons.length >
-                                                          0 && (
-                                                          <div className="flex flex-col gap-1 mt-1 border-t border-slate-50 pt-2">
-                                                            <div className="text-[11px] font-bold text-slate-400 mb-1">
-                                                              تفاصيل الإضافات:
-                                                            </div>
-                                                            {(Array.isArray(item.addons) ? item.addons : []).map(
-                                                              (
-                                                                a: any,
-                                                                i: number,
-                                                              ) => {
-                                                                if (a.selected === false || a.isSelected === false || a.enabled === false) return null;
-                                                                const addonQty = computeAddonQuantity(a, item);
-                                                                if (addonQty === 0) return null;
-                                                                const userQty = a.quantity !== undefined ? Number(a.quantity) : (a.qty !== undefined ? Number(a.qty) : 1);
-                                                                const aTotal = computeAddonRevenue(a, item, data?.products || []);
-                                                                return (
-                                                                  <div
-                                                                    key={i}
-                                                                    className="flex justify-between text-xs text-slate-600"
-                                                                  >
-                                                                    <div className="flex items-center gap-1 font-bold">
-                                                                      <Puzzle
-                                                                        size={
-                                                                          10
-                                                                        }
-                                                                        className="text-amber-500"
-                                                                      />{" "}
-                                                                      {a.name}{" "}
-                                                                      {userQty >
-                                                                        1 && (
-                                                                        <span className="text-[11px] text-slate-400">
-                                                                          (
-                                                                          {
-                                                                            userQty
-                                                                          }
-                                                                          x)
-                                                                        </span>
-                                                                      )}
-                                                                    </div>
-                                                                    <div
-                                                                      className={
-                                                                        aTotal >
-                                                                        0
-                                                                          ? "font-bold text-amber-600"
-                                                                          : "font-bold text-emerald-600"
-                                                                      }
-                                                                    >
-                                                                      {aTotal >
-                                                                      0
-                                                                        ? `+${aTotal.toFixed(3)} د.ك`
-                                                                        : "مجاني"}
-                                                                    </div>
-                                                                  </div>
-                                                                );
-                                                              },
-                                                            )}
-                                                          </div>
-                                                        )}
-                                                    </div>
-                                                  );
-                                                },
-                                              )}
-                                            </div>
-
-                                            {Array.isArray((inv as any).splitParticipants) &&
-                                              (inv as any).splitParticipants.length > 0 && (
-                                              <div className="mt-6 space-y-2">
-                                                <div className="text-[11px] font-bold text-purple-600 mb-2">
-                                                  المشاركون باللعب:
-                                                </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                  {(
-                                                    (inv as any)
-                                                      .splitParticipants || []
-                                                  ).map(
-                                                    (
-                                                      pName: any,
-                                                      idx: number,
-                                                    ) => {
-                                                      const pVal =
-                                                        typeof pName ===
-                                                        "object"
-                                                          ? `${pName.name || "مجهول"} ${pName.phone ? `(${pName.phone})` : ""}`
-                                                          : pName;
-                                                      return (
-                                                        <span
-                                                          key={idx}
-                                                          className="bg-white/60 text-purple-800 text-[11px] font-bold px-2 py-1 rounded-md border border-purple-200"
-                                                        >
-                                                          {pVal}
-                                                        </span>
-                                                      );
-                                                    },
-                                                  )}
-                                                </div>
-                                              </div>
-                                            )}
-                                          </div>
-
-                                          <div className="flex flex-col justify-start gap-4">
-                                            <div className="bg-white p-4 rounded-2xl border border-slate-100 space-y-4 shadow-sm">
-                                              <h4 className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-2 border-b border-slate-50 pb-2">
-                                                <TrendingUp size={12} /> ملخص
-                                                الحساب
-                                              </h4>
-
-                                              <div className="space-y-2">
-                                                {(() => {
-                                                  let pTotal = 0;
-                                                  let aTotalSum = 0;
-                                                  (Array.isArray(inv.items) ? inv.items : []).forEach(
-                                                    (item: any) => {
-                                                      const price =
-                                                        computeInvoiceItemBasePrice(
-                                                          item,
-                                                          data?.products || [],
-                                                        );
-                                                      pTotal +=
-                                                        price *
-                                                        (item.quantity || 1);
-                                                      getInvoiceItemAddons(item).forEach((a: any) => {
-                                                        if (a.selected === false || a.isSelected === false || a.enabled === false || a.checked === false) return;
-                                                        aTotalSum += computeAddonRevenue(a, item, data?.products || []);
-                                                      });
-                                                    },
-                                                  );
-
-                                                  return (
-                                                    <>
-                                                      <div className="flex justify-between text-xs font-bold">
-                                                        <span className="text-slate-500">
-                                                          مجموع المنتجات:
-                                                        </span>
-                                                        <span className="text-slate-800">
-                                                          {pTotal.toFixed(3)}{" "}
-                                                          د.ك
-                                                        </span>
-                                                      </div>
-                                                      {aTotalSum > 0 && (
-                                                        <div className="flex justify-between text-xs font-bold text-amber-600">
-                                                          <span className="text-amber-500">
-                                                            مجموع الإضافات:
-                                                          </span>
-                                                          <span>
-                                                            {aTotalSum.toFixed(3)} د.ك
-                                                          </span>
-                                                        </div>
-                                                      )}
-                                                      {(inv.discount || 0) >
-                                                        0 && (
-                                                        <div className="flex justify-between text-xs font-bold text-rose-600">
-                                                          <span className="text-rose-400">
-                                                            الخصم{" "}
-                                                            {inv.appliedPromoCodeName
-                                                              ? `(${inv.appliedPromoCodeName})`
-                                                              : ""}
-                                                            :
-                                                          </span>
-                                                          <span>
-                                                            -
-                                                            {Number(
-                                                              inv.discount,
-                                                            ).toFixed(3)}{" "}
-                                                            د.ك
-                                                          </span>
-                                                        </div>
-                                                      )}
-                                                      {getInvoiceDeliveryCostValue(inv) > 0 && (
-                                                        <div className="flex justify-between text-xs font-bold text-blue-600">
-                                                          <span className="text-blue-400">تكلفة التوصيل:</span>
-                                                          <span>{getInvoiceDeliveryCostValue(inv).toFixed(3)} د.ك</span>
-                                                        </div>
-                                                      )}
-                                                      <div className="flex justify-between text-lg font-black border-t border-slate-100 pt-3 mt-2 text-slate-900 bg-slate-50 -mx-4 px-4 py-2">
-                                                        <span>
-                                                          الإجمالي النهائي:
-                                                        </span>
-                                                        <span className="text-primary">
-                                                          {(() => { try { return computeInvoiceTotal(inv, data.products || []).toFixed(3); } catch { return Number((inv as any).totalAmount || (inv as any).total || 0).toFixed(3); } })()}{" "}
-                                                          د.ك
-                                                        </span>
-                                                      </div>
-                                                    </>
-                                                  );
-                                                })()}
-                                              </div>
-                                            </div>
-                                          </div>
-                                        </div>
+                                        {renderDetail(inv)}
                                       </motion.div>
                                     </td>
                                   </tr>
@@ -1990,6 +2055,20 @@ Alturath.kw`;
                             </React.Fragment>
                           );
                         })
+                      )}
+                      {rowWindow.hidden > 0 && (
+                        <tr>
+                          <td colSpan={6} className="p-3 text-center">
+                            <button
+                              type="button"
+                              ref={rowWindow.sentinelRef}
+                              onClick={rowWindow.more}
+                              className="min-h-[44px] px-5 rounded-xl bg-slate-100 text-slate-700 text-xs font-black"
+                            >
+                              عرض المزيد (باقي {rowWindow.hidden})
+                            </button>
+                          </td>
+                        </tr>
                       )}
                       {filteredInvoices.length === 0 && (
                         <tr>

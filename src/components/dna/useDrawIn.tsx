@@ -147,7 +147,8 @@ export function useCountUpText(text: string, { playKey, durationMs = 700, thresh
     let raf = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - t0) / durationMs);
+      // A frame stamped before t0 must not count below zero (a negative total flashed on a busy page).
+      const t = Math.max(0, Math.min(1, (now - t0) / durationMs));
       setProgress(easeOut(t));
       if (t < 1) raf = requestAnimationFrame(tick);
       else finish();
