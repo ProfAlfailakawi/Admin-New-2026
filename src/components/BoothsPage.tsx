@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, CalendarDays, CalendarRange, Check, ChevronLeft, Lock, LockOpen, Minus, Plus,
+  ArrowRight, CalendarDays, CalendarRange, Check, ChevronDown, ChevronLeft, EyeOff, Lock, LockOpen, Minus, Plus,
   Receipt, Repeat, Search, Store, Trash2, Undo2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import {
 } from '../lib/booths';
 import { recalculateStateBalances } from '../lib/business-logic';
 import { normalizeArabic, normalizeArabicNumerals } from '../lib/utils';
+import { getSharedProductCategories, normalizeCategoryName } from '../lib/productCategories';
 import './booths.css';
 
 interface Props {
@@ -146,15 +147,17 @@ const PriceField: React.FC<{ label: string; value: number; onChange: (v: number)
 const DaySheet: React.FC<{
   booth: Booth;
   products: Product[];
+  data: AppState;
   dayId: string | null;
   onClose: () => void;
   onSave: (day: BoothDay) => void;
   onDelete: (dayId: string) => void;
-}> = ({ booth, products, dayId, onClose, onSave, onDelete }) => {
+}> = ({ booth, products, data, dayId, onClose, onSave, onDelete }) => {
   const existing = booth.days.find(d => d.id === dayId) || null;
   const [date, setDate] = useState(dayKey(existing?.date || new Date()));
   const [search, setSearch] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [openCategory, setOpenCategory] = useState<string | null>(null);
 
   // الباقي المنتقل من الأيام السابقة لهذا اليوم.
   const carried = useMemo(() => {
@@ -194,15 +197,30 @@ const DaySheet: React.FC<{
 
   const q = normalizeArabic(search);
   const [initialOrder] = useState(() => new Set(Object.keys(lines)));
+  // كل الأصناف حتى المخفية عن الزبائن، مثل الفاتورة الجديدة.
   const rows = useMemo(() => {
     const ids = new Set<string>([...Object.keys(carried), ...initialOrder]);
-    products.filter(p => p.isActive !== false).forEach(p => ids.add(p.id));
-    const rank = (id: string) => (initialOrder.has(id) || carried[id] ? 0 : 1);
+    products.forEach(p => ids.add(p.id));
     return Array.from(ids)
-      .map(id => ({ id, name: products.find(p => p.id === id)?.name || carried[id]?.name || lines[id]?.name || 'صنف' }))
-      .filter(r => !q || normalizeArabic(r.name).includes(q))
-      .sort((a, b) => rank(a.id) - rank(b.id));
+      .map(id => {
+        const product = products.find(p => p.id === id);
+        return {
+          id,
+          name: product?.name || carried[id]?.name || lines[id]?.name || 'صنف',
+          category: normalizeCategoryName(product?.category),
+          hidden: product?.isActive === false,
+          pinned: initialOrder.has(id) || !!carried[id],
+        };
+      })
+      .filter(r => !q || normalizeArabic(r.name).includes(q) || normalizeArabic(r.category).includes(q))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   }, [products, carried, initialOrder, q]); // eslint-disable-line
+
+  // المسجّل من قبل والباقي من أمس يبقى ظاهراً فوق، والبقية داخل تصنيفاتها.
+  const pinned = rows.filter(r => r.pinned);
+  const groups = getSharedProductCategories(data, products)
+    .map(category => ({ category, items: rows.filter(r => !r.pinned && r.category === category) }))
+    .filter(g => g.items.length > 0);
 
   const chosen = Array.from(new Set([...Object.keys(lines), ...Object.keys(carried)]))
     .map(lineFor)
@@ -219,6 +237,41 @@ const DaySheet: React.FC<{
     const clash = booth.days.find(d => !d.isDeleted && d.id !== existing?.id && dayKey(d.date) === date);
     if (clash) { toast.error('هذا اليوم مسجّل من قبل', { description: 'افتحه من قائمة الأيام وعدّله.' }); return; }
     onSave({ id: existing?.id || `${booth.id}-${uid()}`, date: noonOf(date), lines: chosen });
+  };
+
+  const renderRow = (row: (typeof rows)[number]) => {
+          const line = lineFor(row.id);
+          const carriedIn = carried[row.id]?.qty || 0;
+          const available = line.taken + carriedIn;
+          const open = available > 0;
+          return (
+            <li key={row.id} className={open ? 'is-on' : ''}>
+              <div className="bx-pick__top">
+                <div className="bx-pick__name">
+                  <strong>{row.name}{row.hidden && <i className="bx-hidden"><EyeOff size={11} aria-hidden="true" />مخفي</i>}</strong>
+                  <span>
+                    بيع <bdi dir="ltr">{money(line.price)}</bdi> · تكلفة <bdi dir="ltr">{money(line.cost)}</bdi>
+                    {carriedIn > 0 && <em>+{carriedIn} من أمس</em>}
+                  </span>
+                </div>
+                <Stepper label={`الكمية من ${row.name}`} value={line.taken} onChange={v => patch(row.id, { taken: v })} />
+              </div>
+              {open && (
+                <div className="bx-pick__more">
+                  <PriceField label="سعر المعرض" value={line.price} onChange={v => patch(row.id, { price: v })} />
+                  <PriceField label="التكلفة" value={line.cost} onChange={v => patch(row.id, { cost: v })} />
+                  <div className="bx-left">
+                    <span>باقي ينفع بكرة</span>
+                    <Stepper label={`باقي صالح من ${row.name}`} value={line.kept} max={available - line.spoiled} onChange={v => patch(row.id, { kept: v })} />
+                  </div>
+                  <div className="bx-left bx-left--bad">
+                    <span>تالف</span>
+                    <Stepper label={`تالف من ${row.name}`} value={line.spoiled} max={available - line.kept} onChange={v => patch(row.id, { spoiled: v })} />
+                  </div>
+                </div>
+              )}
+            </li>
+          );
   };
 
   return (
@@ -249,42 +302,27 @@ const DaySheet: React.FC<{
 
       {!rows.length && <p className="bx-muted bx-center">لا توجد أصناف. أضف أصنافك من صفحة «المنتجات» أولاً.</p>}
 
-      <ul className="bx-picks">
-        {rows.map(row => {
-          const line = lineFor(row.id);
-          const carriedIn = carried[row.id]?.qty || 0;
-          const available = line.taken + carriedIn;
-          const open = available > 0;
-          return (
-            <li key={row.id} className={open ? 'is-on' : ''}>
-              <div className="bx-pick__top">
-                <div className="bx-pick__name">
-                  <strong>{row.name}</strong>
-                  <span>
-                    بيع <bdi dir="ltr">{money(line.price)}</bdi> · تكلفة <bdi dir="ltr">{money(line.cost)}</bdi>
-                    {carriedIn > 0 && <em>+{carriedIn} من أمس</em>}
-                  </span>
-                </div>
-                <Stepper label={`الكمية من ${row.name}`} value={line.taken} onChange={v => patch(row.id, { taken: v })} />
-              </div>
-              {open && (
-                <div className="bx-pick__more">
-                  <PriceField label="سعر المعرض" value={line.price} onChange={v => patch(row.id, { price: v })} />
-                  <PriceField label="التكلفة" value={line.cost} onChange={v => patch(row.id, { cost: v })} />
-                  <div className="bx-left">
-                    <span>باقي ينفع بكرة</span>
-                    <Stepper label={`باقي صالح من ${row.name}`} value={line.kept} max={available - line.spoiled} onChange={v => patch(row.id, { kept: v })} />
-                  </div>
-                  <div className="bx-left bx-left--bad">
-                    <span>تالف</span>
-                    <Stepper label={`تالف من ${row.name}`} value={line.spoiled} max={available - line.kept} onChange={v => patch(row.id, { spoiled: v })} />
-                  </div>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+      {q ? (
+        <ul className="bx-picks">{rows.map(renderRow)}</ul>
+      ) : (
+        <>
+          {pinned.length > 0 && <ul className="bx-picks">{pinned.map(renderRow)}</ul>}
+          {groups.map(group => {
+            const isOpen = openCategory === group.category;
+            const picked = group.items.filter(r => (lines[r.id]?.taken || 0) > 0).length;
+            return (
+              <section key={group.category} className={`bx-cat ${isOpen ? 'is-open' : ''}`}>
+                <button type="button" className="bx-cat__head" aria-expanded={isOpen} onClick={() => setOpenCategory(isOpen ? null : group.category)}>
+                  <span><strong>{group.category}</strong><small>{group.items.length} منتج</small></span>
+                  {picked > 0 && <b>{picked} مختار</b>}
+                  <ChevronDown size={18} aria-hidden="true" />
+                </button>
+                {isOpen && <ul className="bx-picks">{group.items.map(renderRow)}</ul>}
+              </section>
+            );
+          })}
+        </>
+      )}
 
       {existing && (
         <button
@@ -751,7 +789,7 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
         <button type="button" className="bx-btn bx-btn--danger-ghost" onClick={() => setModal({ kind: 'delete' })}><Trash2 size={16} />حذف المعرض</button>
 
         {modal?.kind === 'day' && (
-          <DaySheet key={modal.dayId || 'new'} booth={booth} products={data.products || []} dayId={modal.dayId} onClose={() => setModal(null)} onSave={saveDay} onDelete={deleteDay} />
+          <DaySheet key={modal.dayId || 'new'} booth={booth} products={data.products || []} data={data} dayId={modal.dayId} onClose={() => setModal(null)} onSave={saveDay} onDelete={deleteDay} />
         )}
         {modal?.kind === 'expense' && <ExpenseSheet booth={booth} onClose={() => setModal(null)} onSave={addExpense} />}
         {modal?.kind === 'rule' && (() => {
