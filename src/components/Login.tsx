@@ -127,10 +127,6 @@ const Login: React.FC<LoginProps> = ({ onLogin, logo }) => {
 
   return (
     <div className="min-h-screen admin-login-showcase arabic-font" dir="rtl">
-      <div className="login-orb login-orb-one" />
-      <div className="login-orb login-orb-two" />
-      <div className="login-orb login-orb-three" />
-
       <motion.div
         initial={{ opacity: 0, y: 26, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -138,15 +134,9 @@ const Login: React.FC<LoginProps> = ({ onLogin, logo }) => {
         className="login-showcase-shell"
       >
         <section className="login-brand-stage">
-          <div className="login-stage-grid" />
           <div className="login-stage-content">
             <LogoEngine src={logo} size="xl" variant="royal" className="login-hero-logo" />
             <h1>مطبخ التراث</h1>
-            <div className="login-metrics-row">
-              <div><strong>جاهز</strong><span>تشغيل دائم</span></div>
-              <div><strong>سحابي</strong><span>مزامنة</span></div>
-              <div><strong>آمن</strong><span>دخول محمي</span></div>
-            </div>
           </div>
         </section>
 
@@ -160,16 +150,16 @@ const Login: React.FC<LoginProps> = ({ onLogin, logo }) => {
             <span>{loading ? 'نحمّل...' : 'تسجيل الدخول السحابي Google'}</span>
           </button>
 
-          <button onClick={() => enterDemoMode()} className="login-google-btn" type="button" data-testid="enter-demo" style={{ marginTop: 12, background: 'transparent', border: '2px solid currentColor' }}>
+          <button onClick={() => enterDemoMode()} className="login-demo-btn" type="button" data-testid="enter-demo">
             <span>جرّب النسخة التجريبية (بدون حساب)</span>
           </button>
-          <p style={{ fontSize: 12, opacity: 0.75, marginTop: 6, textAlign: 'center' }}>
+          <p className="login-fineprint">
             بيانات وهمية معزولة تماماً — لا تلمس الطلبات أو العملاء أو المدفوعات الحقيقية.
           </p>
-          <p className="login-legal-links" style={{ fontSize: 12, opacity: 0.75, marginTop: 10, textAlign: 'center' }}>
-            <a href="/privacy-policy.html" style={{ color: 'inherit', textDecoration: 'underline' }}>سياسة الخصوصية</a>
+          <p className="login-fineprint login-legal-links">
+            <a href="/privacy-policy.html">سياسة الخصوصية</a>
             {' · '}
-            <a href="/terms.html" style={{ color: 'inherit', textDecoration: 'underline' }}>شروط الاستخدام</a>
+            <a href="/terms.html">شروط الاستخدام</a>
           </p>
 
           {error && (

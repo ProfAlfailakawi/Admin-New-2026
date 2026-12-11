@@ -153,4 +153,12 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [data-sonner-toast] [data-description] { color: var(--d-ink-3) !important; }
 /* native form controls follow the scheme */
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) select option { background: #141c2b; color: var(--d-ink); }
+/* login: the stage stays brand green, the form takes the card surface; the generated twins above still carry the old gradient title and note */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase { background: var(--d-canvas) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-form-stage { background: var(--d-surface) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-brand-stage h1 { background: none !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-cloud-note { color: var(--d-ink-3) !important; background: transparent !important; border: 0 !important; padding: 0 !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-google-btn { border: 0 !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-demo-btn { color: var(--pub-green-text); border-color: var(--d-line-strong); }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .admin-login-showcase .login-demo-btn:hover { background: var(--pub-green-soft); }
 }
