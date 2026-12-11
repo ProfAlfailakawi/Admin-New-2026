@@ -13,6 +13,8 @@ final class AdminCompanion {
     private static let spotlightDomain = "alturath.records"
     private static let recordPrefix = "alturath.rec:"
     private var waNeedsSupport: Int?
+    /// The same without claimed conversations: what the Live Activity counts.
+    private var waOnCard: Int?
     private var lastSignature = ""
     private var lastPending: Int?
     private var lastRole: String?
@@ -54,15 +56,16 @@ final class AdminCompanion {
     private func syncLive() {
         guard let pending = lastPending else { return }
         // An admin's inbox is not read yet (a cold start): an empty site queue alone must not end a running activity with a false «nothing waits».
-        if lastRole == "admin", waNeedsSupport == nil, pending == 0 { return }
-        AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waNeedsSupport : nil, role: lastRole,
+        if lastRole == "admin", waOnCard == nil, pending == 0 { return }
+        AdminLive.shared.sync(pending: pending, support: lastRole == "admin" ? waOnCard : nil, role: lastRole,
                               since: lastSince, today: lastToday, account: lastAccount)
     }
 
     /// The WhatsApp inbox count (admin only), for the widget.
-    func updateInbox(needsSupport: Int) {
+    func updateInbox(needsSupport: Int, onCard: Int) {
         guard AdminNative.shared.role == .admin else { return }
         waNeedsSupport = needsSupport
+        waOnCard = onCard
         syncLive()
         if var b = AdminShared.readBriefing(), b.needsSupport != needsSupport {
             b.needsSupport = needsSupport
@@ -88,6 +91,7 @@ final class AdminCompanion {
         AdminShared.clear()
         lastSignature = ""
         waNeedsSupport = nil
+        waOnCard = nil
         WidgetCenter.shared.reloadAllTimelines()
         KitSpotlight.clear(domain: Self.spotlightDomain)
         ShellContinuity.shared.stop()

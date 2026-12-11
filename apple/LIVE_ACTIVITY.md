@@ -12,8 +12,10 @@ phone or amount. A partner sees site orders only.
 - Ends when nothing waits, and stays 5 minutes saying so.
 - Counts are counted from the stored orders and conversations on each run (same rule as the page: `src/lib/recordState.ts`).
 - A swiped card stays away until more is waiting (app); the server may start it again only for a new item.
-- «استلمت المحادثة» (iOS 17+, manager, device unlocked) takes the longest-waiting conversation that is nobody else's. It
-  sends no message to the customer. If it fails (offline, enrolment expired) nothing changes; open the app.
+- «استلمت المحادثة» (iOS 17+, manager, device unlocked) takes the longest-waiting conversation that is not claimed or
+  assigned to someone else. It records `claimedBy` (never `assignedTo`, so nobody is locked out of replying); the
+  conversation leaves the card but stays in the inbox's «needs support» queue until answered. A claim ends when the
+  conversation goes back to the bot, closes or asks for a person again. It sends no message to the customer. If it fails (offline, enrolment expired) nothing changes; open the app.
 
 ## Pieces
 - `src/lib/adminLivePush.ts` (pure rules), `adminLiveService.ts` (I/O), `liveTrigger.ts`; routes in `server.ts` under

@@ -44,8 +44,8 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * Asks the signed-in page who it is and, when needed, has it vouch for this phone's key (the ID token never leaves
-     * the page). A page with nobody signed in forgets the phone, but only on the way out: on the way in it may still
-     * be loading.
+     * the page). The phone is forgotten only when the page says its sign-in check finished and found nobody: a page
+     * still loading, offline or in the demo changes nothing.
      */
     private void refreshAdminNotice() {
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
@@ -53,13 +53,15 @@ public class MainActivity extends BridgeActivity {
         String url = webView.getUrl();
         if (url == null || !APP_LINK_HOST.equalsIgnoreCase(Uri.parse(url).getHost())) return;
         final boolean leaving = !resumed;
-        webView.evaluateJavascript("(function(){var n=window.__nativeData;if(!n)return '';var a=n.who().account;return (a&&a.uid)||''})()", (value) -> {
+        webView.evaluateJavascript("(function(){if(window.__nativeSignedOut===true)return 'signed-out';var n=window.__nativeData;if(!n)return '';var a=n.who().account;return (a&&a.uid)||''})()", (value) -> {
             Context app = getApplicationContext();
-            String account = AdminLiveLogic.account(value == null ? null : value.replace("\"", ""));
-            if (account.isEmpty()) {
-                if (leaving) AdminLiveNotice.forget(app);
+            String answer = value == null ? "" : value.replace("\"", "");
+            if (AdminLiveLogic.signedOut(answer)) {
+                AdminLiveNotice.forget(app);
                 return;
             }
+            String account = AdminLiveLogic.account(answer);
+            if (account.isEmpty()) return;
             if (AdminLiveNotice.needsEnrollment(app, account)) {
                 // Another person than the last one: nothing of theirs stays.
                 if (AdminLiveNotice.needsOtherDevice(app, account)) AdminLiveNotice.forget(app);

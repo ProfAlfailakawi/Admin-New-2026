@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ADMIN_EMAILS, ADMIN_UIDS, contentFor, eligibleKeys, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs,
-  planLiveSends, readConversations, readSiteOrders, type LiveTokenRecord, type QueueReading,
+  planLiveSends, readConversations, readSiteOrders, rememberedKeys, type LiveTokenRecord, type QueueReading,
 } from '../lib/adminLivePush';
 import { buildNativeSnapshot } from '../native/nativeData';
 import { vi } from 'vitest';
@@ -33,12 +33,12 @@ const ORDERS = [
 describe('counting from the source', () => {
   it('counts exactly what the page calls waiting for payment', () => {
     const { waiting, today } = readSiteOrders(ORDERS, NOW);
-    expect(waiting).toHaveLength(2);
+    expect(waiting).toHaveLength(3);
     // The app's own rule (AdminLogic.pendingOrders: state "pending", not converted) on the same records.
-    const page = buildNativeSnapshot({ orders: ORDERS.filter((o) => !o.isDeleted), products: [] }, 'admin', null);
+    const page = buildNativeSnapshot({ orders: ORDERS, products: [] }, 'admin', null);
     expect(page.orders.filter((o) => o.state === 'pending' && !o.converted)).toHaveLength(waiting.length);
-    // Today: everything placed today but the cancelled and the deleted.
-    expect(today).toBe(5);
+    // Today: everything placed today but the cancelled.
+    expect(today).toBe(6);
   });
 
   it('merges the newest orders documents over the mirror as the page does', () => {
@@ -76,6 +76,19 @@ describe('what is new', () => {
     expect([...newKeys(q, ['o:1:11'], NOW, GRACE)]).toEqual(['c:0:0']);
     // The very first run: what has waited for days is not news.
     expect([...newKeys(queue([5000, 11]), null, NOW, GRACE)]).toEqual(['o:1:11']);
+  });
+});
+
+describe('more waiting than the memory holds', () => {
+  it('starts nothing again', () => {
+    const q = queue(Array.from({ length: 900 }, (_, i) => 20 + i), [3]);
+    const memo = rememberedKeys(q, NOW, GRACE);
+    expect(memo.keys).toHaveLength(600);
+    expect(memo.floorMs).toBeGreaterThan(0);
+    expect(newKeys(q, memo.keys, NOW, GRACE, memo.floorMs).size).toBe(0);
+    // Something new is still news.
+    const more = { ...q, conversations: [...q.conversations, { key: 'c:new', sinceMs: NOW }] };
+    expect([...newKeys(more, memo.keys, NOW, GRACE, memo.floorMs)]).toEqual(['c:new']);
   });
 });
 

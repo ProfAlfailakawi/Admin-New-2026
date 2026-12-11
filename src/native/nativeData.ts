@@ -252,7 +252,16 @@ type Source = () => { data: any; role: NativeRole | null; user: { uid: string; e
 export function publishNativeData(source: Source | null) {
   if (typeof window === 'undefined') return;
   const w = window as any;
-  if (!source) { delete w.__nativeData; return; }
+  if (!source) {
+    delete w.__nativeData;
+    // Absent data also means «still loading». `__nativeSignedOut` is true only once the sign-in check has finished
+    // and while it finds nobody.
+    auth?.authStateReady?.().then(() => {
+      if (!w.__nativeData) Object.defineProperty(w, '__nativeSignedOut', { configurable: true, get: () => !auth.currentUser });
+    }).catch(() => {});
+    return;
+  }
+  delete w.__nativeSignedOut;
   w.__nativeData = {
     version: 1,
     snapshot: () => {

@@ -208,7 +208,8 @@ final class AdminCompanion: ObservableObject {
         publish()
     }
 
-    func updateInbox(needsSupport n: Int) { needsSupport = n; updatedAt = Date(); publish() }
+    /// `onCard` is the iPhone Live Activity's count; the Mac has no card.
+    func updateInbox(needsSupport n: Int, onCard: Int) { needsSupport = n; updatedAt = Date(); publish() }
 
     /// Signed out: nothing of the last person stays on the Dock or in the menu bar.
     func forget() { pendingOrders = 0; needsSupport = 0; role = nil; updatedAt = nil; publish() }

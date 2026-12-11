@@ -42,6 +42,11 @@ final class AdminLiveLogic {
         return "admin".equals(role) && support > 0 && sdk >= 31;
     }
 
+    /** Only the page's own word counts: an empty answer is a page that has not loaded. */
+    static boolean signedOut(String answer) {
+        return "signed-out".equals(answer);
+    }
+
     /** The account the page names: "" when signed out or in the demo. */
     static String account(String uid) {
         return uid == null || uid.equals("demo") || uid.equals("null") ? "" : uid;

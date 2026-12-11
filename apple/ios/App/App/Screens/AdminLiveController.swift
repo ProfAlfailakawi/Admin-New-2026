@@ -103,10 +103,17 @@ final class AdminLive {
         signOut = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.signOutGrace)
             guard let self, !Task.isCancelled, AdminNative.shared.role == nil else { return }
-            self.tearDown()
+            // A page still loading says nobody too: only its own «signed out» counts.
+            if await Self.pageSaysSignedOut(), !Task.isCancelled { self.tearDown() }
             self.signOut = nil
         }
         #endif
+    }
+
+    private static func pageSaysSignedOut() async -> Bool {
+        guard let webView = ShellModel.shared.bridge.webView else { return false }
+        let answer = try? await webView.callAsyncJavaScript("return window.__nativeSignedOut === true;", arguments: [:], in: nil, contentWorld: .page)
+        return (answer as? Bool) == true
     }
 
     /// «استلمت المحادثة»: the server gives this manager the conversation that has waited longest, then updates the card.

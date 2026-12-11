@@ -47,6 +47,9 @@ trigger() { # name, path pattern
       --event-filters="type=google.cloud.firestore.document.v1.written" --event-filters="database=$DATABASE" \
       --event-filters-path-pattern="document=$2" \
       --event-data-content-type="application/protobuf" --service-account="$SA"
+  # The transport's default is 10 seconds: a cold start would redeliver the event. Give the run time to answer.
+  gcloud pubsub subscriptions update "$(gcloud eventarc triggers describe "$1" --project="$PROJECT" --location="$REGION" \
+    --format='value(transport.pubsub.subscription)')" --project="$PROJECT" --ack-deadline=300 >/dev/null
 }
 trigger admin-live-orders 'orders/{docId}'
 trigger admin-live-mirror 'appData/shared_company_data/shards/orders'

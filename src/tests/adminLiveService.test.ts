@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createAdminLive, type ApnsResult } from '../lib/adminLiveService';
+import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
 // A Firestore stand-in: no test reaches the project, APNs or WhatsApp.
@@ -44,7 +45,7 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
     canSend: () => true,
     allowedEmail: (email) => email.endsWith('@gmail.com'),
     bookWake: async (at) => void wakes.push(at),
-    claimPatch: (email) => ({ mode: 'human', status: 'open', assignedTo: email }),
+    claimPatch: (email) => ({ mode: 'human', claimedBy: email, claimedAt: new Date(clock.now).toISOString() }),
     graceMs: 10 * 60_000,
     now: () => clock.now,
   });
@@ -151,6 +152,41 @@ describe('«استلمت المحادثة»', () => {
   const waiting = (w: ReturnType<typeof world>, id: string, at: string, extra: object = {}) =>
     w.db.table('whatsappConversations').set(id, { status: 'needs_support', supportRequestedAt: at, ...extra });
 
+  it('claim, back to the bot, handoff again, then another account replies: never locked out', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    waiting(w, 'one', '2026-12-09T10:00:00Z', { mode: 'human' });
+    const conv = () => w.db.table('whatsappConversations').get('one');
+    // As waUpsertConversation applies a patch.
+    const upsert = (patch: { mode?: string; status?: string }) => w.db.table('whatsappConversations').set('one', { ...conv(), ...patch, ...claimRelease(patch) });
+
+    expect((await w.live.claim(PHONE)).claimed).toBe(true);
+    expect(conv()).toMatchObject({ status: 'needs_support', claimedBy: 'volcanokw@gmail.com' });
+    expect(conv().assignedTo).toBeUndefined();
+    expect(assignedToAnother(conv(), 'partner@gmail.com')).toBe(false);
+    expect((await w.live.stateFor(PHONE))!.state.phase).toBe('clear');
+    expect((await w.live.claim(PHONE)).claimed).toBe(false);
+
+    upsert({ mode: 'bot', status: 'open' });
+    expect(conv().claimedBy).toBe('');
+    upsert({ mode: 'human', status: 'needs_support' });
+    expect(assignedToAnother(conv(), 'partner@gmail.com')).toBe(false);
+    expect((await w.live.stateFor(PHONE))!.state).toMatchObject({ support: 1 });
+    // A closed conversation drops its claim too; a reply (status open) keeps it.
+    expect(claimRelease({ status: 'closed' })).toEqual({ claimedBy: '', claimedAt: '' });
+    expect(claimRelease({ mode: 'human', status: 'open' })).toEqual({});
+  });
+
+  it('skips a conversation known only by a business-scoped id', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    waiting(w, 'bsuid:abc', '2026-12-09T09:00:00Z', { identityType: 'business_scoped_user_id' });
+    waiting(w, 'real', '2026-12-09T10:00:00Z');
+    await w.live.claim(PHONE);
+    expect(w.db.table('whatsappConversations').get('real').claimedBy).toBe('volcanokw@gmail.com');
+    expect(w.db.table('whatsappConversations').get('bsuid:abc').claimedBy).toBeUndefined();
+  });
+
   it('the enrolled manager takes the one that waited longest and is nobody else’s', async () => {
     const w = world();
     await w.live.enroll(ADMIN, PHONE);
@@ -158,7 +194,7 @@ describe('«استلمت المحادثة»', () => {
     waiting(w, 'taken', '2026-12-09T09:00:00Z', { assignedTo: 'someone@gmail.com' });
     waiting(w, 'oldest', '2026-12-09T10:00:00Z');
     expect(await w.live.claim(PHONE)).toEqual({ status: 200, claimed: true });
-    expect(w.db.table('whatsappConversations').get('oldest')).toMatchObject({ status: 'open', mode: 'human', assignedTo: 'volcanokw@gmail.com' });
+    expect(w.db.table('whatsappConversations').get('oldest')).toMatchObject({ status: 'needs_support', mode: 'human', claimedBy: 'volcanokw@gmail.com' });
     expect(w.db.table('whatsappConversations').get('newer').status).toBe('needs_support');
   });
 
@@ -206,6 +242,14 @@ describe('wake-ups', () => {
     await Promise.all([spaced(), spaced(), spaced()]);
     await spaced();
     expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('the alert path does not wait for the card, and a claim is wired to the shared rules', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).not.toMatch(/await live\b/);
+    expect(server).toMatch(/\.\.\.claimRelease\(patch\),/);
+    expect(server).toMatch(/if \(assignedToAnother\(conversationBeforeReply,/);
+    expect(server).not.toMatch(/claimPatch[\s\S]{0,300}(assignedTo|lastMessageAt):/);
   });
 
   it('the server routes keep their guards', () => {

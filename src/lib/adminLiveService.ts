@@ -9,8 +9,8 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
-  contentFor, contentHash, eligibleKeys, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs, planLiveSends,
-  readConversations, readSiteOrders, clearFor, MAX_REMEMBERED_KEYS, type LiveRole, type LiveTokenRecord, type QueueReading,
+  contentFor, contentHash, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs, planLiveSends,
+  readConversations, readSiteOrders, clearFor, rememberedKeys, type LiveRole, type LiveTokenRecord, type QueueReading,
 } from './adminLivePush';
 
 export const ENROLLMENT_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
@@ -203,7 +203,7 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const queueRef = deps.db().collection('adminLive').doc('queue');
     const memory = (await queueRef.get()).data() || {};
     const previous: string[] | null = Array.isArray(memory.keys) ? memory.keys : null;
-    const fresh = newKeys(queue, previous, t, deps.graceMs);
+    const fresh = newKeys(queue, previous, t, deps.graceMs, Number(memory.floorMs) || 0);
     const sends = planLiveSends(records, queue, fresh, t);
     await Promise.all(sends.map(async (send) => {
       const doc = byToken.get(send.token);
@@ -220,31 +220,34 @@ export function createAdminLive(deps: AdminLiveDeps) {
       record.lastPushAtMs = t;
       if (send.endsToken) record.updatedAtMs = 0;
     }));
-    const now_ = eligibleKeys(queue, t, deps.graceMs);
-    const keys = [...now_.conversations, ...now_.orders].slice(0, MAX_REMEMBERED_KEYS);
-    if (!previous || keys.join() !== previous.join()) await queueRef.set({ keys, updatedAtMs: t }, { merge: true });
+    const memo = rememberedKeys(queue, t, deps.graceMs);
+    if (!previous || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)) {
+      await queueRef.set({ ...memo, updatedAtMs: t }, { merge: true });
+    }
     const wake = nextWakeAtMs(records, queue, t, deps.graceMs);
     if (wake) await deps.bookWake(wake);
   }
 
   /**
-   * «استلمت المحادثة»: the manager's enrolled phone takes the conversation that has waited longest and is nobody
-   * else's. A person's conversation (mode "human") that has left the «needs support» queue.
+   * «استلمت المحادثة»: the manager's enrolled phone takes the conversation that has waited longest, is not claimed and
+   * is not assigned to someone else (src/lib/waClaim.ts).
    */
   async function claim(body: any): Promise<{ status: 200 | 403; claimed: boolean }> {
     const found = await device(body);
     if (!found || found.role !== 'admin') return { status: 403, claimed: false };
     const db = deps.db();
     const snap = await db.collection('whatsappConversations').where('status', '==', 'needs_support').limit(200).get();
-    const free = (data: any) => !data.assignedTo || String(data.assignedTo).toLowerCase() === found.email;
+    // A conversation known only by a business-scoped id cannot be answered from the console: not one to take.
+    const free = (id: string, data: any) => !data.claimedBy && data.identityType !== 'business_scoped_user_id' && !String(id).startsWith('bsuid:')
+      && (!data.assignedTo || String(data.assignedTo).toLowerCase() === found.email);
     const waiting = snap.docs
-      .map((d: any) => ({ ref: d.ref, data: d.data() || {} }))
-      .filter((d: any) => free(d.data))
+      .map((d: any) => ({ id: d.id, ref: d.ref, data: d.data() || {} }))
+      .filter((d: any) => free(d.id, d.data))
       .sort((a: any, b: any) => String(a.data.supportRequestedAt || a.data.lastInboundAt || '').localeCompare(String(b.data.supportRequestedAt || b.data.lastInboundAt || '')));
     for (const candidate of waiting) {
       const claimed = await db.runTransaction(async (tx: any) => {
         const data = (await tx.get(candidate.ref)).data();
-        if (!data || data.status !== 'needs_support' || !free(data)) return false;
+        if (!data || data.status !== 'needs_support' || !free(candidate.id, data)) return false;
         tx.set(candidate.ref, deps.claimPatch(found.email), { merge: true });
         return true;
       });

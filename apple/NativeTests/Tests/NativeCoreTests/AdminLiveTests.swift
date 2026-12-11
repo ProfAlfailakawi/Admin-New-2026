@@ -58,6 +58,13 @@ final class AdminLiveTests: XCTestCase {
         XCTAssertEqual(Set(AdminLiveBodies.device(id: "d", key: "k").keys), ["deviceId", "deviceKey"])
     }
 
+    func testAClaimedConversationStaysInTheInboxButLeavesTheCard() throws {
+        let list = try JSONDecoder().decode(WAConversations.self, from: Data(
+            #"{"conversations":[{"id":"1","status":"needs_support"},{"id":"2","status":"needs_support","claimedBy":"a@x.com"},{"id":"3","status":"needs_support","claimedBy":""}]}"#.utf8)).conversations
+        XCTAssertEqual(WALogic.needsSupportCount(list), 3)
+        XCTAssertEqual(WALogic.cardSupportCount(list), 2)
+    }
+
     func testASwipedCardStaysAwayUntilMoreWaits() {
         XCTAssertTrue(AdminLiveDismissal.decide(total: 2, dismissedAt: nil).show)
         XCTAssertFalse(AdminLiveDismissal.decide(total: 2, dismissedAt: 2).show)

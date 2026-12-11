@@ -95,7 +95,8 @@ export function readSiteOrders(orders: any[], nowMs: number): { waiting: Waiting
   const day = kuwaitDay(nowMs);
   for (const o of orders || []) {
     const id = String(o?.id || o?.invoiceId || o?.invoiceNo || '');
-    if (!id || o?.isDeleted === true) continue;
+    // The page's lists do not hide soft-deleted orders, so neither does the count.
+    if (!id) continue;
     const state = recordState(o);
     const placed = timeMs(o?.date || o?.createdAt);
     if (placed && state !== 'cancelled' && kuwaitDay(placed) === day) today += 1;
@@ -107,7 +108,8 @@ export function readSiteOrders(orders: any[], nowMs: number): { waiting: Waiting
 
 export function readConversations(conversations: Array<{ id: string; [key: string]: any }>, nowMs: number): Waiting[] {
   return (conversations || [])
-    .filter((c) => c && c.status === 'needs_support')
+    // A claimed one is still in the inbox's queue, but no longer waits on the card.
+    .filter((c) => c && c.status === 'needs_support' && !c.claimedBy)
     .map((c) => {
       const since = timeMs(c.supportRequestedAt || c.lastInboundAt || c.botPausedAt);
       return { key: opaque('c', String(c.id)), sinceMs: since && since <= nowMs ? since : 0 };
@@ -155,16 +157,27 @@ export function eligibleKeys(reading: QueueReading, nowMs: number, graceMs: numb
 }
 
 /** The keys not seen by the previous run; on the very first run only what has just begun waiting. */
-export function newKeys(reading: QueueReading, previous: string[] | null, nowMs: number, graceMs: number): Set<string> {
+export function newKeys(reading: QueueReading, previous: string[] | null, nowMs: number, graceMs: number, floorMs = 0): Set<string> {
   const now = eligibleKeys(reading, nowMs, graceMs);
   const all = [...now.orders, ...now.conversations];
   if (previous) {
     const seen = new Set(previous);
-    return new Set(all.filter((key) => !seen.has(key)));
+    // `floorMs`: the memory was full, so anything that has waited longer than its last entry is not news.
+    const since = new Map([...reading.orders, ...reading.conversations].map((w) => [w.key, w.sinceMs]));
+    return new Set(all.filter((key) => !seen.has(key) && (!floorMs || since.get(key)! > floorMs)));
   }
   const recent = new Set([...reading.orders, ...reading.conversations]
     .filter((w) => w.sinceMs && nowMs - w.sinceMs < graceMs + 10 * 60 * 1000).map((w) => w.key));
   return new Set(all.filter((key) => recent.has(key)));
+}
+
+/** What a run remembers: the newest waiting items, and where the memory was cut if there were more. */
+export function rememberedKeys(reading: QueueReading, nowMs: number, graceMs: number): { keys: string[]; floorMs: number } {
+  const eligible = eligibleKeys(reading, nowMs, graceMs);
+  const wanted = new Set([...eligible.conversations, ...eligible.orders]);
+  const items = [...reading.conversations, ...reading.orders].filter((w) => wanted.has(w.key)).sort((a, b) => b.sinceMs - a.sinceMs);
+  const kept = items.slice(0, MAX_REMEMBERED_KEYS);
+  return { keys: kept.map((w) => w.key), floorMs: items.length > kept.length ? Math.max(1, kept[kept.length - 1].sinceMs) : 0 };
 }
 
 export interface LiveTokenRecord {

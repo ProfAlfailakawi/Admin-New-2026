@@ -40,6 +40,13 @@ public class AdminLiveLogicTest {
     }
 
     @Test
+    public void aPageNotLoadedIsNotASignOut() {
+        assertTrue(AdminLiveLogic.signedOut("signed-out"));
+        assertFalse(AdminLiveLogic.signedOut(""));
+        assertFalse(AdminLiveLogic.signedOut("null"));
+    }
+
+    @Test
     public void theDemoAndNobodyAreNoAccount() {
         assertEquals("", AdminLiveLogic.account("demo"));
         assertEquals("", AdminLiveLogic.account("null"));
