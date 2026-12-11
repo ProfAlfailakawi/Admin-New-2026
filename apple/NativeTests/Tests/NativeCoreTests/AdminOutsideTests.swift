@@ -84,3 +84,28 @@ final class AdminOutsideTests: XCTestCase {
         XCTAssertEqual(AdminQueue.from(b, now: now)?.total, 0)
     }
 }
+
+/// iPhone Duo: the page stayed at the closed width after unfolding.
+final class AdminDuoViewportTests: XCTestCase {
+    func testATabSlotCannotTakeThePageBackAfterUnfolding() {
+        XCTAssertFalse(WebSlotPolicy.mayAdopt(placement: "tabs", regularWindow: true, signedIn: true))
+        XCTAssertFalse(WebSlotPolicy.mayAdopt(placement: "stack", regularWindow: true, signedIn: true))
+        XCTAssertTrue(WebSlotPolicy.mayAdopt(placement: "split", regularWindow: true, signedIn: true))
+        XCTAssertTrue(WebSlotPolicy.mayAdopt(placement: "tabs", regularWindow: false, signedIn: true))
+        XCTAssertFalse(WebSlotPolicy.mayAdopt(placement: "split", regularWindow: false, signedIn: true))
+        XCTAssertTrue(WebSlotPolicy.mayAdopt(placement: "split", regularWindow: nil, signedIn: true))
+        XCTAssertTrue(WebSlotPolicy.mayAdopt(placement: "", regularWindow: true, signedIn: false))
+        XCTAssertFalse(WebSlotPolicy.mayAdopt(placement: "", regularWindow: true, signedIn: true))
+        XCTAssertFalse(WebSlotPolicy.mayAdopt(placement: "tabs", regularWindow: false, signedIn: false))
+    }
+
+    func testAPageLeftAtTheClosedWidthIsRepairedStepByStep() {
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 866, page: 866, attempt: 0), .none)
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 866, page: 382, attempt: 0), .relayout)
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 866, page: 382, attempt: 1), .nudge)
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 866, page: 382, attempt: 2), .reattach)
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 382, page: 382, attempt: 1), .reattach)
+        XCTAssertEqual(WebViewportRepair.step(slot: 866, web: 866, page: 382, attempt: WebViewportRepair.maxAttempts), .none)
+        XCTAssertEqual(WebViewportRepair.step(slot: 0, web: 382, page: nil, attempt: 0), .none)
+    }
+}

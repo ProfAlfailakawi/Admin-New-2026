@@ -1,0 +1,46 @@
+/* The invoice log on iPhone Duo (components/InvoiceDuo.tsx). Tokens: duo-pattern.css / the app theme. */
+
+/* «كتاب مفتوح»: the pane fills the right page only; its left edge is the fold's right edge. */
+.inv-book{position:fixed;right:0;bottom:0;top:calc(60px + var(--duo-sa-t,0px));z-index:90;
+  width:calc(50vw - var(--duo-gap,24px) / 2);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;
+  padding:8px calc(16px + var(--duo-sa-r,0px)) calc(24px + var(--duo-sa-b,0px)) 16px;
+  background:var(--duo-tint,#f4efe2);text-align:right}
+.inv-book__body{animation:inv-fade .2s ease}
+.inv-book__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.inv-book__head h2{margin:0;font-size:20px;font-weight:900;line-height:1.4}
+.inv-book__head p{margin:0;font-size:12px;font-weight:700;opacity:.7}
+.inv-book__head button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:14px}
+.inv-book__actions>div{justify-content:flex-start!important;flex-wrap:wrap;gap:8px}
+.inv-book__actions button{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;
+  background:rgb(148 163 184 / .16)}
+.inv-book .grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important;padding:0!important}
+html body tr[data-invoice-row].inv-selected{outline:2px solid #1f6b3a;outline-offset:-2px}
+html[data-theme="dark"] body tr[data-invoice-row].inv-selected{outline-color:#5fbf86}
+/* its actions moved to the second page: the empty cell and its label go too */
+html body:not(#_):not(#__):not(#___) tr[data-invoice-row].inv-selected>td:last-child{display:none!important}
+html[data-theme="dark"] .inv-book{background:#101827;color:#eef2f7}
+@keyframes inv-fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.inv-book__body{animation:none}}
+
+/* «وضع الوقفة»: above the fold is read from a distance, below it is touched; nothing crosses it. */
+.inv-stand{position:fixed;inset:0;z-index:10000;background:#faf9f5;color:#0f1b14;text-align:center}
+.inv-stand__show{position:absolute;inset:0 0 auto 0;height:var(--duo-fold-top);box-sizing:border-box;overflow:hidden auto;
+  padding:calc(16px + env(safe-area-inset-top,0px)) 24px 16px}
+.inv-stand__control{position:absolute;inset:var(--duo-fold-bottom) 0 0 0;box-sizing:border-box;overflow:auto;
+  display:flex;flex-direction:column;justify-content:center;gap:16px;
+  padding:16px 24px calc(16px + env(safe-area-inset-bottom,0px))}
+.inv-stand__when{margin:0;font-size:56px;font-weight:900;line-height:1.2;color:#1f6b3a}
+.inv-stand h2{margin:0;font-size:34px;font-weight:900;line-height:1.3}
+.inv-stand__where{margin:0 0 12px;font-size:18px;font-weight:700;opacity:.7}
+.inv-stand ul{list-style:none;margin:0 auto;padding:0;max-width:560px;text-align:right}
+.inv-stand li{font-size:26px;font-weight:800;line-height:1.5;padding:4px 0;border-top:1px solid rgb(148 163 184 / .35)}
+.inv-stand li em{display:block;font-size:18px;font-style:normal;color:#8f5200}
+.inv-stand__control p{margin:0;font-size:16px;font-weight:800;opacity:.7}
+.inv-stand__control>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.inv-stand__control>div button{min-height:96px;border-radius:20px;background:#1f6b3a;color:#fff;font-size:24px;font-weight:900;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.inv-stand__control>div button:disabled{opacity:.35}
+.inv-stand__leave{min-height:48px;border-radius:14px;font-size:16px;font-weight:800;background:rgb(148 163 184 / .18)}
+html[data-theme="dark"] .inv-stand{background:#0b111c;color:#eef2f7}
+html[data-theme="dark"] .inv-stand__when{color:#5fbf86}
+html[data-theme="dark"] .inv-stand li em{color:#e8b04a}

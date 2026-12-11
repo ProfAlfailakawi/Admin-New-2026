@@ -916,6 +916,39 @@ enum ShellTabRail {
     static func showsBar(tabsOnSide: Bool, drawn: Int) -> Bool { tabsOnSide && drawn > 0 }
 }
 
+/// iPhone Duo: the one web view moves between the tab slots and the split view's detail while the window
+/// changes size. These are the two decisions that keep it in the right slot at the right width.
+enum WebSlotPolicy {
+    /// Whether a slot of this kind (ShellPlacement's raw value) may take the web view now. A slot of the
+    /// container being torn down (a tab slot after the unfold) is still in the window for a moment, and
+    /// must not take the page back from the new one. `regularWindow` nil: the slot is not in a window yet.
+    static func mayAdopt(placement: String, regularWindow: Bool?, signedIn: Bool) -> Bool {
+        if placement.isEmpty { return !signedIn }
+        guard signedIn else { return false }
+        guard let regularWindow else { return true }
+        return (placement == "split") == regularWindow
+    }
+}
+
+enum WebViewportRepair {
+    enum Step: Equatable { case none, relayout, nudge, reattach }
+    static let tolerance = 24.0
+    static let maxAttempts = 4
+
+    /// `slot`: the width the page should have; `web`: the web view's frame; `page`: the width the document
+    /// itself was laid out at (documentElement.clientWidth). Any of the two lagging behind is repaired,
+    /// from the gentlest step to taking the web view out and putting it back.
+    static func step(slot: Double, web: Double, page: Double?, attempt: Int) -> Step {
+        guard slot > 0, attempt < maxAttempts else { return .none }
+        let frameOff = abs(web - slot) > tolerance
+        let pageOff = page.map { $0 > 0 && abs($0 - web) > tolerance } ?? false
+        guard frameOff || pageOff else { return .none }
+        if attempt == 0 { return .relayout }
+        if attempt == 1 && !frameOff { return .nudge }
+        return .reattach
+    }
+}
+
 /// Who set the page's rail mark (html[data-native-rail], data-duo-rail). Only a top-level web tab that is on
 /// screen sets it, and it leaves with that tab: the same web view shown in «المزيد» or under a native screen's
 /// titled bar never carries it (it would zero the page's top inset and slide its header under that bar).

@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { exitDemoMode } from '../lib/demoMode';
 import { isDuoScreen } from '../lib/duoMarkers';
+import { isInNativeShell } from '../native/nativeNav';
 
-/** Follows html[data-device], which duoMarkers rewrites on fold / resize. */
+/** The floating line sits above the web dock. Inside the Apple app shell there is no web dock
+ *  (html[data-native-shell]), so there it would lie on the page: the header chip is used instead. */
+const floats = () => isDuoScreen() && !isInNativeShell();
+
+/** Follows html[data-device] (duoMarkers rewrites it on fold / resize) and data-native-shell. */
 function useIsDuo(): boolean {
-  const [duo, setDuo] = useState(isDuoScreen);
+  const [duo, setDuo] = useState(floats);
   useEffect(() => {
-    const sync = () => setDuo(isDuoScreen());
+    const sync = () => setDuo(floats());
     const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device'] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-device', 'data-native-shell'] });
     sync();
     return () => observer.disconnect();
   }, []);
@@ -17,7 +22,7 @@ function useIsDuo(): boolean {
 
 /** Demo mode must never be mistaken for a real session.
  *  `header` (every phone, tablet and desktop): a small chip inside the header, so it takes no
- *  screen height. `floating` (iPhone Duo only): the short line above the dock, placed by
+ *  screen height. `floating` (iPhone Duo in a browser only): the short line above the dock, placed by
  *  duo-pattern.css. Exactly one of the two renders. */
 const DemoBanner: React.FC<{ placement: 'header' | 'floating' }> = ({ placement }) => {
   const duo = useIsDuo();
