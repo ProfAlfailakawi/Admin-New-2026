@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateField } from './ui/DateField';
 import { Search, History, DollarSign, Calendar, TrendingUp, CreditCard, FileText, CheckCircle2, Clock, Edit2, Trash2, ArrowUpRight, X, Truck } from 'lucide-react';
 import { AppState, SupplierTransfer, PaymentMethod } from '../types';
 import { cn, normalizeArabic, normalizeArabicNumerals, formatKuwaitiDateOnly } from '../lib/utils';
@@ -753,10 +754,8 @@ const SupplierAudit: React.FC<SupplierAuditProps> = ({ data, setData, initialSup
 
  <div className="space-y-2">
  <label className="text-xs font-bold text-slate-500 uppercase mr-1 block text-right">تاريخ التحويل</label>
- <input 
- type="date"
- lang="en-GB" dir="ltr"
- className="supplier-date-input w-full bg-slate-50 border border-slate-200/60 rounded-2xl py-4 px-4 mb-4 outline-none focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 transition-all font-bold text-slate-800 text-center text-base sm:text-lg"
+ <DateField aria-label="تاريخ التحويل"
+ className="supplier-date-input bg-slate-50 border border-slate-200/60 rounded-2xl py-4 px-4 mb-4 text-slate-800 text-base sm:text-lg"
  value={transferForm.date.split('T')[0]}
  onChange={(e) => setTransferForm({ ...transferForm, date: e.target.value ? new Date(e.target.value).toISOString() : new Date().toISOString() })}
  />

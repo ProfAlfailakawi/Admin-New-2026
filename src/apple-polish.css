@@ -49,6 +49,14 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
     --lg-fill: var(--d-green);
     --lg-foreground: var(--d-ink);
   }
+  /* The pill is effectively opaque: page numbers and lists must not read through it. */
+  html:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
+    --lg-glass: rgb(248 250 249 / 0.97);
+    background-color: var(--lg-glass) !important;
+  }
+  html[data-theme="dark"]:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
+    --lg-glass: rgb(26 36 54 / 0.97);
+  }
   /* glisse draws tab labels at 10px; the panel's floor is 12px */
   .phone-tabbar .lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) { font-size: 12px; font-weight: 700; }
   .phone-tabbar .lg-tab:focus-visible { outline: 2px solid var(--ap-green); outline-offset: 2px; }

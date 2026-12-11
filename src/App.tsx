@@ -169,6 +169,7 @@ const ProactiveAlerts = React.lazy(() => import('./components/ProactiveAlerts'))
 const InstallPrompt = React.lazy(() => import('./components/InstallPrompt'));
 const InstagramMagicWand = React.lazy(() => import('./components/InstagramMagicWand').then(m => ({ default: m.InstagramMagicWand })));
 import { recalculateStateBalances } from './lib/business-logic';
+import { syncBoothExpenses } from './lib/booths';
 import { INITIAL_DATA, GET_DEMO_DATA, DEFAULT_SQUADS } from './data';
 import { IS_DEMO_MODE, exitDemoMode } from './lib/demoMode';
 import DemoBanner from './components/DemoBanner';
@@ -2494,7 +2495,7 @@ const MainApp: React.FC = () => {
       toast.success(
         <div className="flex items-center gap-2" dir="rtl">
           <span>يوجد لديك {pendingOrdersCount} طلب</span>
-          <span className="text-violet-500 font-extrabold text-lg">بانتظار الدفع</span>
+          <span className="text-amber-700 font-extrabold text-lg">بانتظار الدفع</span>
           <Bell size={16} aria-hidden="true" />
         </div>, {
         id: 'persistent-new-orders',
@@ -3688,6 +3689,18 @@ const MainApp: React.FC = () => {
     });
   }, [data.invoices, ledgerTombstonesVersion]);
 
+  // Booth daily/monthly expenses: a new month (or a payment day) adds its charge to the expenses,
+  // so reports stay right even if nobody opens the booths page. Idempotent: no change, no write.
+  useEffect(() => {
+    if (dataLoading || userRole !== 'admin') return;
+    if (!(data.booths || []).some(b => !b.isDeleted && b.expenseRules?.length)) return;
+    if (syncBoothExpenses(data) === data) return;
+    setData(prev => {
+      const next = syncBoothExpenses(prev);
+      return next === prev ? prev : recalculateStateBalances(next);
+    });
+  }, [data.booths, dataLoading, userRole]);
+
   // Financial records are accounting-critical. Persist expenses and supplier payments quickly,
   // independently of the large 8-second full-state save. The previous supplier-only effect also
   // missed the first change after boot when its baseline had not been initialized yet.
@@ -4733,6 +4746,7 @@ const MainApp: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 xl:gap-4 shrink-0">
+             {IS_DEMO_MODE && <DemoBanner placement="header" />}
              {/* Magic Command Bar Trigger */}
              {userRole !== 'partner' && (
               <button 
@@ -5230,7 +5244,7 @@ const MainApp: React.FC = () => {
           />
         </nav>
       )}
-      {IS_DEMO_MODE && <DemoBanner />}
+      {IS_DEMO_MODE && <DemoBanner placement="floating" />}
       <Toaster richColors theme={themeResolved} position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
       {renderBeautifulOfflineModal()}
       

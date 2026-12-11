@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { DateField } from './ui/DateField';
 import { displayLabel } from '../lib/displayLabels';
 import { Wallet, Search, Plus, Trash2, Edit2, Calendar, CreditCard, TrendingUp, ArrowDownRight, Target, PlusCircle, X } from 'lucide-react';
 import { AppState, Expense, PaymentMethod } from '../types';
@@ -105,7 +106,17 @@ const ExpensePage: React.FC<ExpensePageProps> = ({ data, setData, deepLinkData, 
  setShowModal(true);
  };
 
+ // المصروف اليومي والشهري يُدار من صفحة المعارض؛ تعديله هنا يرجع مع أول مزامنة.
+ const isBoothRecurring = (expense: Expense) => {
+ if (!expense.ruleId) return false;
+ toast.info(expense.recurrence === 'monthly' ? 'هذا استحقاق شهري لمعرض' : 'هذا استحقاق يومي لمعرض', {
+ description: 'عدّله أو احذفه من صفحة «المعارض والبوثات».',
+ });
+ return true;
+ };
+
  const openEditModal = (expense: Expense) => {
+ if (isBoothRecurring(expense)) return;
  setEditingId(expense.id);
  setExpenseForm({ 
  description: expense.description, 
@@ -243,7 +254,7 @@ const ExpensePage: React.FC<ExpensePageProps> = ({ data, setData, deepLinkData, 
  <Edit2 size={16} /><span className="md:hidden">تعديل</span>
  </button>
  <button 
- onClick={() => setExpenseToDelete(expense.id)}
+ onClick={() => { if (!isBoothRecurring(expense)) setExpenseToDelete(expense.id); }}
  aria-label="حذف المصروف"
  className="p-2 hover:bg-red-50 rounded-xl text-red-300 hover:text-red-500 transition-colors max-md:inline-flex max-md:items-center max-md:gap-1.5 max-md:px-4 max-md:border max-md:border-red-100 max-md:text-red-600 max-md:text-sm max-md:font-bold"
  >
@@ -355,12 +366,10 @@ const ExpensePage: React.FC<ExpensePageProps> = ({ data, setData, deepLinkData, 
 
  <div className="space-y-2 w-full min-w-0 overflow-hidden">
  <label className="text-xs font-bold text-slate-500 uppercase mr-1 block text-right">تاريخ المصروف</label>
- <input 
- type="date" 
- lang="en-GB" dir="ltr"
+ <DateField aria-label="تاريخ المصروف"
  value={expenseForm.date.split('T')[0]}
- onChange={(e) => setExpenseForm({ ...expenseForm, date: new Date(e.target.value).toISOString() })}
- className="block w-full min-w-0 max-w-full box-border appearance-none bg-slate-50 border border-slate-200/60 rounded-2xl py-4 px-5 outline-none focus:ring-4 focus:ring-primary/5 focus:border-primary transition-all font-bold text-slate-800 text-right"
+ onChange={(e) => e.target.value && setExpenseForm({ ...expenseForm, date: new Date(e.target.value).toISOString() })}
+ className="bg-slate-50 border border-slate-200/60 rounded-2xl py-4 px-5 text-slate-800"
  />
  </div>
  </div>

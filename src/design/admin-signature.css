@@ -31,27 +31,6 @@
         dashboard tools and in the app's «أدوات» list, so it leaves the phone header. */
   html:not([data-device="duo"]) body:not(#x):not(#y) .admin-app-header button[aria-label="مساعد التراث الذكي"]{display:none!important}
 
-  /* 4. Demo notice: a slim strip docked on top of the tab bar (part of the chrome),
-        instead of a capsule floating over the cards. Touches pass through except «خروج». */
-  html:not([data-device="duo"]) body:not(#x):not(#y) .demo-banner{
-    left:0!important;right:0!important;margin:0!important;width:auto!important;max-width:none!important;
-    transform:none!important;border-radius:0!important;
-    bottom:calc(var(--ap-tabbar-h,64px) + env(safe-area-inset-bottom,0px))!important;
-    min-height:30px!important;padding:3px 12px!important;gap:8px!important;
-    display:flex!important;align-items:center!important;justify-content:space-between!important;
-    background:#fdf3d7!important;color:#6b4a08!important;
-    border-top:.5px solid rgba(183,133,47,.35)!important;box-shadow:none!important;
-    font-size:12px!important;font-weight:800!important;white-space:nowrap!important;pointer-events:none;
-  }
-  html:not([data-device="duo"]) body:not(#x):not(#y) .demo-banner__exit{
-    pointer-events:auto;min-height:24px!important;padding:2px 12px!important;border-radius:999px!important;
-    background:#6b4a08!important;color:#fff!important;font-size:12px!important;
-  }
-  html:not([data-device="duo"]) body:not(#x):not(#y):has([data-testid="demo-banner"]) .admin-app-main{
-    padding-bottom:calc(var(--ap-tabbar-h,64px) + 30px + env(safe-area-inset-bottom,0px) + 12px)!important;
-  }
-  /* the install chip would sit on the same edge; a demo visitor is not installing */
-  html:not([data-device="duo"]) body:not(#x):not(#y):has([data-testid="demo-banner"]) .ktk-install-sheet.is-chip{display:none!important}
 }
 
 /* 5. Inside the native app shell (html[data-native-shell]) the tab bar, sidebar and
@@ -61,6 +40,7 @@ html[data-native-shell] .duo-dock,
 html[data-native-shell] .hdr-tabbar-dup,
 html[data-native-shell] .ktk-install-sheet,
 html[data-native-shell] body .phone-cmd-fab{display:none!important}
+/* .demo-banner now renders on the iPhone Duo only (elsewhere the chip sits in the header) */
 html[data-native-shell] body:not(#x):not(#y) .demo-banner{bottom:calc(env(safe-area-inset-bottom,0px) + 0px)!important}
 html[data-native-shell] body:not(#x):not(#y) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}
 html[data-native-shell] body:not(#x):not(#y):has([data-testid="demo-banner"]) .admin-app-main{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 54px)!important}
@@ -71,11 +51,11 @@ html[data-native-shell="split"] .admin-app-header button[aria-label="القائ�
       on the light appearance, the mid tones that fell under 4.5:1 on the
       tinted cards step one shade darker, and the smallest labels reach 12px. */
 html body:not(#x) .text-slate-500{color:#475569!important}
-html body:not(#x) .text-indigo-500{color:#4f46e5!important}
+html body:not(#x) .text-indigo-500{color:#1f6b4f!important}
 html body:not(#x) .text-red-500{color:#dc2626!important}
 html body:not(#x) .text-amber-600{color:#b45309!important}
 html body:not(#x) .text-emerald-600{color:#047857!important}
-html body:not(#x) .text-blue-600{color:#1d4ed8!important}
+html body:not(#x) .text-blue-600{color:#1a5842!important}
 html body:not(#x) .bg-amber-600.text-white,
 html body:not(#x) span.bg-amber-600{background-color:#b45309!important}
 html body:not(#x) .bg-rose-500.text-white,

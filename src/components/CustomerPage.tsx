@@ -4,7 +4,8 @@ import {
   Users, Search, Plus, Trash2, UserPlus, Phone, 
   Calendar, ShoppingBag, Edit2, AlertCircle, 
   UserCheck, UserMinus, Sparkles, Clock, X,
-  Heart, Crown, Printer, MapPin, Gift, MessageSquare
+  Heart, Crown, Printer, MapPin, Gift, MessageSquare,
+  ChevronDown
 } from 'lucide-react';
 import { AppState, Customer } from '../types';
 import { DEFAULT_SQUADS } from '../data';
@@ -38,6 +39,9 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
  const [search, setSearch] = useState('');
  const [selectedCustomerInvoices, setSelectedCustomerInvoices] = useState<{name: string, invoices: any[]} | null>(null);
  const [visibleCount, setVisibleCount] = useState(30);
+ // Phone cards are compact; one customer at a time shows the secondary details.
+ const [openCustomer, setOpenCustomer] = useState<string | null>(null);
+ const toggleCustomer = (key: string) => setOpenCustomer(prev => (prev === key ? null : key));
  const customers = React.useMemo<Customer[]>(
   () => (Array.isArray(data?.customers) ? data.customers.filter(Boolean) : []),
   [data?.customers],
@@ -470,7 +474,7 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
    {/* Table */}
    <div className="bg-white rounded-[2rem] border border-slate-200/60 shadow-xl overflow-hidden">
     <div className="overflow-x-auto">
-    <table className="mobile-card-table w-full text-right min-w-[800px]" dir="rtl">
+    <table className="mobile-card-table customers-table w-full text-right min-w-[800px]" dir="rtl">
      <thead>
       <tr className="bg-slate-50/80 backdrop-blur-md border-b border-slate-200 text-slate-500 text-xs uppercase font-black tracking-widest sticky top-0 z-20">
        <th className="p-2.5">العميل</th>
@@ -492,8 +496,17 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
        const custInvs = customer.id ? (invoicesByCustomerMap.get(String(customer.id)) || []) : [];
        const sentiment = calculateCustomerSentiment(customer, custInvs) || { score: 50, label: 'محايد', color: 'text-slate-500 bg-slate-50', reason: 'نشاط اعتيادي' };
        return (
-        <tr key={String(customer.id || customer.phone || customer.name || Math.random())} className="hover:bg-indigo-50/30 transition-all group cursor-default">
-         <td className="p-2.5">
+        <tr
+          key={String(customer.id || customer.phone || customer.name || Math.random())}
+          className="customer-row hover:bg-indigo-50/30 transition-all group cursor-default"
+          data-open={openCustomer === String(customer.id || customer.phone) || undefined}
+          onClick={(e) => {
+            // Phones: a tap anywhere on the compact card (except its buttons) shows the rest.
+            if ((e.target as HTMLElement).closest('button, a') || !window.matchMedia('(max-width: 767px)').matches) return;
+            toggleCustomer(String(customer.id || customer.phone));
+          }}
+         >
+         <td className="p-2.5 cc-name">
           <div className="flex items-center gap-3">
            <div className="w-10 h-10 shrink-0 bg-slate-100 rounded-2xl flex items-center justify-center font-black text-slate-500 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-500 shadow-sm">
             {String(customer.name || "ع").charAt(0)}
@@ -504,7 +517,7 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
            </div>
           </div>
          </td>
-         <td className="p-2.5">
+         <td className="p-2.5 cc-more">
           <div className="bg-slate-50 group-hover:bg-white p-2 rounded-xl border border-slate-100 transition-all inline-block min-w-[120px] max-w-[160px]">
             <div className="flex items-center gap-1.5 text-xs font-black text-slate-700">
               <MapPin size={12} className="text-rose-500" />
@@ -515,7 +528,7 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
             </div>
           </div>
          </td>
-         <td className="p-2.5">
+         <td className="p-2.5 cc-spend">
            <div className="flex flex-col">
              <div className="flex items-baseline gap-1">
                <span className="font-black text-slate-900 text-lg tabular-nums">{(Number(stats?.totalSpent) || 0).toFixed(3)}</span>
@@ -524,19 +537,19 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{(stats?.totalOrders || 0)} طلبيات موثقة</span>
            </div>
          </td>
-         <td className="p-2.5">
+         <td className="p-2.5 cc-more">
            <div className="flex items-center gap-2 bg-white text-slate-800 px-3 py-1.5 rounded-full border border-amber-200 w-fit">
              <Gift size={14} className="text-amber-600" />
              <span className="font-black text-lg tabular-nums">{Math.floor(Number(stats?.totalSpent) || 0)}</span>
            </div>
          </td>
-         <td className="p-2.5 text-indigo-700">
+         <td className="p-2.5 text-indigo-700 cc-phone">
            <div className="flex items-center gap-2 font-mono text-sm bg-slate-100 px-3 py-1.5 rounded-full w-fit group-hover:bg-indigo-100 group-hover:text-indigo-700 transition-all font-bold">
              <Phone size={12} />
              {normalizePhoneDigits(customer.phone) || customer.phone || "—"}
            </div>
          </td>
-          <td className="p-2.5">
+          <td className="p-2.5 cc-more">
             {(() => {
               const normalizePhoneForMatch = (p: any) => p ? String(p).replace(/\D/g, '').slice(-8) : '';
               const cPhone = normalizePhoneForMatch(customer.phone);
@@ -597,7 +610,7 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
               }
             })()}
           </td>
-         <td className="p-2.5">
+         <td className="p-2.5 cc-more">
           <div className={cn(
             "flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold transition-all w-fit group/sent relative",
             sentiment?.color || 'text-slate-500 bg-slate-50 border-slate-200'
@@ -622,8 +635,15 @@ const CustomerPage: React.FC<CustomerPageProps> = React.memo(({ data, setData, d
             </div>
           </div>
          </td>
-         <td className="p-2.5 text-left sticky left-0 bg-white group-hover:bg-indigo-50/30 transition-all shadow-[-10px_0_15px_-10px_rgba(0,0,0,0.1)]">
+         <td className="p-2.5 cc-actions text-left sticky left-0 bg-white group-hover:bg-indigo-50/30 transition-all shadow-[-10px_0_15px_-10px_rgba(0,0,0,0.1)]">
           <div className="customer-actions flex items-center gap-1 justify-end opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all duration-300">
+           <button
+             type="button"
+             className="cc-toggle md:hidden w-11 h-11 flex items-center justify-center rounded-lg text-slate-500 border border-slate-200 bg-white"
+             aria-expanded={openCustomer === String(customer.id || customer.phone)}
+             aria-label={openCustomer === String(customer.id || customer.phone) ? 'إخفاء التفاصيل' : 'عرض التفاصيل'}
+             onClick={() => toggleCustomer(String(customer.id || customer.phone))}
+           ><ChevronDown size={18} /></button>
            <button onClick={() => handleSendMessage(customer)} className="w-7 h-7 max-md:!w-11 max-md:!h-11 md:w-10 md:h-10 flex items-center justify-center bg-indigo-600 hover:bg-slate-50 border border-slate-200 text-slate-900 rounded-lg text-white shadow-lg shadow-indigo-200 hover:shadow-indigo-500/40 transition-all hover:scale-110 active:scale-95 group/btn relative overflow-hidden" title="إرسال رسالة">
              <div className="absolute inset-0 bg-gradient-to-tr from-white/20 to-transparent opacity-0 group-hover/btn:opacity-100 transition-opacity" />
              <div className="relative flex items-center justify-center">

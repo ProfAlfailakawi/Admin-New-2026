@@ -29,6 +29,7 @@ import { getUnifiedInvoices, normalizeArabicNumerals, normalizeArabic, formatKuw
 import { db } from '../firebase';
 import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import React, { useState, useEffect, useMemo } from "react";
+import { DateField } from './ui/DateField';
 import {
   FileText,
   Search,
@@ -1352,24 +1353,20 @@ Alturath.kw`;
                       <label className="block text-xs font-bold text-slate-500 mb-1">
                         من
                       </label>
-                      <input
-                        type="date"
-                        lang="en-GB" dir="ltr"
+                      <DateField aria-label="من تاريخ"
                         value={startDate}
                         onChange={(e) => setStartDate(e.target.value)}
-                        className="w-full p-2 rounded-lg border border-slate-200/60 outline-none text-right"
+                        className="bg-white px-2 py-2 rounded-lg border border-slate-200/60 text-sm text-slate-800"
                       />
                     </div>
                     <div className="flex-1 text-right">
                       <label className="block text-xs font-bold text-slate-500 mb-1">
                         إلى
                       </label>
-                      <input
-                        type="date"
-                        lang="en-GB" dir="ltr"
+                      <DateField aria-label="إلى تاريخ"
                         value={endDate}
                         onChange={(e) => setEndDate(e.target.value)}
-                        className="w-full p-2 rounded-lg border border-slate-200/60 outline-none text-right"
+                        className="bg-white px-2 py-2 rounded-lg border border-slate-200/60 text-sm text-slate-800"
                       />
                     </div>
                   </div>
