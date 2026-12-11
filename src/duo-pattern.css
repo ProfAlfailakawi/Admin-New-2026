@@ -645,3 +645,11 @@ html[data-device="duo"] body:has(.fixed.top-0.bottom-0.right-0.w-full.max-w-sm) 
     padding-bottom:calc(var(--duo-row-b) + var(--duo-row-h) + 64px)!important;
   }
 }
+
+/* ---- No control twice (Dec 11 2026): below 768px the header carries ✦ «ملهم الانستغرام» (.hdr-wand) and the
+   bell, as on iPhone (apple-polish.css hides these floaters there). On Duo the floating row kept a second ✦ for the
+   same wand and a third ✦ for the same alerts beside them. Only the header copies stay; at 768px and up (the book
+   spread) the header ✦ is gone and the floaters remain the way in. ---- */
+@media (max-width:767px){
+  html[data-device="duo"] body:not(#x):not(#duo):not(#row):not(#one) :is(.wand-phone-fab,.proactive-fab).fixed[data-floating='secondary']{display:none!important}
+}
