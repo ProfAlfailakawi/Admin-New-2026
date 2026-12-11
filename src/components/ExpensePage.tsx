@@ -105,7 +105,17 @@ const ExpensePage: React.FC<ExpensePageProps> = ({ data, setData, deepLinkData, 
  setShowModal(true);
  };
 
+ // المصروف اليومي والشهري يُدار من صفحة المعارض؛ تعديله هنا يرجع مع أول مزامنة.
+ const isBoothRecurring = (expense: Expense) => {
+ if (!expense.ruleId) return false;
+ toast.info(expense.recurrence === 'monthly' ? 'هذا استحقاق شهري لمعرض' : 'هذا استحقاق يومي لمعرض', {
+ description: 'عدّله أو احذفه من صفحة «المعارض والبوثات».',
+ });
+ return true;
+ };
+
  const openEditModal = (expense: Expense) => {
+ if (isBoothRecurring(expense)) return;
  setEditingId(expense.id);
  setExpenseForm({ 
  description: expense.description, 
@@ -243,7 +253,7 @@ const ExpensePage: React.FC<ExpensePageProps> = ({ data, setData, deepLinkData, 
  <Edit2 size={16} /><span className="md:hidden">تعديل</span>
  </button>
  <button 
- onClick={() => setExpenseToDelete(expense.id)}
+ onClick={() => { if (!isBoothRecurring(expense)) setExpenseToDelete(expense.id); }}
  aria-label="حذف المصروف"
  className="p-2 hover:bg-red-50 rounded-xl text-red-300 hover:text-red-500 transition-colors max-md:inline-flex max-md:items-center max-md:gap-1.5 max-md:px-4 max-md:border max-md:border-red-100 max-md:text-red-600 max-md:text-sm max-md:font-bold"
  >

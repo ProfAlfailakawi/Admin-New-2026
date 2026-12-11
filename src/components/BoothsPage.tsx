@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ArrowRight, CalendarDays, Check, ChevronLeft, Lock, LockOpen, Minus, Plus,
-  Receipt, Search, Store, Trash2, X,
+  ArrowRight, CalendarDays, CalendarRange, Check, ChevronLeft, Lock, LockOpen, Minus, Plus,
+  Receipt, Repeat, Search, Store, Trash2, Undo2, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { AppState, Booth, BoothDay, BoothLine, Product } from '../types';
-import { BoothSummary, closeBooth, round3, summarizeBooth, syncBoothInvoices } from '../lib/booths';
+import { AppState, Booth, BoothDay, BoothExpenseRule, BoothLine, ExpenseRecurrence, Product } from '../types';
+import {
+  BoothSummary, RecurringExpense, closeBooth, dayKey, round3, ruleOccurrences, summarizeBooth,
+  syncBoothExpenses, syncBoothInvoices,
+} from '../lib/booths';
 import { recalculateStateBalances } from '../lib/business-logic';
 import { normalizeArabic, normalizeArabicNumerals } from '../lib/utils';
 import './booths.css';
@@ -22,13 +25,37 @@ const toNumber = (v: string) => {
   const n = parseFloat(normalizeArabicNumerals(v).replace(/[^0-9.]/g, ''));
   return Number.isFinite(n) ? n : 0;
 };
-/** تاريخ اليوم بتوقيت الجهاز (لا بتوقيت UTC). */
-const dayKey = (d: Date | string) => {
-  const x = new Date(d);
-  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
-};
 const dayLabel = (iso: string) =>
   new Intl.DateTimeFormat('ar-KW-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso));
+const monthLabel = (iso: string) =>
+  new Intl.DateTimeFormat('ar-KW-u-nu-latn', { month: 'long', year: 'numeric' }).format(new Date(iso));
+/** مبلغ مختصر للتفصيل: 15 بدل 15.000. */
+const short = (v: number) => String(round3(Number(v) || 0));
+/** يطبّق المزامنتين معاً: فواتير المعارض ومصاريفها المتكررة. */
+const syncBooths = (state: AppState, ids?: string[]) => syncBoothExpenses(syncBoothInvoices(state, ids), ids);
+
+const KINDS: { id: ExpenseRecurrence; label: string; hint: string }[] = [
+  { id: 'once', label: 'مرة وحدة', hint: 'ينحسب مرة' },
+  { id: 'daily', label: 'يومي', hint: 'لكل يوم فيه دفعة' },
+  { id: 'monthly', label: 'شهري', hint: 'مع كل شهر جديد' },
+];
+const kindLabel = (k: ExpenseRecurrence) => KINDS.find(x => x.id === k)!.label;
+
+/** «يومي: 15 د.ك × 12 يوم = 180 د.ك» */
+const breakdown = (r: Pick<RecurringExpense, 'rule' | 'occurrences' | 'count' | 'total'>) => {
+  const base = short(r.rule.amount);
+  if (r.rule.kind === 'monthly') {
+    return `شهري: ${base} د.ك × ${r.count} ${r.count === 1 ? 'شهر' : 'شهور'} = ${short(r.total)} د.ك`;
+  }
+  const plain = r.occurrences.filter(o => !o.skipped && !o.overridden).length;
+  const edited = r.occurrences.filter(o => !o.skipped && o.overridden);
+  const skipped = r.occurrences.length - plain - edited.length;
+  let text = `يومي: ${base} د.ك × ${plain} يوم`;
+  if (edited.length) text += ` + ${edited.length === 1 ? 'يوم معدّل' : `${edited.length} أيام معدّلة`} (${short(edited.reduce((a, o) => a + o.amount, 0))} د.ك)`;
+  text += ` = ${short(r.total)} د.ك`;
+  if (skipped) text += ` · ${skipped === 1 ? 'يوم مستثنى' : `${skipped} أيام مستثناة`}`;
+  return text;
+};
 
 /* ── Shared pieces ─────────────────────────────────────────────────────── */
 
@@ -267,23 +294,72 @@ const DaySheet: React.FC<{
 
 /* ── Expense sheet ─────────────────────────────────────────────────────── */
 
-const QUICK_EXPENSES = ['إيجار البوث', 'عمالة', 'تغليف', 'توصيل', 'ديكور'];
+const QUICK_EXPENSES: { label: string; kind: ExpenseRecurrence }[] = [
+  { label: 'إيجار البوث', kind: 'monthly' },
+  { label: 'عمالة', kind: 'daily' },
+  { label: 'تغليف', kind: 'once' },
+  { label: 'توصيل', kind: 'once' },
+  { label: 'ديكور', kind: 'once' },
+];
 
-const ExpenseSheet: React.FC<{ onClose: () => void; onSave: (description: string, amount: number) => void }> = ({ onClose, onSave }) => {
+const KindPicker: React.FC<{ value: ExpenseRecurrence; onChange: (k: ExpenseRecurrence) => void }> = ({ value, onChange }) => (
+  <div className="bx-kinds" role="radiogroup" aria-label="نوع المصروف">
+    {KINDS.map(k => (
+      <button
+        type="button"
+        key={k.id}
+        role="radio"
+        aria-checked={value === k.id}
+        className={value === k.id ? 'is-on' : ''}
+        onClick={() => onChange(k.id)}
+      >
+        <strong>{k.label}</strong>
+        <small>{k.hint}</small>
+      </button>
+    ))}
+  </div>
+);
+
+const ExpenseSheet: React.FC<{
+  booth: Booth;
+  onClose: () => void;
+  onSave: (description: string, amount: number, kind: ExpenseRecurrence) => void;
+}> = ({ booth, onClose, onSave }) => {
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
+  const [kind, setKind] = useState<ExpenseRecurrence>('once');
+  const [kindTouched, setKindTouched] = useState(false);
+  const value = toNumber(amount);
+
+  // معاينة بالدالة نفسها التي تحسب المجاميع والتقارير.
+  const preview = useMemo(() => {
+    if (kind === 'once') return null;
+    const rule: BoothExpenseRule = { id: 'preview', description, kind, amount: value, createdAt: '' };
+    const occurrences = ruleOccurrences(booth, rule);
+    const charged = occurrences.filter(o => !o.skipped);
+    return { rule, occurrences, count: charged.length, total: round3(charged.reduce((a, o) => a + o.amount, 0)) };
+  }, [booth, kind, value, description]);
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const value = toNumber(amount);
     if (!description.trim() || value <= 0) { toast.error('اكتب البيان والمبلغ'); return; }
-    onSave(description.trim(), value);
+    onSave(description.trim(), value, kind);
   };
   return (
     <Sheet title="مصروف على المعرض" hint="ينحفظ في المصروفات وينخصم من ربح هذا المعرض." onClose={onClose}>
       <form onSubmit={submit} className="bx-form">
+        <div className="bx-field">
+          <span>نوع المصروف</span>
+          <KindPicker value={kind} onChange={k => { setKind(k); setKindTouched(true); }} />
+        </div>
         <div className="bx-chips">
           {QUICK_EXPENSES.map(x => (
-            <button type="button" key={x} className={description === x ? 'is-on' : ''} onClick={() => setDescription(x)}>{x}</button>
+            <button
+              type="button"
+              key={x.label}
+              className={description === x.label ? 'is-on' : ''}
+              onClick={() => { setDescription(x.label); if (!kindTouched) setKind(x.kind); }}
+            >{x.label}</button>
           ))}
         </div>
         <label className="bx-field">
@@ -291,11 +367,121 @@ const ExpenseSheet: React.FC<{ onClose: () => void; onSave: (description: string
           <input value={description} onChange={e => setDescription(e.target.value)} placeholder="مثلاً: إيجار البوث" />
         </label>
         <label className="bx-field bx-field--amount">
-          <span>المبلغ (د.ك)</span>
+          <span>{kind === 'daily' ? 'مبلغ اليوم (د.ك)' : kind === 'monthly' ? 'مبلغ الشهر (د.ك)' : 'المبلغ (د.ك)'}</span>
           <input inputMode="decimal" value={amount} placeholder="0.000" onChange={e => setAmount(normalizeArabicNumerals(e.target.value).replace(/[^0-9.]/g, ''))} />
         </label>
+        {preview && (
+          <div className="bx-calc" aria-live="polite">
+            {kind === 'daily' ? <Repeat size={16} /> : <CalendarRange size={16} />}
+            <div>
+              <strong>{value > 0 ? breakdown(preview) : kind === 'daily' ? 'ينضرب في عدد الأيام اللي فيها دفعة' : 'ينحسب مرة مع كل شهر جديد'}</strong>
+              <span>
+                {kind === 'daily'
+                  ? 'تقدر تعدّل مبلغ يوم معيّن أو تستثنيه بعد الإضافة. يتوقف عند تسكير المعرض.'
+                  : 'يبدأ من شهر الافتتاح ويتوقف عند تسكير المعرض.'}
+              </span>
+            </div>
+          </div>
+        )}
         <button type="submit" className="bx-btn bx-btn--primary bx-btn--wide"><Check size={18} />إضافة المصروف</button>
       </form>
+    </Sheet>
+  );
+};
+
+/* ── Recurring expense sheet: تعديل يوم معيّن أو استثناؤه ─────────────── */
+
+const RuleSheet: React.FC<{
+  booth: Booth;
+  item: RecurringExpense;
+  onClose: () => void;
+  onSave: (rule: BoothExpenseRule) => void;
+  onDelete: (ruleId: string) => void;
+}> = ({ booth, item, onClose, onSave, onDelete }) => {
+  const [base, setBase] = useState(item.rule.amount);
+  const [amounts, setAmounts] = useState<Record<string, number>>(() => ({ ...(item.rule.dayAmounts || {}) }));
+  const [skip, setSkip] = useState<Set<string>>(() => new Set(item.rule.skipDays || []));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const daily = item.rule.kind === 'daily';
+
+  const draft: BoothExpenseRule = useMemo(() => ({
+    ...item.rule,
+    amount: base,
+    dayAmounts: Object.fromEntries(Object.entries(amounts).filter(([, v]) => round3(v) !== round3(base))),
+    skipDays: Array.from(skip).sort(),
+  }), [item.rule, base, amounts, skip]);
+  const live = useMemo(() => {
+    const occurrences = ruleOccurrences(booth, draft);
+    const charged = occurrences.filter(o => !o.skipped);
+    return { rule: draft, occurrences, count: charged.length, total: round3(charged.reduce((a, o) => a + o.amount, 0)) };
+  }, [booth, draft]);
+
+  const toggle = (key: string) => setSkip(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
+  return (
+    <Sheet
+      title={item.rule.description}
+      hint={`${kindLabel(item.rule.kind)} · ${breakdown(live)}`}
+      onClose={onClose}
+      footer={
+        <>
+          <div className="bx-foot-total">
+            <span>المجموع</span>
+            <Money value={live.total} />
+          </div>
+          <button type="button" className="bx-btn bx-btn--primary" onClick={() => base > 0 ? onSave(draft) : toast.error('اكتب المبلغ')}><Check size={18} />حفظ</button>
+        </>
+      }
+    >
+      <PriceField label={daily ? 'مبلغ اليوم' : 'مبلغ الشهر'} value={base} onChange={setBase} />
+
+      {!live.occurrences.length && (
+        <p className="bx-muted bx-center">{daily ? 'ما في أيام دفعات للحين. ينحسب أول ما تسجّل دفعة.' : 'ما بدأ أي شهر للحين.'}</p>
+      )}
+      <ul className="bx-occ">
+        {live.occurrences.map(o => (
+          <li key={o.key} className={o.skipped ? 'is-off' : o.overridden ? 'is-edited' : ''}>
+            <span className="bx-occ__when">
+              <strong>{daily ? dayLabel(o.date) : monthLabel(o.date)}</strong>
+              {o.skipped ? <em>مستثنى</em> : o.overridden ? <em>معدّل</em> : null}
+            </span>
+            {daily ? (
+              <>
+                {!o.skipped && (
+                  <PriceField
+                    key={`${o.key}-${base}`}
+                    label="المبلغ"
+                    value={o.amount}
+                    onChange={v => setAmounts(prev => ({ ...prev, [o.key]: v }))}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="bx-occ__skip"
+                  onClick={() => toggle(o.key)}
+                  aria-label={o.skipped ? `احسب ${dayLabel(o.date)}` : `استثنِ ${dayLabel(o.date)}`}
+                >
+                  {o.skipped ? <><Undo2 size={15} />احسبه</> : <><X size={15} />استثناء</>}
+                </button>
+              </>
+            ) : (
+              <Money value={o.amount} />
+            )}
+          </li>
+        ))}
+      </ul>
+
+      <button
+        type="button"
+        className="bx-btn bx-btn--danger-ghost"
+        onClick={() => (confirmDelete ? onDelete(item.rule.id) : setConfirmDelete(true))}
+      >
+        <Trash2 size={16} />{confirmDelete ? 'اضغط مرة ثانية للحذف' : 'حذف هذا المصروف'}
+      </button>
     </Sheet>
   );
 };
@@ -325,7 +511,8 @@ const ProfitCard: React.FC<{ booth: Booth; summary: BoothSummary }> = ({ booth, 
 
 /* ── Page ──────────────────────────────────────────────────────────────── */
 
-type Modal = { kind: 'new' } | { kind: 'day'; dayId: string | null } | { kind: 'expense' } | { kind: 'close' } | { kind: 'delete' } | null;
+type Modal = { kind: 'new' } | { kind: 'day'; dayId: string | null } | { kind: 'expense' } | { kind: 'rule'; ruleId: string }
+  | { kind: 'close' } | { kind: 'delete' } | null;
 
 const BoothsPage: React.FC<Props> = ({ data, setData }) => {
   const [openId, setOpenId] = useState<string | null>(null);
@@ -340,11 +527,12 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
   const booth = booths.find(b => b.id === openId) || null;
   const summary = booth ? summaries.get(booth.id)! : null;
 
-  // يصلّح أي فاتورة معرض لم تُحفظ (انقطاع، استيراد). لا يغيّر شيئاً إن كان كل شيء مطابقاً.
+  // يصلّح أي فاتورة معرض لم تُحفظ (انقطاع، استيراد)، ويضيف استحقاق الشهر الجديد للمصاريف الشهرية.
+  // لا يغيّر شيئاً إن كان كل شيء مطابقاً.
   useEffect(() => {
-    if (syncBoothInvoices(data) === data) return;
+    if (syncBooths(data) === data) return;
     setData(prev => {
-      const next = syncBoothInvoices(prev);
+      const next = syncBooths(prev);
       return next === prev ? prev : recalculateStateBalances(next);
     });
   }, [data.booths]); // eslint-disable-line
@@ -357,7 +545,7 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
         ...prev,
         booths: (prev.booths || []).map(b => (b.id === id ? { ...change(b), updatedAt: new Date().toISOString() } : b)),
       };
-      return recalculateStateBalances(syncBoothInvoices(next, [id]));
+      return recalculateStateBalances(syncBooths(next, [id]));
     });
   };
 
@@ -386,8 +574,15 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
     setModal(null);
   };
 
-  const addExpense = (description: string, amount: number) => {
+  const addExpense = (description: string, amount: number, kind: ExpenseRecurrence) => {
     const now = new Date().toISOString();
+    if (kind !== 'once') {
+      const rule: BoothExpenseRule = { id: `R${uid()}`, description, kind, amount, paymentMethod: 'KNet', createdAt: now };
+      commit(booth!.id, b => ({ ...b, expenseRules: [...(b.expenseRules || []), rule] }));
+      setModal(null);
+      toast.success('انضاف المصروف', { description: kind === 'daily' ? 'ينحسب مع كل يوم فيه دفعة.' : 'ينحسب مع كل شهر جديد.' });
+      return;
+    }
     setData(prev => recalculateStateBalances({
       ...prev,
       expenses: [...prev.expenses, {
@@ -402,6 +597,20 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
     }));
     setModal(null);
     toast.success('انضاف المصروف');
+  };
+
+  const saveRule = (rule: BoothExpenseRule) => {
+    commit(booth!.id, b => ({
+      ...b,
+      expenseRules: (b.expenseRules || []).map(r => (r.id === rule.id ? { ...rule, updatedAt: new Date().toISOString() } : r)),
+    }));
+    setModal(null);
+    toast.success('تم الحفظ');
+  };
+
+  const deleteRule = (ruleId: string) => {
+    commit(booth!.id, b => ({ ...b, expenseRules: (b.expenseRules || []).filter(r => r.id !== ruleId) }));
+    setModal(null);
   };
 
   const removeExpense = (id: string) =>
@@ -421,7 +630,7 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
         booths: (prev.booths || []).map(b => (b.id === id ? { ...b, isDeleted: true, updatedAt: new Date().toISOString() } : b)),
         expenses: prev.expenses.filter(e => e.boothId !== id),
       };
-      return recalculateStateBalances(syncBoothInvoices(next, [id]));
+      return recalculateStateBalances(syncBooths(next, [id]));
     });
     setModal(null);
     setOpenId(null);
@@ -493,11 +702,29 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
             )}
             <section className="bx-panel">
               <div className="bx-panel__head"><h3>المصاريف</h3><Money value={summary.expensesTotal} /></div>
-              {!summary.expenses.length && <p className="bx-muted">لا يوجد مصاريف بعد.</p>}
+              {!summary.expenses.length && !summary.recurring.length && <p className="bx-muted">لا يوجد مصاريف بعد.</p>}
+              {!!summary.recurring.length && (
+                <ul className="bx-recur">
+                  {summary.recurring.map(r => (
+                    <li key={r.rule.id}>
+                      <button type="button" onClick={() => setModal({ kind: 'rule', ruleId: r.rule.id })}>
+                        <span className="bx-recur__top">
+                          <strong>{r.rule.description}</strong>
+                          <i className={`bx-kind bx-kind--${r.rule.kind}`}>{kindLabel(r.rule.kind)}</i>
+                          <Money value={r.total} />
+                        </span>
+                        <span className="bx-recur__calc">{breakdown(r)}</span>
+                        <ChevronLeft size={16} className="bx-days__go" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <ul className="bx-rows">
                 {summary.expenses.map(e => (
                   <li key={e.id}>
                     <span>{e.description.replace(` · ${booth.name}`, '')}</span>
+                    <i className="bx-kind">{kindLabel('once')}</i>
                     <Money value={Math.abs(Number(e.amount) || 0)} />
                     <button type="button" className="bx-icon" onClick={() => removeExpense(e.id)} aria-label={`حذف ${e.description}`}><Trash2 size={15} /></button>
                   </li>
@@ -512,7 +739,11 @@ const BoothsPage: React.FC<Props> = ({ data, setData }) => {
         {modal?.kind === 'day' && (
           <DaySheet key={modal.dayId || 'new'} booth={booth} products={data.products || []} dayId={modal.dayId} onClose={() => setModal(null)} onSave={saveDay} onDelete={deleteDay} />
         )}
-        {modal?.kind === 'expense' && <ExpenseSheet onClose={() => setModal(null)} onSave={addExpense} />}
+        {modal?.kind === 'expense' && <ExpenseSheet booth={booth} onClose={() => setModal(null)} onSave={addExpense} />}
+        {modal?.kind === 'rule' && (() => {
+          const item = summary.recurring.find(r => r.rule.id === modal.ruleId);
+          return item ? <RuleSheet booth={booth} item={item} onClose={() => setModal(null)} onSave={saveRule} onDelete={deleteRule} /> : null;
+        })()}
         {modal?.kind === 'close' && (
           <Sheet title="تسكير المعرض" hint="تقدر تفتحه من جديد لو نسيت شيئاً." onClose={() => setModal(null)}>
             <div className="bx-confirm">
