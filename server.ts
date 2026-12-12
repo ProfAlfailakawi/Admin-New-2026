@@ -29,6 +29,7 @@ import { upaymentsHmacHeaders, upaymentsWebhookGate } from "./src/lib/upaymentsH
 import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaymentsThrottle";
 import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
 import { createHttpTask } from "./src/lib/cloudTasks";
+import { buildApnsAdminPayload, buildSmartAlertFcmData, sanitizeAdminPushText } from "./src/lib/pushPrivacy";
 let firebaseInitialized = false;
 let db: any = null;
 const PAYMENT_PENDING_GRACE_SECONDS = Math.max(
@@ -3376,9 +3377,11 @@ async function waSendHumanSupportPush({
     ? `${safeName ? `${safeName}: ` : ""}${safeText}`
     : `${safeName || (isScopedIdentity ? "هوية واتساب تجارية" : cleanPhone)} يحتاج متابعة من الدعم.`;
   const stableMessageId = waString(messageId || "").replace(/[^a-zA-Z0-9_:\-.]/g, "").slice(0, 120);
+  // Opaque key (a hash, never the phone) for the tag and the fallback event id.
+  const conversationKey = waHashText(isScopedIdentity ? phone : cleanPhone);
   const eventId = stableMessageId
     ? `whatsapp-support-${stableMessageId}`
-    : `whatsapp-support-${isScopedIdentity ? waHashText(phone) : cleanPhone}-${Date.now()}`;
+    : `whatsapp-support-${conversationKey}-${Date.now()}`;
 
   try {
     return await sendSmartAlertPushNotification({
@@ -3389,7 +3392,7 @@ async function waSendHumanSupportPush({
       eventId,
       ttlSeconds: 86400,
       requireInteraction: true,
-      notificationTag: `whatsapp-support-${isScopedIdentity ? waHashText(phone) : cleanPhone}`,
+      notificationTag: `whatsapp-support-${conversationKey}`,
       targetRoles: ["admin"],
     });
   } catch (error: any) {
@@ -9495,10 +9498,7 @@ async function sendApnsToToken(
   if (!jwt || !deviceToken) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
   const topic = process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath.admin";
   const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
-  const payload = JSON.stringify({
-    aps: { alert: { title, body }, sound: "default", category: "ADMIN_ALERT", "thread-id": String(data.alertType || "admin") },
-    ...data,
-  });
+  const payload = JSON.stringify(buildApnsAdminPayload(title, body, data));
   return new Promise((resolve) => {
     let settled = false;
     const finish = (r: { sent: boolean; dead?: boolean; reason?: string }) => {
@@ -9792,6 +9792,9 @@ async function sendSmartAlertViaFcm({
     const normalizedNotificationTag = String(notificationTag || smartNotificationTag(normalizedAlertType, normalizedUrl, normalizedEventId));
     const shouldRenotify = shouldRenotifyPush(normalizedAlertType);
     const effectiveTtlSeconds = smartAlertTtlSeconds(normalizedAlertType, ttlSeconds);
+    // Notification privacy: the visible text is words and counts only (src/lib/pushPrivacy.ts). The event id,
+    // tag and TTL above came from the original input; the archive below keeps the original text.
+    const visiblePush = sanitizeAdminPushText(normalizedAlertType, { title, body });
 
     // Data-only on purpose — no top-level `notification`, no `webpush.notification`.
     //
@@ -9804,21 +9807,16 @@ async function sendSmartAlertViaFcm({
     // it already performs (by eventId) actually holds. Everything the display needs —
     // title, body, url, icon, tag — is in `data`, which the worker reads.
     const baseMessage = {
-      data: {
-        type: "smart_alert",
+      data: buildSmartAlertFcmData({
+        title: visiblePush.title,
+        body: visiblePush.body,
         alertType: normalizedAlertType,
         eventId: normalizedEventId,
-        parentEventId: normalizedEventId,
         notificationTag: normalizedNotificationTag,
         url: normalizedUrl,
-        click_action: normalizedUrl,
-        title: String(title || "تنبيه"),
-        body: String(body || ""),
-        icon: "/ios-icon-192-v6.png",
-        badge: "/ios-icon-192-v6.png",
-        renotify: String(Boolean(shouldRenotify)),
-        requireInteraction: String(Boolean(requireInteraction)),
-      },
+        shouldRenotify,
+        requireInteraction,
+      }),
       webpush: {
         headers: {
           Urgency: "high",
@@ -9943,9 +9941,10 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
   if (!firebaseInitialized || !db) return sendSmartAlertViaFcm(input);
   const alert = { ...input, eventId: String(input.eventId || `manual-smart-alert-${Date.now()}`) };
   const alertType = String(alert.alertType || "general");
+  const visiblePush = sanitizeAdminPushText(alertType, { title: alert.title, body: alert.body });
   const apnsDelivery = fanOutApnsAdminAlert({
-    title: String(alert.title || "تنبيه"),
-    body: String(alert.body || ""),
+    title: visiblePush.title,
+    body: visiblePush.body,
     url: String(alert.url ?? "https://alturath-admin-0200723670.web.app"),
     alertType,
     eventId: alert.eventId,
@@ -9955,139 +9954,6 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
   const fcmResult = await sendSmartAlertViaFcm(alert);
   return mergeApnsIntoPushResult(fcmResult, await apnsDelivery);
 }
-
-async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'default', orderNumber = '', testNotificationOnly = false }: any) {
-    if (!admin.messaging || !db) return { success: true, mocked: true, error: "Firebase not initialized" };
-    const url = `/?invoice=${orderId}`; 
-    
-    try {
-      // iPhone app (APNs): independent side path; the FCM flow below is unchanged.
-      if (!testNotificationOnly) {
-        void fanOutApnsAdminAlert({
-          title: "⏳ طلب بانتظار الدفع",
-          body: `الطلب ${orderNumber || orderId} بانتظار الدفع`,
-          url: String(url),
-          alertType: "payment_pending_immediate",
-          eventId: `safe-worker-payment-pending-immediate-${orderId}`,
-        });
-      }
-      const snap = await db.collection("pushTokens").where("active", "==", true).get();
-      if (snap.empty) return { success: false, error: "No active push tokens found", tokensCount: 0 };
-      
-      const allTokenRecords = snap.docs
-        .map((doc: any) => normalizePushTokenRecord(doc))
-        .filter(Boolean) as PushTokenRecordForArchive[];
-      const tokenRecords = selectAllowedPushRecipientRecords(
-        dedupePushTokensPerDevice(allTokenRecords),
-      );
-      const tokens = tokenRecords.map(record => record.token);
-      if (tokens.length === 0) {
-        return { success: false, error: "No approved active push recipients found", tokensCount: 0 };
-      }
-      
-      const notificationTitle = "⏳ طلب بانتظار الدفع";
-      const notificationBody = `الطلب ${orderNumber || orderId} بانتظار الدفع`;
-      const newOrderEventId = `safe-worker-payment-pending-immediate-${orderId}`;
-
-      const baseMessage = {
-        data: {
-          type: "smart_alert",
-          alertType: "payment_pending_immediate",
-          eventId: newOrderEventId,
-          parentEventId: newOrderEventId,
-          notificationTag: newOrderEventId,
-          url: String(url),
-          click_action: String(url),
-          title: notificationTitle,
-          body: notificationBody,
-          icon: "/ios-icon-192-v6.png",
-          badge: "/ios-icon-192-v6.png",
-          renotify: "false",
-          requireInteraction: "true",
-          orderId: String(orderId),
-          orderNumber: String(orderNumber || ""),
-          restaurantId: String(restaurantId || "default"),
-          total: String(total || ""),
-        },
-        webpush: {
-          headers: {
-            Urgency: "high",
-            TTL: "900",
-          },
-          fcmOptions: {
-            link: String(url),
-          },
-        },
-      };
-
-      const tokenBatches: PushTokenRecordForArchive[][] = [];
-      for (let i = 0; i < tokenRecords.length; i += 500) tokenBatches.push(tokenRecords.slice(i, i + 500));
-      const batchResponses = await Promise.all(
-        tokenBatches.map(async (batchRecords) => ({
-          records: batchRecords,
-          tokens: batchRecords.map(record => record.token),
-          response: await admin.messaging().sendEachForMulticast({ ...baseMessage, tokens: batchRecords.map(record => record.token) }),
-        }))
-      );
-      const response = {
-        successCount: batchResponses.reduce((sum, item) => sum + item.response.successCount, 0),
-        failureCount: batchResponses.reduce((sum, item) => sum + item.response.failureCount, 0),
-        responses: batchResponses.flatMap((item) => item.response.responses),
-      };
-      
-      // Cleanup invalid tokens
-      if (response.failureCount > 0) {
-        const failedTokens: { tokenDocId: string; errorCode: string }[] = [];
-        batchResponses.forEach(({ records: batchRecords, response: batchResponse }) => {
-          batchResponse.responses.forEach((resp: any, idx: number) => {
-            if (!resp.success) {
-              const errorCode = resp.error?.code;
-              if (errorCode === "messaging/registration-token-not-registered" || 
-                  errorCode === "messaging/invalid-registration-token") {
-                const failedRecord = batchRecords[idx];
-                if (failedRecord?.tokenDocId) failedTokens.push({ tokenDocId: failedRecord.tokenDocId, errorCode });
-              }
-            }
-          });
-        });
-
-        if (failedTokens.length > 0) {
-          const batch = db.batch();
-          for (const failedToken of failedTokens) {
-            batch.update(db.collection("pushTokens").doc(failedToken.tokenDocId), {
-              active: false,
-              invalidReason: failedToken.errorCode,
-              invalidatedAt: admin.firestore.FieldValue.serverTimestamp(),
-            });
-          }
-          void batch.commit().catch((cleanupError: any) => console.warn("[NEW ORDER PUSH CLEANUP]", cleanupError?.message || cleanupError));
-        }
-      }
-
-      await archivePushDeliveryAttempts({
-        eventId: String(baseMessage.data.eventId),
-        source: "sendNewOrderPushNotification",
-        title: notificationTitle,
-        body: notificationBody,
-        alertType: "payment_pending_immediate",
-        url: String(url),
-        tokenBatches,
-        batchResponses,
-        extra: { orderId, orderNumber, restaurantId, total },
-      });
-
-      return {
-        success: response.successCount > 0,
-        tokensCount: tokens.length,
-        successCount: response.successCount,
-        failureCount: response.failureCount,
-        errors: response.responses.filter((r: any) => !r.success).map((r: any) => (r.error ? { code: r.error.code, message: r.error.message } : { message: "Unknown error" }))
-      };
-    } catch (e: any) {
-      console.warn("Sending smart alert push error suppressed in preview:", e.message);
-      return { success: true, mocked: true, warning: e.message };
-    }
-  }
 
   // Consolidate API Key retrieval logic
   const getUPaymentsApiKey = () => {
