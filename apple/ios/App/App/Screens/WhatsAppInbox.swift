@@ -16,6 +16,10 @@ final class WhatsAppData: ObservableObject {
         await list.load(key: "wa-conversations", store: native.store, force: force) { [native] in
             try await native.api.get("/api/whatsapp/conversations", query: ["limit": "100"])
         }
-        if let all = list.value?.conversations { AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all), onCard: WALogic.cardSupportCount(all)) }
+        // Only a reading that just came from the server may move the card: a saved copy (offline, failed load) would write an old count over the server's newer one.
+        if case .loaded(let value, false, _) = list.state {
+            let all = value.conversations
+            AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all), onCard: WALogic.cardSupportCount(all))
+        }
     }
 }

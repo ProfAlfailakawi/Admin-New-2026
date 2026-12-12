@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminLive, type ApnsResult } from '../lib/adminLiveService';
+import { createAdminLive, liveRateKey, type ApnsResult } from '../lib/adminLiveService';
 import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
@@ -38,9 +38,10 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
   const orders: any[] = [];
   const replies = new Map<string, ApnsResult>();
   let broken = false;
+  let mirrorOverride: any[] | null = null;
   const live = createAdminLive({
     db: () => db,
-    loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: orders, newest: [], cutoffMs: 0 }; },
+    loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: mirrorOverride ?? orders, newest: [], cutoffMs: 0 }; },
     send: async (token, payload: any, priority) => { sent.push({ token, aps: payload.aps, priority }); return replies.get(token) ?? { sent: true }; },
     canSend: () => true,
     allowedEmail: (email) => email.endsWith('@gmail.com'),
@@ -48,9 +49,11 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
     claimPatch: (email) => ({ mode: 'human', claimedBy: email, claimedAt: new Date(clock.now).toISOString() }),
     graceMs: 10 * 60_000,
     now: () => clock.now,
+    sleep: async () => {},
   });
+  const loadMirror = (list: any[] | null) => { mirrorOverride = list; };
   const order = (id: string, minutes: number, status = 'pending') => orders.push({ id, status, date: new Date(clock.now - minutes * 60_000).toISOString() });
-  return { db, live, clock, sent, wakes, orders, order, replies, breakReads: () => { broken = true; } };
+  return { db, live, clock, sent, wakes, orders, order, replies, loadMirror, breakReads: () => { broken = true; } };
 }
 const doc = (w: ReturnType<typeof world>, token: string) => [...w.db.table('apnsAdminLiveTokens').values()].find((d) => d.token === token);
 
@@ -262,5 +265,148 @@ describe('wake-ups', () => {
     const script = readFileSync(new URL('../../scripts/setup-admin-live-events.sh', import.meta.url), 'utf8');
     expect(script).not.toMatch(/gcloud scheduler|min-instances|no-cpu-throttling|run services update/);
     expect(script).toContain('admin-live-trigger');
+  });
+});
+
+describe('what the final review found', () => {
+  it('a card withdrawn while the app slept does not block the start of the item that just arrived', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    expect(w.sent.map((s) => s.aps.event)).toEqual(['update']);
+    // The person swipes the card with the app closed: the server is told nothing. Another order arrives.
+    w.replies.set(CARD, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.order('ORD-2', 12);
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.map((s) => [s.token, s.aps.event])).toEqual([[CARD, 'update'], [CARD, 'update'], [START, 'start']]);
+    expect(doc(w, CARD)).toMatchObject({ active: false, dead: true });
+    expect(doc(w, START)).toMatchObject({ lastStartAtMs: w.clock.now });
+  });
+
+  it('a withdrawn card is not started again for the same items', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    w.replies.set(CARD, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.clock.now += 26 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.some((s) => s.aps.event === 'start')).toBe(false);
+  });
+
+  it('an empty read of the orders ends no card until a second one says the same', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    const before = w.sent.length;
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    expect(w.sent.length).toBe(before);
+    expect(w.wakes.at(-1)).toBeGreaterThanOrEqual(w.clock.now + 5 * 60_000);
+    // The list comes back: nothing was lost, the doubt is forgotten.
+    w.loadMirror(null);
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.some((s) => s.aps.event === 'end')).toBe(false);
+    expect(w.db.table('adminLive').get('queue')).toMatchObject({ emptyOrdersAtMs: 0 });
+    // Empty twice, minutes apart: believed.
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.at(-1)!.aps).toMatchObject({ event: 'end', 'content-state': { phase: 'clear' } });
+  });
+
+  it('only one run sends at a time: a second one finds the lease held and books a retry', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    w.db.table('adminLive').set('lease', { owner: 'another-instance', untilMs: w.clock.now + 30_000 });
+    await w.live.dispatch();
+    expect(w.sent).toEqual([]);
+    expect(w.wakes.at(-1)).toBe(w.clock.now + 60_000);
+    // A lease that lapsed (a crashed instance) does not hold anything.
+    w.clock.now += 31_000;
+    await w.live.dispatch();
+    expect(w.sent.map((s) => s.aps.event)).toEqual(['start']);
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ untilMs: 0 });
+  });
+
+  it('the lease is given back even when a run fails', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.breakReads();
+    await expect(w.live.dispatch()).rejects.toThrow('read failed');
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ untilMs: 0 });
+  });
+
+  it('the card routes count a caller by its phone, else its sign-in, never by address', () => {
+    expect(liveRateKey({ body: { deviceId: 'device-0000000001' }, headers: {} })).toBe('d:device-0000000001');
+    const a = liveRateKey({ body: { deviceId: 'x' }, headers: { authorization: 'Bearer one' } });
+    expect(a).toMatch(/^t:[0-9a-f]{24}$/);
+    expect(liveRateKey({ body: {}, headers: { authorization: 'Bearer two' } })).not.toBe(a);
+    expect(liveRateKey({ body: {}, headers: {} })).toBe('anonymous');
+    expect(a).not.toContain('one');
+  });
+});
+
+describe('what the code and the setup must agree on', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+  it('every card route passes the limiter, and a saved inbox never moves the card', () => {
+    const server = read('../../server.ts');
+    expect(server).toMatch(/app\.post\(path, liveLimiter, async/);
+    expect(server).toMatch(/keyGenerator: \(req: any\) => liveRateKey\(req\)/);
+    const inbox = read('../../apple/ios/App/App/Screens/WhatsAppInbox.swift');
+    expect(inbox).toMatch(/if case \.loaded\(let value, false, _\) = list\.state \{\s*let all = value\.conversations\s*AdminCompanion\.shared\.updateInbox/);
+    expect(inbox).not.toMatch(/if let all = list\.value/);
+  });
+
+  it('the names the server books and trusts are the ones the setup script creates', () => {
+    const server = read('../../server.ts');
+    const script = read('../../scripts/setup-admin-live-events.sh');
+    const value = (name: string) => new RegExp(`^${name}=(\\S+)`, 'm').exec(script)![1];
+    const project = value('PROJECT'), region = value('REGION'), queue = value('QUEUE'), sa = value('SA_NAME');
+    expect(server).toContain(`projects/${project}/locations/${region}/queues/${queue}`);
+    expect(server).toContain(`${sa}@${project}.iam.gserviceaccount.com`);
+    expect(server).toContain('/api/admin-live/heartbeat');
+    for (const pattern of ["'orders/{docId}'", "'appData/shared_company_data/shards/orders'", "'whatsappConversations/{docId}'"]) expect(script).toContain(pattern);
+    expect(script).toContain('--destination-run-path=/api/admin-live/events');
+  });
+
+  it('the card layout draws only the fields of the shared state, with no free text from the data', () => {
+    const widget = read('../../apple/ios/App/AdminWidgets/AdminLiveActivity.swift');
+    const model = read('../../apple/ios/App/Shared/AdminLive.swift');
+    const stateBody = model.slice(model.indexOf('struct AdminLiveState'), model.indexOf('var total'));
+    const fields = [...stateBody.matchAll(/^    var (\w+):/gm)].map((m) => m[1]).sort();
+    expect(fields).toEqual(['level', 'pending', 'phase', 'since', 'support', 'today']);
+    const used = new Set([...widget.matchAll(/\b(?:state|s)\.(\w+)/g)].map((m) => m[1]));
+    for (const name of used) expect([...fields, 'total']).toContain(name);
+    // Nothing the data could carry as words reaches a Text: only the counts and the shared helpers.
+    for (const line of widget.split('\n').filter((l) => l.includes('Text(verbatim:'))) {
+      expect(line).not.toMatch(/\.(name|phone|address|amount|customer|title|body|message|text)\b/i);
+    }
+    // The three places a person reads it: Lock Screen, Dynamic Island, small families.
+    for (const piece of ['AdminLockScreen(', 'AdminSmall(', 'DynamicIslandExpandedRegion(.bottom)', 'compactTrailing', 'minimal:']) expect(widget).toContain(piece);
+    // The counts and the oldest wait are never hidden behind privacy, and the day's number is.
+    expect(widget).toMatch(/طلبات اليوم[\s\S]{0,200}\.privacySensitive\(\)/);
   });
 });

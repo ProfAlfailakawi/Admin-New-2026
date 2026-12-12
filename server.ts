@@ -1,5 +1,5 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
-import { createAdminLive } from './src/lib/adminLiveService.ts';
+import { createAdminLive, liveRateKey } from './src/lib/adminLiveService.ts';
 import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
 import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
 import { OAuth2Client } from 'google-auth-library';
@@ -8904,8 +8904,18 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     const email = String(decoded?.email || "").trim().toLowerCase();
     return decoded && ALLOWED_PUSH_RECIPIENT_EMAILS.has(email) ? { uid: String(decoded.uid || ""), email } : null;
   };
+  // The card routes read Firestore on every call: a phone (or whoever holds a stolen key) may call each of them this often.
+  const liveLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req: any) => liveRateKey(req),
+    validate: { keyGeneratorIpFallback: false },
+    handler: (_req: any, res: any) => res.status(429).json({ error: "slow down" }),
+  });
   const liveRoute = (path: string, handle: (req: any, res: any) => Promise<unknown>) =>
-    app.post(path, async (req, res) => {
+    app.post(path, liveLimiter, async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (!db) return res.status(503).json({ error: "unavailable" });
       try {

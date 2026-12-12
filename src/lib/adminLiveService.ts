@@ -7,7 +7,7 @@
  *   <hash>         a push-to-start token or one card's own token
  * `adminLive/queue` remembers which waiting items were already seen, as hashes.
  */
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
   contentFor, contentHash, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs, planLiveSends,
   readConversations, readSiteOrders, clearFor, rememberedKeys, type LiveRole, type LiveTokenRecord, type QueueReading,
@@ -15,6 +15,10 @@ import {
 
 export const ENROLLMENT_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 const COLLECTION = 'apnsAdminLiveTokens';
+/** One run sends at a time across all instances: the lease lasts longer than a run (APNs answers within 15 s) and then lapses by itself. */
+export const RUN_LEASE_MS = 60_000;
+/** An empty read of the stored orders is believed only when a second one, this long after the first, says the same. */
+export const EMPTY_ORDERS_CONFIRM_MS = 4 * 60_000;
 
 export type ApnsResult = { sent: boolean; dead?: boolean; reason?: string };
 
@@ -31,6 +35,8 @@ export interface AdminLiveDeps {
   claimPatch: (email: string) => Record<string, unknown>;
   graceMs: number;
   now?: () => number;
+  /** Waits between tries for the run lease (tests pass an instant one). */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export type DeviceCredentials = { deviceId: string; deviceKey: string };
@@ -45,12 +51,25 @@ export function readCredentials(body: any): DeviceCredentials | null {
   return /^[A-Za-z0-9-]{16,64}$/.test(deviceId) && /^[0-9a-f]{64}$/.test(deviceKey) ? { deviceId, deviceKey } : null;
 }
 
+/**
+ * What the card routes count a caller by: the phone's id when it sent a well-formed one, else its sign-in or card token
+ * (hashed), else one shared bucket. Never the address: behind Hosting every caller shares it.
+ */
+export function liveRateKey(req: { body?: any; headers?: Record<string, unknown> }): string {
+  const deviceId = String(req.body?.deviceId || '');
+  if (/^[A-Za-z0-9-]{16,64}$/.test(deviceId)) return `d:${deviceId}`;
+  const other = String(req.headers?.authorization || req.body?.token || '');
+  return other ? `t:${sha(other).slice(0, 24)}` : 'anonymous';
+}
+
 const sameHash = (a: string, b: string) => a.length === 64 && b.length === 64 && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 
 export function createAdminLive(deps: AdminLiveDeps) {
   const now = deps.now ?? Date.now;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const owner = randomUUID();
   const col = () => deps.db().collection(COLLECTION);
-  let orders: { at: number; value: { waiting: ReturnType<typeof readSiteOrders>['waiting']; today: number } } | null = null;
+  let orders: { at: number; mirrorEmpty: boolean; value: { waiting: ReturnType<typeof readSiteOrders>['waiting']; today: number } } | null = null;
 
   async function activeDocs(): Promise<Array<{ ref: any; data: any }>> {
     const snap = await col().where('active', '==', true).get();
@@ -163,7 +182,7 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const t = now();
     if (freshOrders || !orders || t - orders.at > 5 * 60 * 1000) {
       const source = await deps.loadOrders();
-      orders = { at: t, value: readSiteOrders(mergeSiteOrders(source.mirror, source.newest, source.cutoffMs), t) };
+      orders = { at: t, mirrorEmpty: source.mirror.length === 0, value: readSiteOrders(mergeSiteOrders(source.mirror, source.newest, source.cutoffMs), t) };
     }
     const snap = await deps.db().collection('whatsappConversations').where('status', '==', 'needs_support').limit(200).get();
     return {
@@ -177,9 +196,44 @@ export function createAdminLive(deps: AdminLiveDeps) {
   /** The orders changed: the next run reads them again. */
   const touchOrders = () => { ordersDirty = true; };
 
-  /** One pass: count, compare with what each card last showed, push, remember, book the next wake-up. */
+  /** The atomic claim of a run: only the holder of the lease counts and sends, so two instances never send the same push. */
+  async function acquireRun(): Promise<boolean> {
+    const leaseRef = deps.db().collection('adminLive').doc('lease');
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const t = now();
+      const got = await deps.db().runTransaction(async (tx: any) => {
+        const held = (await tx.get(leaseRef)).data();
+        if (held && Number(held.untilMs) > t && held.owner !== owner) return false;
+        tx.set(leaseRef, { owner, untilMs: t + RUN_LEASE_MS }, { merge: true });
+        return true;
+      });
+      if (got) return true;
+      await sleep(1500);
+    }
+    return false;
+  }
+
+  async function releaseRun(): Promise<void> {
+    const leaseRef = deps.db().collection('adminLive').doc('lease');
+    try {
+      await deps.db().runTransaction(async (tx: any) => {
+        if ((await tx.get(leaseRef)).data()?.owner === owner) tx.set(leaseRef, { untilMs: 0 }, { merge: true });
+      });
+    } catch (error: any) {
+      // The lease lapses by itself within a minute.
+      console.warn('[APNS LIVE] could not release the run lease:', error?.message || error);
+    }
+  }
+
+  /** One pass, as the only runner: see `runPass`. A run that finds another one working waits briefly, then books a retry. */
   async function dispatch(): Promise<void> {
     if (!deps.db() || !deps.canSend()) return;
+    if (!(await acquireRun())) { await deps.bookWake(now() + 60_000); return; }
+    try { await runPass(); } finally { await releaseRun(); }
+  }
+
+  /** Count, compare with what each card last showed, push, remember, book the next wake-up. */
+  async function runPass(): Promise<void> {
     const docs = await activeDocs();
     const byToken = new Map<string, { ref: any; data: any }>();
     const records: LiveTokenRecord[] = [];
@@ -203,28 +257,52 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const queueRef = deps.db().collection('adminLive').doc('queue');
     const memory = (await queueRef.get()).data() || {};
     const previous: string[] | null = Array.isArray(memory.keys) ? memory.keys : null;
+
+    // The stored orders came back empty although the last run saw some waiting: a read that lost the list would end every
+    // card with a false «nothing waits». Believe it only when a second read, minutes later, says the same.
+    const emptiedAt = Number(memory.emptyOrdersAtMs) || 0;
+    if (orders?.mirrorEmpty && (previous || []).some((key) => key.startsWith('o:'))) {
+      if (!emptiedAt || t - emptiedAt > 60 * 60_000) {
+        await queueRef.set({ emptyOrdersAtMs: t }, { merge: true });
+        ordersDirty = true;
+        await deps.bookWake(t + 5 * 60_000);
+        return;
+      }
+      if (t - emptiedAt < EMPTY_ORDERS_CONFIRM_MS) { ordersDirty = true; await deps.bookWake(emptiedAt + 5 * 60_000); return; }
+    }
+    if (emptiedAt) await queueRef.set({ emptyOrdersAtMs: 0 }, { merge: true });
+
     const fresh = newKeys(queue, previous, t, deps.graceMs, Number(memory.floorMs) || 0);
-    const sends = planLiveSends(records, queue, fresh, t);
-    await Promise.all(sends.map(async (send) => {
+    const perform = async (send: ReturnType<typeof planLiveSends>[number]): Promise<boolean> => {
       const doc = byToken.get(send.token);
-      if (!doc) return;
+      if (!doc) return false;
       const result = await deps.send(send.token, send.payload, send.priority);
       if (!result.sent) {
         if (result.dead) { await doc.ref.set({ active: false, dead: true }, { merge: true }); doc.data.active = false; }
         else console.warn('[APNS LIVE] send failed:', result.reason);
-        return;
+        return Boolean(result.dead);
       }
-      if (send.kind === 'start') { await doc.ref.set({ lastStartAtMs: t }, { merge: true }); return; }
+      if (send.kind === 'start') { await doc.ref.set({ lastStartAtMs: t }, { merge: true }); return false; }
       await doc.ref.set(send.endsToken ? { active: false, ended: true, lastPushAtMs: t } : { lastHash: send.hash, lastPushAtMs: t }, { merge: true });
       const record = records.find((r) => r.token === send.token)!;
       record.lastPushAtMs = t;
       if (send.endsToken) record.updatedAtMs = 0;
-    }));
+      return false;
+    };
+    const sends = planLiveSends(records, queue, fresh, t);
+    const dead = new Set<string>();
+    await Promise.all(sends.map(async (send) => { if (await perform(send) && send.kind === 'activity') dead.add(send.token); }));
+    if (dead.size) {
+      // A card the person withdrew while the app slept: its token answered «gone», so it was blocking the push-to-start of the
+      // very item that just arrived. Start it now (the same new items only; a swiped card never returns for old ones).
+      const rest = records.filter((r) => !dead.has(r.token));
+      await Promise.all(planLiveSends(rest, queue, fresh, t).filter((send) => send.kind === 'start').map(perform));
+    }
     const memo = rememberedKeys(queue, t, deps.graceMs);
     if (!previous || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)) {
       await queueRef.set({ ...memo, updatedAtMs: t }, { merge: true });
     }
-    const wake = nextWakeAtMs(records, queue, t, deps.graceMs);
+    const wake = nextWakeAtMs(records.filter((r) => !dead.has(r.token)), queue, t, deps.graceMs);
     if (wake) await deps.bookWake(wake);
   }
 
