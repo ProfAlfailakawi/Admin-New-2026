@@ -38,3 +38,6 @@ build/
 # Desloppify local state
 .desloppify/
 scorecard.png
+
+# Native Firebase config stays in Google Drive, never in Git.
+/google/android/app/google-services.json
