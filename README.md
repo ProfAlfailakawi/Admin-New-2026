@@ -162,11 +162,9 @@ Because every merge to `main` goes live, review and test changes on a branch fir
 
 ---
 
-آخر تحديث للتوثيق: 2026-11-12
-
 ## Notification privacy
 
-Visible pushes (iPhone lock screen via APNs, web via FCM data message) carry words and counts only: no names, phones, customer message text, amounts, sales/profit or order/invoice numbers. The text is chosen by `alertType` in `src/lib/pushPrivacy.ts`, applied in `sendSmartAlertViaFcm` and `sendSmartAlertPushNotification` (and `sendNewOrderPushNotification`) after `eventId`, tag and TTL are computed from the original input. `url`, `eventId`, `alertType` and the tag are unchanged, so a tap opens the right screen; the `pushEvents` archive keeps the original text. Unknown alert types fall back to «تنبيه جديد | افتح اللوحة للتفاصيل.»
+Visible pushes (iPhone lock screen via APNs, web via FCM data message) carry words and counts only: no names, phones, customer message text, amounts, sales/profit or order/invoice numbers. The text is chosen by `alertType` in `src/lib/pushPrivacy.ts`, applied in `sendSmartAlertViaFcm` and `sendSmartAlertPushNotification` after `eventId`, tag and TTL are computed from the original input. `url`, `eventId`, `alertType` and the tag are unchanged, so a tap opens the right screen; the `pushEvents` archive keeps the original text. Unknown alert types fall back to «تنبيه جديد | افتح اللوحة للتفاصيل.»
 
 | alertType | Title | Body |
 |---|---|---|
@@ -178,8 +176,14 @@ Visible pushes (iPhone lock screen via APNs, web via FCM data message) carry wor
 | whatsapp_support | رسالة عميل تنتظر ردك | افتح مركز الدعم. |
 | daily_summary | ملخص اليوم جاهز | افتح اللوحة لرؤية الأرقام. |
 | sales_over_200 | 🎯 بلغتم هدف مبيعات اليوم | افتح اللوحة للتفاصيل. |
-| order_spike | ⚡ ضغط طلبات عالي | آخر ساعة فيها ٧ طلب. (count only) |
+| order_spike | ⚡ ضغط طلبات عالي | آخر ساعة فيها ٧ طلب. (count only); without a count: ارتفع عدد الطلبات في آخر ساعة. |
 | whatsapp_needs_auth | 🔑 واتساب يحتاج إعادة ربط | افتح مركز الواتساب لإعادة الربط. |
 | anything else | تنبيه جديد | افتح اللوحة للتفاصيل. |
 
+Residual, documented: the WhatsApp-support `url` still carries `phone=<digits>` in the DATA payload (and the click receipt), because the tap must open the right chat. It is never in visible text. The notification tag and the fallback event id of a support push are now a hash of the conversation, not the phone.
+
+`/api/push/test-smart-alert` goes through the sanitizer (an unknown alertType gives the generic text). `/api/push/test-device` is unsanitized by design: the admin types that text for their own device.
+
 Not covered: the admin's own «test this device» push (text typed by the admin), and the Live Activity cards (separate path).
+
+آخر تحديث للتوثيق: 2026-11-12

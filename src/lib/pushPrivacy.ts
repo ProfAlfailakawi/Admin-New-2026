@@ -51,3 +51,33 @@ export function sanitizeAdminPushText(alertType: string, original?: Partial<Push
   }
   return { ...known };
 }
+
+// The real outgoing payloads, built here (pure) so tests can inspect exactly what leaves the server.
+// Data-only on purpose: the service worker is the only thing that draws the web notification.
+export function buildSmartAlertFcmData(i: {
+  title: string; body: string; alertType: string; eventId: string; notificationTag: string; url: string;
+  shouldRenotify: boolean; requireInteraction: boolean;
+}): Record<string, string> {
+  return {
+    type: "smart_alert",
+    alertType: i.alertType,
+    eventId: i.eventId,
+    parentEventId: i.eventId,
+    notificationTag: i.notificationTag,
+    url: i.url,
+    click_action: i.url,
+    title: String(i.title || "تنبيه"),
+    body: String(i.body || ""),
+    icon: "/ios-icon-192-v6.png",
+    badge: "/ios-icon-192-v6.png",
+    renotify: String(Boolean(i.shouldRenotify)),
+    requireInteraction: String(Boolean(i.requireInteraction)),
+  };
+}
+
+export function buildApnsAdminPayload(title: string, body: string, data: Record<string, string> = {}): { aps: { alert: PushText; sound: string; category: string; "thread-id": string } } & Record<string, any> {
+  return {
+    aps: { alert: { title, body }, sound: "default", category: "ADMIN_ALERT", "thread-id": String(data.alertType || "admin") },
+    ...data,
+  };
+}
