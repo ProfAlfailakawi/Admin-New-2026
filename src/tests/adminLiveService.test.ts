@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminLive, type ApnsResult } from '../lib/adminLiveService';
+import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified, type ApnsResult } from '../lib/adminLiveService';
 import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
@@ -38,9 +38,10 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
   const orders: any[] = [];
   const replies = new Map<string, ApnsResult>();
   let broken = false;
+  let mirrorOverride: any[] | null = null;
   const live = createAdminLive({
     db: () => db,
-    loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: orders, newest: [], cutoffMs: 0 }; },
+    loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: mirrorOverride ?? orders, newest: [], cutoffMs: 0 }; },
     send: async (token, payload: any, priority) => { sent.push({ token, aps: payload.aps, priority }); return replies.get(token) ?? { sent: true }; },
     canSend: () => true,
     allowedEmail: (email) => email.endsWith('@gmail.com'),
@@ -48,9 +49,11 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
     claimPatch: (email) => ({ mode: 'human', claimedBy: email, claimedAt: new Date(clock.now).toISOString() }),
     graceMs: 10 * 60_000,
     now: () => clock.now,
+    sleep: async () => {},
   });
+  const loadMirror = (list: any[] | null) => { mirrorOverride = list; };
   const order = (id: string, minutes: number, status = 'pending') => orders.push({ id, status, date: new Date(clock.now - minutes * 60_000).toISOString() });
-  return { db, live, clock, sent, wakes, orders, order, replies, breakReads: () => { broken = true; } };
+  return { db, live, clock, sent, wakes, orders, order, replies, loadMirror, breakReads: () => { broken = true; } };
 }
 const doc = (w: ReturnType<typeof world>, token: string) => [...w.db.table('apnsAdminLiveTokens').values()].find((d) => d.token === token);
 
@@ -262,5 +265,275 @@ describe('wake-ups', () => {
     const script = readFileSync(new URL('../../scripts/setup-admin-live-events.sh', import.meta.url), 'utf8');
     expect(script).not.toMatch(/gcloud scheduler|min-instances|no-cpu-throttling|run services update/);
     expect(script).toContain('admin-live-trigger');
+  });
+});
+
+describe('what the final review found', () => {
+  it('a card withdrawn while the app slept does not block the start of the item that just arrived', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    expect(w.sent.map((s) => s.aps.event)).toEqual(['update']);
+    // The person swipes the card with the app closed: the server is told nothing. Another order arrives.
+    w.replies.set(CARD, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.order('ORD-2', 12);
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.map((s) => [s.token, s.aps.event])).toEqual([[CARD, 'update'], [CARD, 'update'], [START, 'start']]);
+    expect(doc(w, CARD)).toMatchObject({ active: false, dead: true });
+    expect(doc(w, START)).toMatchObject({ lastStartAtMs: w.clock.now });
+  });
+
+  it('a withdrawn card is not started again for the same items', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    w.replies.set(CARD, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.clock.now += 26 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.some((s) => s.aps.event === 'start')).toBe(false);
+  });
+
+  it('an empty read of the orders ends no card until a second one says the same', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    const before = w.sent.length;
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    expect(w.sent.slice(before).some((x) => x.aps.event === 'end')).toBe(false);
+    expect(w.sent.at(-1)!.aps['content-state']).toMatchObject({ pending: 1 });
+    expect(w.wakes.some((at) => at >= w.clock.now + 5 * 60_000)).toBe(true);
+    // The list comes back: nothing was lost, the doubt is forgotten.
+    w.loadMirror(null);
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.some((s) => s.aps.event === 'end')).toBe(false);
+    expect(w.db.table('adminLive').get('queue')).toMatchObject({ emptyOrdersAtMs: 0 });
+    // Empty twice, minutes apart: believed.
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    w.live.touchOrders();
+    w.clock.now += 6 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.at(-1)!.aps).toMatchObject({ event: 'end', 'content-state': { phase: 'clear' } });
+  });
+
+  it('only one run sends at a time: a second one finds the lease held and books a retry', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    w.db.table('adminLive').set('lease', { owner: 'another-instance', untilMs: w.clock.now + 30_000 });
+    await w.live.dispatch();
+    expect(w.sent).toEqual([]);
+    expect(w.wakes.at(-1)).toBe(w.clock.now + 60_000);
+    // A lease that lapsed (a crashed instance) does not hold anything.
+    w.clock.now += 31_000;
+    await w.live.dispatch();
+    expect(w.sent.map((s) => s.aps.event)).toEqual(['start']);
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ untilMs: 0 });
+  });
+
+  it('the lease is given back even when a run fails', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.breakReads();
+    await expect(w.live.dispatch()).rejects.toThrow('read failed');
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ untilMs: 0 });
+  });
+
+  it('the card routes count a caller by its phone, else its sign-in, never by address', () => {
+    const keyed = liveRateKey({ body: { deviceId: 'device-0000000001', deviceKey: KEY }, headers: {} });
+    expect(keyed).toMatch(/^d:[0-9a-f]{24}$/);
+    expect(liveRateKey({ body: { deviceId: 'device-0000000001', deviceKey: 'b'.repeat(64) }, headers: {} })).not.toBe(keyed);
+    const a = liveRateKey({ body: { deviceId: 'x' }, headers: { authorization: 'Bearer one' } });
+    expect(a).toMatch(/^t:[0-9a-f]{24}$/);
+    expect(liveRateKey({ body: {}, headers: { authorization: 'Bearer two' } })).not.toBe(a);
+    expect(liveRateKey({ body: {}, headers: {} })).toBe('anonymous');
+    expect(a).not.toContain('one');
+    expect(keyed).not.toContain(KEY.slice(0, 24));
+  });
+});
+
+describe('what the code and the setup must agree on', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+  it('every card route passes the limiter, and a saved inbox never moves the card', () => {
+    const server = read('../../server.ts');
+    expect(server).toMatch(/app\.post\(path, liveLimiter, async/);
+    expect(server).not.toMatch(/\/api\/admin-live\/(events|heartbeat)[^\n]*Limiter/);
+    expect(server).toMatch(/const liveLimiter = liveAdmissionMiddleware\(liveAdmission\);/);
+    const inbox = read('../../apple/ios/App/App/Screens/WhatsAppInbox.swift');
+    expect(inbox).toMatch(/private var listIsStale: Bool \{ if case \.loaded\(_, true, _\) = list\.state/);
+    expect(inbox).toMatch(/if let all = list\.value\?\.conversations, !listIsStale \{ AdminCompanion\.shared\.updateInbox/);
+  });
+
+  it('the names the server books and trusts are the ones the setup script creates', () => {
+    const server = read('../../server.ts');
+    const script = read('../../scripts/setup-admin-live-events.sh');
+    const value = (name: string) => new RegExp(`^${name}=(\\S+)`, 'm').exec(script)![1];
+    const project = value('PROJECT'), region = value('REGION'), queue = value('QUEUE'), sa = value('SA_NAME');
+    expect(server).toContain(`projects/${project}/locations/${region}/queues/${queue}`);
+    expect(server).toContain(`${sa}@${project}.iam.gserviceaccount.com`);
+    expect(server).toContain('/api/admin-live/heartbeat');
+    for (const pattern of ["'orders/{docId}'", "'appData/shared_company_data/shards/orders'", "'whatsappConversations/{docId}'"]) expect(script).toContain(pattern);
+    expect(script).toContain('--destination-run-path=/api/admin-live/events');
+  });
+
+  it('the card layout draws only the fields of the shared state, with no free text from the data', () => {
+    const widget = read('../../apple/ios/App/AdminWidgets/AdminLiveActivity.swift');
+    const model = read('../../apple/ios/App/Shared/AdminLive.swift');
+    const stateBody = model.slice(model.indexOf('struct AdminLiveState'), model.indexOf('var total'));
+    const fields = [...stateBody.matchAll(/^    var (\w+):/gm)].map((m) => m[1]).sort();
+    expect(fields).toEqual(['level', 'pending', 'phase', 'since', 'support', 'today']);
+    const used = new Set([...widget.matchAll(/\b(?:state|s)\.(\w+)/g)].map((m) => m[1]));
+    for (const name of used) expect([...fields, 'total']).toContain(name);
+    // Nothing the data could carry as words reaches a Text: only the counts and the shared helpers.
+    for (const line of widget.split('\n').filter((l) => l.includes('Text(verbatim:'))) {
+      expect(line).not.toMatch(/\.(name|phone|address|amount|customer|title|body|message|text)\b/i);
+    }
+    // The three places a person reads it: Lock Screen, Dynamic Island, small families.
+    for (const piece of ['AdminLockScreen(', 'AdminSmall(', 'DynamicIslandExpandedRegion(.bottom)', 'compactTrailing', 'minimal:']) expect(widget).toContain(piece);
+    // The counts and the oldest wait are never hidden behind privacy, and the day's number is.
+    expect(widget).toMatch(/طلبات اليوم[\s\S]{0,200}\.privacySensitive\(\)/);
+  });
+});
+
+describe('review follow-ups', () => {
+  const PHONE_B = { deviceId: 'device-0000000002', deviceKey: 'c'.repeat(64) };
+  const START_B = '3'.repeat(64);
+  const CARD_B = '4'.repeat(64);
+
+  it('a dead card on one phone never starts a second card on the phone that was just started', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.enroll(ADMIN, PHONE_B);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerStart({ ...PHONE_B, token: START_B });
+    await w.live.registerCard({ ...PHONE_B, token: CARD_B, activityId: 'B' });
+    w.replies.set(CARD_B, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    const starts = w.sent.filter((s) => s.aps.event === 'start').map((s) => s.token);
+    // Phone A (no card) is started once, in the first plan; phone B's dead card then lets B start too: one each, never two for A.
+    expect(starts.filter((t) => t === START)).toHaveLength(1);
+    expect(starts.filter((t) => t === START_B)).toHaveLength(1);
+  });
+
+  it('while an empty read is doubted, a new conversation is still announced and the orders keep their last count', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.db.table('whatsappConversations').set('c1', { status: 'needs_support', supportRequestedAt: new Date(w.clock.now).toISOString() });
+    await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'update', 'content-state': { pending: 1, support: 1 } } });
+  });
+
+  it('a run only gives back the lease it took', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    // Another run holds the lease; this one finds it held and must leave it alone.
+    w.db.table('adminLive').set('lease', { owner: 'other-run', untilMs: w.clock.now + 30_000 });
+    await w.live.dispatch();
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ owner: 'other-run', untilMs: w.clock.now + 30_000 });
+  });
+});
+
+describe('the admission of card-route calls', () => {
+  it('a flood of invented ids cannot lock out an enrolled phone', () => {
+    let t = 0;
+    const gate = createLiveAdmission({ now: () => t, perKey: 3, newKeys: 5 });
+    expect(gate.admit('phone')).toBe(true);
+    gate.confirm('phone');
+    let refused = 0;
+    for (let i = 0; i < 50; i += 1) if (!gate.admit(`forged-${i}`)) refused += 1;
+    expect(refused).toBe(46);
+    // The known phone still passes, up to its own allowance.
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('phone')).toBe(false);
+    // The next window starts afresh.
+    t += 5 * 60_000;
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('another-new-phone')).toBe(true);
+  });
+
+  it('the Eventarc and Cloud Tasks routes do not pass the limiter', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).not.toMatch(/app\.post\(\["\/api\/admin-live\/events"[^\n]*liveLimiter/);
+  });
+
+  it('a memory from before the last orders were kept waits for the second read instead of ending cards', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    delete w.db.table('adminLive').get('queue')!.lastOrders;
+    const before = w.sent.length;
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    expect(w.sent.length).toBe(before);
+  });
+});
+
+describe('who becomes known to the limiter', () => {
+  const call = (mw: any, body: any, verify: boolean, status = 200) => {
+    const handlers: Array<() => void> = [];
+    const res: any = { statusCode: status, locals: {}, on: (_e: string, f: () => void) => void handlers.push(f), status(c: number) { this.statusCode = c; return this; }, json() { return this; } };
+    let passed = false;
+    mw({ body, headers: {} }, res, () => { passed = true; });
+    if (passed) { if (verify) markLiveVerified(res); handlers.forEach((f) => f()); }
+    return passed;
+  };
+  const body = (n: number) => ({ deviceId: `forged-device-${String(n).padStart(6, '0')}`, deviceKey: 'f'.repeat(64) });
+
+  it('the routes that answer 200 to anyone never make a key known; a verified call does, and survives a flood', () => {
+    const gate = createLiveAdmission({ perKey: 5, newKeys: 20, maxKnown: 10 });
+    const mw = liveAdmissionMiddleware(gate);
+    const owner = { deviceId: 'owner-device-0000001', deviceKey: 'a'.repeat(64) };
+    expect(call(mw, owner, true)).toBe(true);
+    // A flood of forged keys on unenroll / unregister / start-token/remove (200, nothing proven): none becomes known.
+    for (let i = 0; i < 200; i += 1) call(mw, body(i), false);
+    // Still new for the cap, so the cap is full for strangers...
+    expect(call(mw, body(9999), false)).toBe(false);
+    // ...but the owner's key stays known and passes.
+    expect(call(mw, owner, true)).toBe(true);
+    expect(call(mw, owner, true)).toBe(true);
+  });
+
+  it('the three unconditional routes in server.ts never mark a call verified', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    for (const route of ['unenroll', 'unregister', 'start-token/remove']) {
+      const line = server.split('\n').find((l) => l.includes(`liveRoute("/api/admin-live/${route}"`))!;
+      expect(line).toBeTruthy();
+      expect(line).not.toContain('markLiveVerified');
+    }
   });
 });

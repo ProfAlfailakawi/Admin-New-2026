@@ -10,6 +10,14 @@ phone or amount. A partner sees site orders only.
   An unpaid order counts as new work only after the alerts' grace time (10 minutes), so a normal checkout starts nothing.
 - Updates when the content changes; a repeat about every 30 minutes keeps it from going stale (45 minutes).
 - Ends when nothing waits, and stays 5 minutes saying so.
+- One run sends at a time: it first takes a short lease (`adminLive/lease`, 60 seconds, given back at the end), so two instances
+  never send the same push; a run that finds it held waits briefly, then books a retry.
+- A card the person withdrew while the app was closed answers «gone» at the next push. The same run then starts a new card
+  for the items that just arrived (never for items the person already saw).
+- An empty read of the stored orders, when the last run saw some waiting, ends no card at once: a second read minutes later
+  must say the same. Meanwhile the run goes on with the orders it last saw, so a new conversation is still announced.
+- The card routes accept 60 calls per phone (counted by its id and key together) every 5 minutes, (429 after). A phone not seen to succeed before also counts
+  against 300 new ones per window, so invented ids cannot lock out an enrolled phone. The Eventarc and Cloud Tasks routes are not limited.
 - Counts are counted from the stored orders and conversations on each run (same rule as the page: `src/lib/recordState.ts`).
 - A swiped card stays away until more is waiting (app); the server may start it again only for a new item.
 - «استلمت المحادثة» (iOS 17+, manager, device unlocked) takes the longest-waiting conversation that is not claimed or
