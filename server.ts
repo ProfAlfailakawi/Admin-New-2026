@@ -5015,6 +5015,8 @@ const WA_BRIDGE_QR_WANTED_MS = 4 * 60 * 1000;
 let waBridgeQrWantedWrittenAt = 0;
 // Last time this instance checked the hourly "needs re-link" push claim.
 let waBridgeAuthAlertCheckedAt = 0;
+// What the last heartbeat of this instance said about «needs a scan» (null: none yet), so the Live Activity runs on a change only.
+let waBridgeNeedsAuthSeen: boolean | null = null;
 
 async function waBridgeStatus() {
   if (!db || !firebaseInitialized) return { connected: false, reason: "firestore_unavailable" as const };
@@ -6549,6 +6551,21 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       waBridgeDeviceWrites.set(deviceId, { sig: deviceSig, at: Date.now() });
     }
 
+
+    // The Lock Screen card follows the link: only when the bridge's «needs a scan» changes (not on every beat).
+    {
+      const needsAuthNow = req.body?.needsAuthScan === true;
+      if (waBridgeNeedsAuthSeen !== needsAuthNow) {
+        const first = waBridgeNeedsAuthSeen === null;
+        waBridgeNeedsAuthSeen = needsAuthNow;
+        // A fresh instance that sees a healthy bridge for the first time dispatches only when a fault is still stored (one small
+        // read per cold start), so a relink card cannot linger until the next wake-up.
+        const storedFault = first && !needsAuthNow && db
+          ? Number((await db.collection("adminLive").doc("queue").get().catch(() => null))?.data?.()?.bridgeSinceMs) > 0
+          : false;
+        if (!first || needsAuthNow || storedFault) runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after the bridge changed:", error?.message || String(error)));
+      }
+    }
 
     // A QR scan is the one fault nothing can self-heal, and it silences the bot until
     // a person acts. Ping the owner once per outage instead of letting it wait to be
@@ -8940,6 +8957,16 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     markLiveVerified(res);
     return res.json({ success: true });
   });
+  // The person's switches (cards off, one sound muted, quiet hours) and one hidden event, from the phone's own key.
+  liveRoute("/api/admin-live/prefs", async (req, res) => {
+    const code = await adminLive.setPrefs(req.body);
+    if (code === 200) {
+      markLiveVerified(res);
+      // A hidden event or a switched-off kind changes what the card must say now. The person does not wait on the run lease.
+      runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after prefs:", error?.message || error));
+    }
+    res.status(code).json({});
+  });
   liveRoute("/api/admin-live/unenroll", async (req, res) => { await adminLive.unenroll(req.body); res.json({ success: true }); });
   liveRoute("/api/admin-live/register", async (req, res) => { const code = await adminLive.registerCard(req.body); if (code === 200) markLiveVerified(res); res.status(code).json({}); });
   liveRoute("/api/admin-live/unregister", async (req, res) => { await adminLive.unregisterCard(req.body); res.json({ success: true }); });
@@ -9614,6 +9641,12 @@ const adminLive = createAdminLive({
     return { mode: "human", claimedBy: email, claimedAt: waLastClaimAt, botPausedAt: waLastClaimAt, autoResumeAt: waHumanAutoResumeAt(), updatedAt: waLastClaimAt };
   },
   graceMs: PAYMENT_PENDING_GRACE_MS,
+  // Only «needs a scan» (nothing but a person fixes it); a stale heartbeat is not a card: the Mac may just be asleep.
+  bridgeNeedsLink: async () => {
+    const status: any = await waBridgeStatus();
+    if (status?.reason === "firestore_unavailable" || status?.reason === "error") throw new Error(String(status.reason));
+    return status?.reason === "needs_auth";
+  },
 });
 const runAdminLive = spacedRunner(() => adminLive.dispatch(), 5_000);
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified, type ApnsResult } from '../lib/adminLiveService';
+import { createAdminLive, parsePrefsBody, readPrefs, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified, type ApnsResult } from '../lib/adminLiveService';
 import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
@@ -39,11 +39,13 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
   const replies = new Map<string, ApnsResult>();
   let broken = false;
   let mirrorOverride: any[] | null = null;
+  const bridge: { down: boolean | 'throw' } = { down: false };
   const live = createAdminLive({
     db: () => db,
     loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: mirrorOverride ?? orders, newest: [], cutoffMs: 0 }; },
     send: async (token, payload: any, priority) => { sent.push({ token, aps: payload.aps, priority }); return replies.get(token) ?? { sent: true }; },
     canSend: () => true,
+    bridgeNeedsLink: async () => { if (bridge.down === 'throw') throw new Error('status unreadable'); return bridge.down; },
     allowedEmail: (email) => email.endsWith('@gmail.com'),
     bookWake: async (at) => void wakes.push(at),
     claimPatch: (email) => ({ mode: 'human', claimedBy: email, claimedAt: new Date(clock.now).toISOString() }),
@@ -53,7 +55,7 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
   });
   const loadMirror = (list: any[] | null) => { mirrorOverride = list; };
   const order = (id: string, minutes: number, status = 'pending') => orders.push({ id, status, date: new Date(clock.now - minutes * 60_000).toISOString() });
-  return { db, live, clock, sent, wakes, orders, order, replies, loadMirror, breakReads: () => { broken = true; } };
+  return { db, live, clock, sent, wakes, orders, order, replies, loadMirror, bridge, breakReads: () => { broken = true; } };
 }
 const doc = (w: ReturnType<typeof world>, token: string) => [...w.db.table('apnsAdminLiveTokens').values()].find((d) => d.token === token);
 
@@ -402,17 +404,18 @@ describe('what the code and the setup must agree on', () => {
     const model = read('../../apple/ios/App/Shared/AdminLive.swift');
     const stateBody = model.slice(model.indexOf('struct AdminLiveState'), model.indexOf('var total'));
     const fields = [...stateBody.matchAll(/^    var (\w+):/gm)].map((m) => m[1]).sort();
-    expect(fields).toEqual(['level', 'pending', 'phase', 'since', 'support', 'today']);
+    expect(fields).toEqual(['event', 'level', 'moment', 'others', 'pending', 'phase', 'since', 'support', 'today']);
     const used = new Set([...widget.matchAll(/\b(?:state|s)\.(\w+)/g)].map((m) => m[1]));
-    for (const name of used) expect([...fields, 'total']).toContain(name);
+    for (const name of used) expect([...fields, 'total', 'kind']).toContain(name);
     // Nothing the data could carry as words reaches a Text: only the counts and the shared helpers.
     for (const line of widget.split('\n').filter((l) => l.includes('Text(verbatim:'))) {
       expect(line).not.toMatch(/\.(name|phone|address|amount|customer|title|body|message|text)\b/i);
     }
     // The three places a person reads it: Lock Screen, Dynamic Island, small families.
     for (const piece of ['AdminLockScreen(', 'AdminSmall(', 'DynamicIslandExpandedRegion(.bottom)', 'compactTrailing', 'minimal:']) expect(widget).toContain(piece);
-    // The counts and the oldest wait are never hidden behind privacy, and the day's number is.
-    expect(widget).toMatch(/طلبات اليوم[\s\S]{0,200}\.privacySensitive\(\)/);
+    // The day's number is no longer drawn at all, and nothing on the card is money or a payment action.
+    expect(widget).not.toMatch(/\.today\b/);
+    expect(widget).not.toMatch(/PayIntent|settle|refund|checkout|paymentLink/i);
   });
 });
 
@@ -535,5 +538,228 @@ describe('who becomes known to the limiter', () => {
       expect(line).toBeTruthy();
       expect(line).not.toContain('markLiveVerified');
     }
+  });
+});
+
+// ── Phase 7: the moments, the person's switches, and «إخفاء» ──────────────────────────────────────────
+const MOMENTS = { ...PHONE, moments: '1' };
+const content = (w: ReturnType<typeof world>, token: string) => doc(w, token);
+const lastState = (w: ReturnType<typeof world>) => w.sent.at(-1)!.aps['content-state'];
+
+describe('the WhatsApp link moment', () => {
+  it('a moments phone is started once, with the word card; the queue is the chip behind it', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    w.bridge.down = true;
+    await w.live.dispatch();
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0].aps).toMatchObject({ event: 'start', alert: { body: 'واتساب يحتاج إعادة ربط' } });
+    expect(lastState(w)).toMatchObject({ moment: 'bridge', others: 1, pending: 1 });
+    expect(lastState(w).event).toMatch(/^[a-f0-9]{12}$/);
+  });
+
+  it('a phone enrolled by an older build keeps exactly the queue card it had', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    expect(w.sent).toEqual([]);
+    w.order('ORD-1', 11);
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(w.sent).toHaveLength(1);
+    expect(lastState(w).moment).toBeUndefined();
+    expect(lastState(w).others).toBeUndefined();
+  });
+
+  it('the weekly enrolment of an older build never turns the moments off or wipes the switches', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.setPrefs({ ...PHONE, off: 'queue' });
+    await w.live.enroll(ADMIN, PHONE);
+    expect(readPrefs(w.db.table('apnsAdminLiveTokens').get(`device_${[...w.db.table('apnsAdminLiveTokens').keys()][0].slice(7)}`))).toMatchObject({ moments: true, off: ['queue'] });
+  });
+
+  it('a partner never gets it, and a failed status read neither starts nor clears it', async () => {
+    const w = world();
+    await w.live.enroll({ uid: 'p', email: 'partner@gmail.com' }, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    expect(w.sent).toEqual([]);
+
+    const x = world();
+    await x.live.enroll(ADMIN, MOMENTS);
+    await x.live.registerStart({ ...PHONE, token: START });
+    x.bridge.down = 'throw';
+    await x.live.dispatch();
+    expect(x.sent).toEqual([]);
+    x.bridge.down = true;
+    await x.live.dispatch();
+    expect(x.sent).toHaveLength(1);
+    await x.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    x.clock.now += 20 * 60_000;
+    x.bridge.down = 'throw';
+    await x.live.dispatch();
+    expect(x.sent.filter((s) => s.aps.event === 'end')).toEqual([]);
+  });
+
+  it('when WhatsApp is linked again the card ends, and the same fault never starts twice', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.bridge.down = false;
+    await w.live.dispatch();
+    // Held a few minutes first, so a flapping status ends nothing.
+    expect(w.sent.at(-1)!.aps.event).not.toBe('end');
+    w.clock.now += 4 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'end' } });
+  });
+
+  it('flapping keeps one event id; a fault after nobody was listening is a new event with a new start', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    const event = lastState(w).event;
+    w.bridge.down = false; await w.live.dispatch();
+    w.clock.now += 60_000; w.bridge.down = true; await w.live.dispatch();
+    w.clock.now += 5 * 60_000; await w.live.dispatch();
+    expect(w.sent.filter((s) => s.aps.event === 'end')).toEqual([]);
+    expect(lastState(w).event).toBe(event);
+    // Nobody with a live token: the stored fault is forgotten.
+    await w.live.unregisterCard({ token: CARD, activityId: 'A' });
+    await w.live.unenroll(PHONE);
+    await w.live.dispatch();
+    expect(w.db.table('adminLive').get('queue')?.bridgeSinceMs ?? 0).toBe(0);
+    w.clock.now += 3 * 3600_000;
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.dispatch();
+    expect(lastState(w).event).not.toBe(event);
+  });
+
+  it('two moments at once show one card; the colour warms with the wait and the card is decisive only when new', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.bridge.down = true;
+    w.order('ORD-1', 20);
+    w.order('ORD-2', 21);
+    await w.live.dispatch();
+    const first = w.sent.at(-1)!;
+    expect(first.priority).toBe(10);
+    expect(first.aps['content-state']).toMatchObject({ moment: 'bridge', others: 1, pending: 2 });
+    w.clock.now += 31 * 60_000;
+    await w.live.dispatch();
+    expect(w.sent.at(-1)!.priority).toBe(5);
+    expect(w.sent.at(-1)!.aps['content-state'].level).toBe(2);
+  });
+});
+
+describe('the person’s switches and «إخفاء»', () => {
+  it('a hidden event is gone for that event only; a new fault shows again', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    const event = lastState(w).event;
+    expect(await w.live.setPrefs({ ...PHONE, hide: `bridge:${event}` })).toBe(200);
+    await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'end' } });
+    // The same fault stays hidden; a later one is a new event.
+    w.bridge.down = false; await w.live.dispatch();
+    w.clock.now += 4 * 60_000; await w.live.dispatch();
+    w.clock.now += 3600_000;
+    w.bridge.down = true; await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: START, aps: { event: 'start' } });
+    expect(lastState(w).event).not.toBe(event);
+  });
+
+  it('a switched-off kind is never started or updated; the other still is', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    expect(await w.live.setPrefs({ ...PHONE, off: 'bridge' })).toBe(200);
+    w.bridge.down = true;
+    await w.live.dispatch();
+    expect(w.sent).toEqual([]);
+    w.order('ORD-1', 11);
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(lastState(w).moment).toBeUndefined();
+  });
+
+  it('a muted kind and quiet hours start the card without the one sound', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.setPrefs({ ...PHONE, muted: 'queue' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    expect(w.sent[0].aps.event).toBe('start');
+    expect(w.sent[0].aps.alert).toBeDefined();
+    expect(w.sent[0].aps.alert.sound).toBeUndefined();
+    expect(w.sent[0].priority).toBe(5);
+
+    const q = world();
+    await q.live.enroll(ADMIN, MOMENTS);
+    await q.live.registerStart({ ...PHONE, token: START });
+    // 12:00 UTC is 15:00 in a +180 zone: inside 14:00-16:00.
+    await q.live.setPrefs({ ...PHONE, quiet: `${14 * 60}-${16 * 60}`, tz: '180' });
+    q.order('ORD-1', 11);
+    await q.live.dispatch();
+    expect(q.sent[0].aps.alert).toBeDefined();
+    expect(q.sent[0].aps.alert.sound).toBeUndefined();
+    expect(q.sent[0].priority).toBe(5);
+  });
+
+  it('the prefs body is checked key by key', () => {
+    const t = Date.UTC(2026, 11, 9, 12);
+    expect(parsePrefsBody({ off: 'queue,<script>' }, t)).toBeNull();
+    expect(parsePrefsBody({ hide: 'bridge:zz' }, t)).toBeNull();
+    expect(parsePrefsBody({ quiet: '1320-9999', tz: '180' }, t)).toBeNull();
+    expect(parsePrefsBody({ quiet: '1320-420', tz: '99999' }, t)).toBeNull();
+    expect(parsePrefsBody({ off: 'queue,bridge', muted: 'bridge', quiet: '1320-420', tz: '180' }, t)).toEqual({ off: ['queue', 'bridge'], muted: ['bridge'], quiet: { startMin: 1320, endMin: 420, tzMin: 180 } });
+    expect(parsePrefsBody({ quiet: 'off' }, t)).toEqual({ quiet: null });
+    // Hidden events are capped and expire after a week.
+    let hidden: Array<{ k: string; at: number }> = [{ k: 'bridge:aaaaaaaaaaaa', at: t - 8 * 24 * 3600_000 }];
+    for (let i = 0; i < 30; i++) hidden = (parsePrefsBody({ hide: `bridge:${String(i).padStart(12, '0')}` }, t + i, hidden)!.hidden as any);
+    expect(hidden.length).toBeLessThanOrEqual(20);
+    expect(hidden.some((h) => h.k === 'bridge:aaaaaaaaaaaa')).toBe(false);
+  });
+
+  it('only an enrolled phone with its own key can set anything, and nothing outside the lists is stored', async () => {
+    const w = world();
+    expect(await w.live.setPrefs({ ...PHONE, off: 'queue' })).toBe(403);
+    await w.live.enroll(ADMIN, MOMENTS);
+    expect(await w.live.setPrefs({ ...PHONE, deviceKey: 'b'.repeat(64), off: 'queue' })).toBe(403);
+    expect(await w.live.setPrefs({ ...PHONE, off: 'name,phone' })).toBe(400);
+    expect(JSON.stringify([...w.db.table('apnsAdminLiveTokens').values()])).not.toContain('phone');
+  });
+
+  it('the prefs route is a limited, verified card route that dispatches after a change', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    const block = server.slice(server.indexOf('liveRoute("/api/admin-live/prefs"'), server.indexOf('liveRoute("/api/admin-live/unenroll"'));
+    expect(block).toContain('adminLive.setPrefs');
+    expect(block).toContain('markLiveVerified');
+    expect(block).toContain('runAdminLive');
+    expect(block).not.toContain('await runAdminLive');
+  });
+
+  it('the bridge is read from the existing status only, and a heartbeat acts on a change, not on every beat', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).toMatch(/bridgeNeedsLink: async \(\) => \{[\s\S]{0,300}needs_auth/);
+    expect(server).toContain('waBridgeNeedsAuthSeen !== needsAuthNow');
   });
 });

@@ -9,11 +9,19 @@
  * - A device without a card gets a push-to-start only when something NEWLY waits.
  * - Nothing but counts, the age of the oldest wait and (admin only) today's number of site orders reaches the Lock
  *   Screen: no name, number, phone or amount.
+ * - Moments (charter section 6.5): the card is ONE moment. For the admin the written order is 1 the WhatsApp link needs
+ *   scanning again («bridge»: the bot is silent for every customer), 2 the queues. The other moment is a number in the chip.
+ *   A phone that did not enrol as «moments» (an older build) gets exactly the queue card it always got.
+ * - The person's own switches (cards off, one sound muted, quiet hours) and the events they hid live on the phone's device
+ *   document and are honoured here: an off kind is never started or updated; the one sound is dropped when muted or quiet.
  */
 import { createHash } from 'node:crypto';
 import { recordState } from './recordState';
 
 export type LiveRole = 'admin' | 'partner';
+/** The static labels of the moments (hide memory, settings, counters and this server's whitelist). */
+export type LiveMoment = 'queue' | 'bridge';
+export const LIVE_MOMENTS: readonly LiveMoment[] = ['bridge', 'queue'];
 
 /** Encoded exactly as the app's `AdminLiveState`; `since` is seconds since 2001 (Swift's default `Date`). */
 export interface LiveContentState {
@@ -25,6 +33,35 @@ export interface LiveContentState {
   level?: 0 | 1 | 2;
   /** Admin only: how many site orders were placed today. A count, never a sum. */
   today?: number;
+  /** Absent means the queues. «bridge»: WhatsApp needs to be linked again (admin, a moments phone only). */
+  moment?: 'bridge';
+  /** How many other moments wait behind this one («و1 غيرها»). Absent when none. */
+  others?: number;
+  /** An opaque id of the event (never a name or a number): «إخفاء» remembers it. */
+  event?: string;
+}
+
+/** What a phone told the server (device document): its build's abilities, switches and the events it hid. */
+export interface LivePrefs {
+  /** The phone's build knows the moments and «إخفاء»; false: send it the Phase 1 queue card only. */
+  moments: boolean;
+  off: LiveMoment[];
+  muted: LiveMoment[];
+  /** Quiet hours in the phone's own zone: minutes since midnight and the zone's offset from UTC in minutes. */
+  quiet?: { startMin: number; endMin: number; tzMin: number };
+  /** `bridge:<event>` keys of hidden events. */
+  hidden: string[];
+}
+export const NO_PREFS: LivePrefs = { moments: false, off: [], muted: [], hidden: [] };
+
+/** Mirrors the app's `LiveQuietHours.isQuiet`: off unless set, may wrap midnight, an empty window silences nothing. */
+export function isQuietAt(quiet: LivePrefs['quiet'], nowMs: number): boolean {
+  if (!quiet) return false;
+  const norm = (m: number) => ((m % 1440) + 1440) % 1440;
+  const [from, to] = [norm(quiet.startMin), norm(quiet.endMin)];
+  if (from === to) return false;
+  const local = norm(Math.floor(nowMs / 60_000) + quiet.tzMin);
+  return from < to ? local >= from && local < to : local >= from || local < to;
 }
 
 export const ACTIVITY_TOKEN_MAX_AGE_MS = 12 * 3600 * 1000;
@@ -83,7 +120,12 @@ export function mergeSiteOrders(mirror: any[], newest: any[], cutoffMs = 0): any
 }
 
 export interface Waiting { key: string; sinceMs: number; }
-export interface QueueReading { orders: Waiting[]; conversations: Waiting[]; ordersToday: number; }
+/** `bridge`: WhatsApp needs a scan since `sinceMs` (an opaque `event` id derived from it). null/absent: it is fine or unknown. */
+export interface BridgeFault extends Waiting { event: string; }
+export interface QueueReading { orders: Waiting[]; conversations: Waiting[]; ordersToday: number; bridge?: BridgeFault | null; }
+
+export const bridgeEventId = (sinceMs: number) => createHash('sha256').update(`bridge|${sinceMs}`).digest('hex').slice(0, 12);
+export const bridgeFault = (sinceMs: number): BridgeFault => ({ key: `b:${bridgeEventId(sinceMs)}`, sinceMs, event: bridgeEventId(sinceMs) });
 
 const opaque = (kind: string, id: string) => `${kind}:${createHash('sha256').update(id).digest('hex').slice(0, 16)}`;
 const kuwaitDay = (ms: number) => new Date(ms + 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -123,17 +165,36 @@ export function ageLevel(sinceMs: number, nowMs: number): 0 | 1 | 2 {
 
 const mine = (reading: QueueReading, role: LiveRole) => (role === 'admin' ? [...reading.orders, ...reading.conversations] : reading.orders);
 
+/** The moments this phone may show, in the written order (bridge first). Counts of the queue only when its kind is on. */
+export function momentsFor(reading: QueueReading, role: LiveRole, prefs: LivePrefs = NO_PREFS) {
+  const queue = prefs.moments && prefs.off.includes('queue') ? [] : mine(reading, role);
+  const bridge = prefs.moments && role === 'admin' && reading.bridge && !prefs.off.includes('bridge') && !prefs.hidden.includes(`bridge:${reading.bridge.event}`)
+    ? reading.bridge : null;
+  return { queue, bridge };
+}
+
 /** The card a role sees. A partner never sees the WhatsApp count or the day's orders. Nil when nothing waits. */
-export function contentFor(reading: QueueReading, role: LiveRole, nowMs: number): LiveContentState | null {
-  const waiting = mine(reading, role);
-  if (!waiting.length) return null;
+export function contentFor(reading: QueueReading, role: LiveRole, nowMs: number, prefs: LivePrefs = NO_PREFS): LiveContentState | null {
+  const { queue: waiting, bridge } = momentsFor(reading, role, prefs);
+  if (!waiting.length && !bridge) return null;
+  const toSwift = (ms: number) => Math.floor(ms / 1000) - SWIFT_EPOCH_SECONDS;
+  const base = { pending: reading.orders.length, ...(role === 'admin' ? { support: reading.conversations.length } : {}), phase: 'queue' as const };
+  if (bridge) {
+    return {
+      ...base,
+      ...(bridge.sinceMs ? { since: toSwift(bridge.sinceMs) } : {}),
+      level: ageLevel(bridge.sinceMs, nowMs),
+      ...(role === 'admin' ? { today: reading.ordersToday } : {}),
+      moment: 'bridge',
+      ...(waiting.length ? { others: 1 } : {}),
+      event: bridge.event,
+    };
+  }
   const times = waiting.map((w) => w.sinceMs).filter(Boolean);
   const since = times.length ? Math.min(...times) : 0;
   return {
-    pending: reading.orders.length,
-    ...(role === 'admin' ? { support: reading.conversations.length } : {}),
-    phase: 'queue',
-    ...(since ? { since: Math.floor(since / 1000) - SWIFT_EPOCH_SECONDS } : {}),
+    ...base,
+    ...(since ? { since: toSwift(since) } : {}),
     level: ageLevel(since, nowMs),
     ...(role === 'admin' ? { today: reading.ordersToday } : {}),
   };
@@ -149,24 +210,27 @@ export function clearFor(role: LiveRole): LiveContentState {
  * What may start or ring a card: a conversation at once, an unpaid order once the alerts consider it unpaid (`graceMs`),
  * so an ordinary checkout that pays in a minute starts nothing.
  */
-export function eligibleKeys(reading: QueueReading, nowMs: number, graceMs: number): { orders: string[]; conversations: string[] } {
+export function eligibleKeys(reading: QueueReading, nowMs: number, graceMs: number): { orders: string[]; conversations: string[]; bridge: string[] } {
   return {
     orders: reading.orders.filter((w) => !w.sinceMs || nowMs - w.sinceMs >= graceMs).map((w) => w.key),
     conversations: reading.conversations.map((w) => w.key),
+    // The link is news the moment it is seen: the bot is already silent.
+    bridge: reading.bridge ? [reading.bridge.key] : [],
   };
 }
 
 /** The keys not seen by the previous run; on the very first run only what has just begun waiting. */
 export function newKeys(reading: QueueReading, previous: string[] | null, nowMs: number, graceMs: number, floorMs = 0): Set<string> {
   const now = eligibleKeys(reading, nowMs, graceMs);
-  const all = [...now.orders, ...now.conversations];
+  const all = [...now.orders, ...now.conversations, ...now.bridge];
+  const everything = [...reading.orders, ...reading.conversations, ...(reading.bridge ? [reading.bridge] : [])];
   if (previous) {
     const seen = new Set(previous);
     // `floorMs`: the memory was full, so anything that has waited longer than its last entry is not news.
-    const since = new Map([...reading.orders, ...reading.conversations].map((w) => [w.key, w.sinceMs]));
+    const since = new Map(everything.map((w) => [w.key, w.sinceMs]));
     return new Set(all.filter((key) => !seen.has(key) && (!floorMs || since.get(key)! > floorMs)));
   }
-  const recent = new Set([...reading.orders, ...reading.conversations]
+  const recent = new Set(everything
     .filter((w) => w.sinceMs && nowMs - w.sinceMs < graceMs + 10 * 60 * 1000).map((w) => w.key));
   return new Set(all.filter((key) => recent.has(key)));
 }
@@ -174,8 +238,8 @@ export function newKeys(reading: QueueReading, previous: string[] | null, nowMs:
 /** What a run remembers: the newest waiting items, and where the memory was cut if there were more. */
 export function rememberedKeys(reading: QueueReading, nowMs: number, graceMs: number): { keys: string[]; floorMs: number } {
   const eligible = eligibleKeys(reading, nowMs, graceMs);
-  const wanted = new Set([...eligible.conversations, ...eligible.orders]);
-  const items = [...reading.conversations, ...reading.orders].filter((w) => wanted.has(w.key)).sort((a, b) => b.sinceMs - a.sinceMs);
+  const wanted = new Set([...eligible.conversations, ...eligible.orders, ...eligible.bridge]);
+  const items = [...reading.conversations, ...reading.orders, ...(reading.bridge ? [reading.bridge] : [])].filter((w) => wanted.has(w.key)).sort((a, b) => b.sinceMs - a.sinceMs);
   const kept = items.slice(0, MAX_REMEMBERED_KEYS);
   return { keys: kept.map((w) => w.key), floorMs: items.length > kept.length ? Math.max(1, kept[kept.length - 1].sinceMs) : 0 };
 }
@@ -190,6 +254,8 @@ export interface LiveTokenRecord {
   lastHash?: string;
   lastPushAtMs?: number;
   lastStartAtMs?: number;
+  /** The phone's switches and abilities (its device document). Absent: an older build, which gets the Phase 1 card. */
+  prefs?: LivePrefs;
 }
 
 export interface LiveSend {
@@ -203,7 +269,7 @@ export interface LiveSend {
 
 export const contentHash = (state: LiveContentState) => createHash('sha256').update(JSON.stringify(state)).digest('hex').slice(0, 24);
 
-const relevance = (state: LiveContentState) => ((state.support || 0) > 0 || state.level === 2 ? 100 : 50);
+const relevance = (state: LiveContentState) => (state.moment === 'bridge' || (state.support || 0) > 0 || state.level === 2 ? 100 : 50);
 
 export function updatePayload(event: 'update' | 'end', state: LiveContentState, nowSeconds: number) {
   const aps: Record<string, unknown> = { timestamp: nowSeconds, event, 'content-state': state, 'relevance-score': relevance(state) };
@@ -213,14 +279,25 @@ export function updatePayload(event: 'update' | 'end', state: LiveContentState, 
 }
 
 /** Generic words for the push-to-start alert (the Lock Screen may be seen by others). */
-export function startAlert(conversation: boolean): { title: string; body: string } {
-  return conversation
+export function startAlert(kind: 'conversation' | 'order' | 'bridge' | boolean): { title: string; body: string } {
+  const what = kind === true ? 'conversation' : kind === false ? 'order' : kind;
+  if (what === 'bridge') return { title: 'إدارة التراث', body: 'واتساب يحتاج إعادة ربط' };
+  return what === 'conversation'
     ? { title: 'إدارة التراث', body: 'محادثة واتساب تحتاج رداً' }
     : { title: 'إدارة التراث', body: 'طلب جديد ينتظر الدفع' };
 }
 
+/**
+ * Whether the one sound may be made for this kind now: the person muted that kind, or it is inside their quiet hours (the
+ * phone cannot filter a push's sound afterwards, so the server drops the alert and starts the card silently).
+ */
+export function mayAlert(prefs: LivePrefs | undefined, kind: LiveMoment, nowMs: number): boolean {
+  if (!prefs?.moments) return true;
+  return !prefs.muted.includes(kind) && !isQuietAt(prefs.quiet, nowMs);
+}
+
 /** Push-to-start: the attributes are the app's `AdminLiveAttributes(identity: AdminLiveIdentity(role:))`. */
-export function startPayload(role: LiveRole, state: LiveContentState, alert: { title: string; body: string }, nowSeconds: number) {
+export function startPayload(role: LiveRole, state: LiveContentState, alert: { title: string; body: string } | null, nowSeconds: number) {
   return {
     aps: {
       timestamp: nowSeconds,
@@ -230,7 +307,8 @@ export function startPayload(role: LiveRole, state: LiveContentState, alert: { t
       attributes: { identity: { role } },
       'stale-date': nowSeconds + LIVE_STALE_SECONDS,
       'relevance-score': relevance(state),
-      alert,
+      // No alert, no sound: the card still appears (muted kind, quiet hours).
+      ...(alert ? { alert } : {}),
     },
   };
 }
@@ -246,8 +324,10 @@ export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading,
   const conversationKeys = new Set(reading.conversations.map((w) => w.key));
   const out: LiveSend[] = [];
   for (const r of live) {
-    const state = contentFor(reading, r.role, nowMs);
-    const newWork = mine(reading, r.role).filter((w) => fresh.has(w.key));
+    const state = contentFor(reading, r.role, nowMs, r.prefs);
+    // What may start or ring this phone: its own moments only (an older build's phone sees the queues, as before).
+    const { queue, bridge } = momentsFor(reading, r.role, r.prefs);
+    const newWork = [...queue, ...(bridge ? [bridge] : [])].filter((w) => fresh.has(w.key));
     if (r.kind === 'activity') {
       if (!state) {
         const clear = clearFor(r.role);
@@ -262,8 +342,13 @@ export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading,
       const device = deviceKeyOf(r);
       if (running.has(device) || started.has(device) || nowMs - (r.lastStartAtMs || 0) < START_RETRY_AFTER_MS) continue;
       started.add(device);
-      const alert = startAlert(newWork.some((w) => conversationKeys.has(w.key)));
-      out.push({ token: r.token, kind: 'start', payload: startPayload(r.role, state, alert, nowSeconds), priority: 10, hash: contentHash(state), endsToken: false });
+      // The card's own moment decides the words and whether the one sound is allowed.
+      const kind: LiveMoment = state.moment === 'bridge' ? 'bridge' : 'queue';
+      const ring = mayAlert(r.prefs, kind, nowMs);
+      // Muted or quiet: the same words, never a sound, priority 5. The `alert` stays because it is unverified on a device that a push-to-start
+      // without one is accepted; at worst this is a silent banner, never no card.
+      const alert = startAlert(kind === 'bridge' ? 'bridge' : newWork.some((w) => conversationKeys.has(w.key)) ? 'conversation' : 'order');
+      out.push({ token: r.token, kind: 'start', payload: startPayload(r.role, state, alert, nowSeconds), priority: ring ? 10 : 5, hash: contentHash(state), endsToken: false });
     }
   }
   return out;
@@ -277,7 +362,8 @@ export function nextWakeAtMs(records: LiveTokenRecord[], reading: QueueReading, 
   const times: number[] = [];
   const cards = records.filter((r) => r.kind === 'activity' && nowMs - r.updatedAtMs < ACTIVITY_TOKEN_MAX_AGE_MS);
   for (const card of cards) {
-    const waiting = mine(reading, card.role).map((w) => w.sinceMs).filter(Boolean);
+    const shown = momentsFor(reading, card.role, card.prefs);
+    const waiting = [...shown.queue, ...(shown.bridge ? [shown.bridge] : [])].map((w) => w.sinceMs).filter(Boolean);
     // Never in the past: a push that failed is tried again in five minutes.
     times.push(Math.max((card.lastPushAtMs || nowMs) + HEARTBEAT_EVERY_MS, nowMs + 5 * 60 * 1000));
     if (waiting.length) {

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  ADMIN_EMAILS, ADMIN_UIDS, contentFor, eligibleKeys, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs,
+  ADMIN_EMAILS, ADMIN_UIDS, bridgeFault, contentFor, isQuietAt, mayAlert, momentsFor, NO_PREFS, type LivePrefs, eligibleKeys, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs,
   planLiveSends, readConversations, readSiteOrders, rememberedKeys, type LiveTokenRecord, type QueueReading,
 } from '../lib/adminLivePush';
 import { buildNativeSnapshot } from '../native/nativeData';
@@ -72,7 +72,7 @@ describe('counting from the source', () => {
 describe('what is new', () => {
   it('an unpaid order starts nothing until the alerts consider it unpaid', () => {
     const q = queue([1, 11], [0]);
-    expect(eligibleKeys(q, NOW, GRACE)).toEqual({ orders: ['o:1:11'], conversations: ['c:0:0'] });
+    expect(eligibleKeys(q, NOW, GRACE)).toEqual({ orders: ['o:1:11'], conversations: ['c:0:0'], bridge: [] });
     expect([...newKeys(q, ['o:1:11'], NOW, GRACE)]).toEqual(['c:0:0']);
     // The very first run: what has waited for days is not news.
     expect([...newKeys(queue([5000, 11]), null, NOW, GRACE)]).toEqual(['o:1:11']);
@@ -163,6 +163,12 @@ describe('the Swift side of the contract', () => {
     const q = queue([12], [3], 4);
     expect(contract.admin).toEqual(contentFor(q, 'admin', NOW));
     expect(contract.partner).toEqual(contentFor(q, 'partner', NOW));
+    const link = { ...queue([12], [3], 4), bridge: bridgeFault(NOW - 22 * MIN) };
+    const moments: LivePrefs = { moments: true, off: [], muted: [], hidden: [] };
+    expect(contract.bridge).toEqual(contentFor(link, 'admin', NOW, moments));
+    expect(contract.bridge.event).toMatch(/^[a-f0-9]{12}$/);
+    const only = { ...queue([], [], 4), bridge: bridgeFault(NOW - 22 * MIN) };
+    expect(contract.bridgeOnly).toEqual(contentFor(only, 'admin', NOW, moments));
     expect(contract.clear).toEqual(planLiveSends([rec({})], queue(), new Set(), NOW)[0].payload.aps['content-state']);
   });
 });
@@ -185,5 +191,55 @@ describe('roles', () => {
     expect(new Set(emails)).toEqual(ADMIN_EMAILS);
     expect(rules).toMatch(/match \/adminLive\/\{doc\} \{\s*allow read, write: if isAdmin\(\);/);
     expect(rules).toMatch(/!\(collection in \['adminLive', 'apnsAdminLiveTokens'\]\)/);
+  });
+});
+
+describe('moments (Phase 7)', () => {
+  const on: LivePrefs = { moments: true, off: [], muted: [], hidden: [] };
+  const withLink = (q: QueueReading, ago = 5): QueueReading => ({ ...q, bridge: bridgeFault(NOW - ago * MIN) });
+
+  it('an older phone never sees the link; a moments admin does, first, with the queue as the count behind it', () => {
+    const q = withLink(queue([12], [3], 4));
+    expect(contentFor(q, 'admin', NOW)).not.toHaveProperty('moment');
+    expect(contentFor(q, 'admin', NOW, on)).toMatchObject({ moment: 'bridge', others: 1, pending: 1, support: 1 });
+    expect(contentFor(withLink(queue([], [], 0)), 'admin', NOW, on)).toMatchObject({ moment: 'bridge', pending: 0 });
+    expect(contentFor(withLink(queue([], [], 0)), 'admin', NOW, on)).not.toHaveProperty('others');
+    expect(contentFor(q, 'partner', NOW, on)).not.toHaveProperty('moment');
+  });
+
+  it('what the lock screen state may contain is counts, levels, dates and one opaque id', () => {
+    const state = contentFor(withLink(queue([12], [3], 4)), 'admin', NOW, on)!;
+    expect(Object.keys(state).sort()).toEqual(['event', 'level', 'moment', 'others', 'pending', 'phase', 'since', 'support', 'today']);
+    for (const value of Object.values(state)) expect(['number', 'string']).toContain(typeof value);
+    expect(state.event).toMatch(/^[a-f0-9]{12}$/);
+  });
+
+  it('off kinds and hidden events remove the moment; a hidden one does not hide a later event', () => {
+    const q = withLink(queue([12], [3]));
+    const ev = q.bridge!.event;
+    expect(momentsFor(q, 'admin', { ...on, off: ['bridge'] }).bridge).toBeNull();
+    expect(momentsFor(q, 'admin', { ...on, hidden: [`bridge:${ev}`] }).bridge).toBeNull();
+    expect(momentsFor(withLink(queue([12]), 99), 'admin', { ...on, hidden: [`bridge:${ev}`] }).bridge).not.toBeNull();
+    expect(momentsFor(q, 'admin', { ...on, off: ['queue'] }).queue).toEqual([]);
+    expect(contentFor(queue([12]), 'admin', NOW, { ...on, off: ['queue'] })).toBeNull();
+  });
+
+  it('quiet hours wrap midnight, an empty window silences nothing, and a muted kind does not ring', () => {
+    const quiet = (startMin: number, endMin: number, tzMin = 0) => ({ startMin, endMin, tzMin });
+    expect(isQuietAt(quiet(22 * 60, 7 * 60), Date.UTC(2026, 11, 9, 23))).toBe(true);
+    expect(isQuietAt(quiet(22 * 60, 7 * 60), Date.UTC(2026, 11, 9, 12))).toBe(false);
+    expect(isQuietAt(quiet(60, 60), NOW)).toBe(false);
+    expect(isQuietAt(quiet(14 * 60, 16 * 60, 180), NOW)).toBe(true);
+    expect(mayAlert(NO_PREFS, 'queue', NOW)).toBe(true);
+    expect(mayAlert({ ...on, muted: ['queue'] }, 'queue', NOW)).toBe(false);
+    expect(mayAlert({ ...on, muted: ['queue'] }, 'bridge', NOW)).toBe(true);
+  });
+
+  it('static for two hours: nothing is sent between the heartbeat and the colour changes', () => {
+    const q = withLink(queue([5], [], 0), 5);
+    const card = rec({ prefs: on, lastHash: 'x', lastPushAtMs: NOW });
+    const wake = nextWakeAtMs([card], q, NOW, GRACE);
+    expect(wake).toBeGreaterThan(NOW);
+    expect(wake - NOW).toBeLessThanOrEqual(2 * 3600_000);
   });
 });
