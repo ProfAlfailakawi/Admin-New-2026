@@ -58,7 +58,7 @@ push does not bring it back). The third hide of a kind asks once whether to stop
 Settings «بطاقات القفل» (sheet from «المزيد» and the sidebar, so the same on every Duo posture): cards on or off per kind, the one
 sound per kind, quiet hours. They are sent to `POST /api/admin-live/prefs` (the phone's own key; kinds are whitelisted, minutes and zone are
 integers in range, the hidden list is capped at 20 and expires after 7 days) and the server honours them: an off kind is never started or
-updated; a muted kind or quiet hours start the card silently (no `alert`, priority 5).
+updated; a muted kind or quiet hours start the card with the same generic `alert` words but no `sound`, priority 5. It is UNVERIFIED on a device whether APNs accepts a push-to-start without `alert`, so the alert stays: at worst a silent banner, never no card. A fault that clears must hold 3 minutes before the card ends (flapping mints no new event id), and a stored fault is forgotten when no moments phone has a live token.
 
 No regression: a phone enrolled by an older build has no `moments` flag on its device document, so it gets exactly the Phase 1 queue card. The
 app re-enrols once to set the flag. A failed status read starts nothing and ends nothing. The queue reading, the admission limiter, the run

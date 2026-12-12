@@ -616,7 +616,35 @@ describe('the WhatsApp link moment', () => {
     await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
     w.bridge.down = false;
     await w.live.dispatch();
+    // Held a few minutes first, so a flapping status ends nothing.
+    expect(w.sent.at(-1)!.aps.event).not.toBe('end');
+    w.clock.now += 4 * 60_000;
+    await w.live.dispatch();
     expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'end' } });
+  });
+
+  it('flapping keeps one event id; a fault after nobody was listening is a new event with a new start', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.bridge.down = true;
+    await w.live.dispatch();
+    const event = lastState(w).event;
+    w.bridge.down = false; await w.live.dispatch();
+    w.clock.now += 60_000; w.bridge.down = true; await w.live.dispatch();
+    w.clock.now += 5 * 60_000; await w.live.dispatch();
+    expect(w.sent.filter((s) => s.aps.event === 'end')).toEqual([]);
+    expect(lastState(w).event).toBe(event);
+    // Nobody with a live token: the stored fault is forgotten.
+    await w.live.unregisterCard({ token: CARD, activityId: 'A' });
+    await w.live.unenroll(PHONE);
+    await w.live.dispatch();
+    expect(w.db.table('adminLive').get('queue')?.bridgeSinceMs ?? 0).toBe(0);
+    w.clock.now += 3 * 3600_000;
+    await w.live.enroll(ADMIN, MOMENTS);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.dispatch();
+    expect(lastState(w).event).not.toBe(event);
   });
 
   it('two moments at once show one card; the colour warms with the wait and the card is decisive only when new', async () => {
@@ -651,6 +679,7 @@ describe('the person’s switches and «إخفاء»', () => {
     expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'end' } });
     // The same fault stays hidden; a later one is a new event.
     w.bridge.down = false; await w.live.dispatch();
+    w.clock.now += 4 * 60_000; await w.live.dispatch();
     w.clock.now += 3600_000;
     w.bridge.down = true; await w.live.dispatch();
     expect(w.sent.at(-1)).toMatchObject({ token: START, aps: { event: 'start' } });
@@ -679,7 +708,8 @@ describe('the person’s switches and «إخفاء»', () => {
     w.order('ORD-1', 11);
     await w.live.dispatch();
     expect(w.sent[0].aps.event).toBe('start');
-    expect(w.sent[0].aps.alert).toBeUndefined();
+    expect(w.sent[0].aps.alert).toBeDefined();
+    expect(w.sent[0].aps.alert.sound).toBeUndefined();
     expect(w.sent[0].priority).toBe(5);
 
     const q = world();
@@ -689,7 +719,9 @@ describe('the person’s switches and «إخفاء»', () => {
     await q.live.setPrefs({ ...PHONE, quiet: `${14 * 60}-${16 * 60}`, tz: '180' });
     q.order('ORD-1', 11);
     await q.live.dispatch();
-    expect(q.sent[0].aps.alert).toBeUndefined();
+    expect(q.sent[0].aps.alert).toBeDefined();
+    expect(q.sent[0].aps.alert.sound).toBeUndefined();
+    expect(q.sent[0].priority).toBe(5);
   });
 
   it('the prefs body is checked key by key', () => {
@@ -722,6 +754,7 @@ describe('the person’s switches and «إخفاء»', () => {
     expect(block).toContain('adminLive.setPrefs');
     expect(block).toContain('markLiveVerified');
     expect(block).toContain('runAdminLive');
+    expect(block).not.toContain('await runAdminLive');
   });
 
   it('the bridge is read from the existing status only, and a heartbeat acts on a change, not on every beat', () => {

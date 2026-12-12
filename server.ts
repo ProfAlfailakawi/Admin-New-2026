@@ -6558,8 +6558,12 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
       if (waBridgeNeedsAuthSeen !== needsAuthNow) {
         const first = waBridgeNeedsAuthSeen === null;
         waBridgeNeedsAuthSeen = needsAuthNow;
-        // A restarted instance that sees a healthy bridge for the first time has nothing to say.
-        if (!first || needsAuthNow) runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after the bridge changed:", error?.message || String(error)));
+        // A fresh instance that sees a healthy bridge for the first time dispatches only when a fault is still stored (one small
+        // read per cold start), so a relink card cannot linger until the next wake-up.
+        const storedFault = first && !needsAuthNow && db
+          ? Number((await db.collection("adminLive").doc("queue").get().catch(() => null))?.data?.()?.bridgeSinceMs) > 0
+          : false;
+        if (!first || needsAuthNow || storedFault) runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after the bridge changed:", error?.message || String(error)));
       }
     }
 
@@ -8958,8 +8962,8 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     const code = await adminLive.setPrefs(req.body);
     if (code === 200) {
       markLiveVerified(res);
-      // A hidden event or a switched-off kind changes what the card must say now.
-      await runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after prefs:", error?.message || error));
+      // A hidden event or a switched-off kind changes what the card must say now. The person does not wait on the run lease.
+      runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after prefs:", error?.message || error));
     }
     res.status(code).json({});
   });

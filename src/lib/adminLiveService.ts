@@ -128,6 +128,7 @@ export function readPrefs(data: any): LivePrefs {
   return { moments: data?.moments === true, off: kinds(data?.off), muted: kinds(data?.muted), ...(quiet ? { quiet } : {}), hidden };
 }
 
+export const BRIDGE_CLEAR_HOLD_MS = 3 * 60_000;
 export const HIDDEN_KEEP_MS = 7 * 24 * 3600 * 1000;
 const HIDDEN_MAX = 20;
 
@@ -368,7 +369,12 @@ export function createAdminLive(deps: AdminLiveDeps) {
       });
     }
     // Nobody to tell: read nothing.
-    if (!records.length) return;
+    if (!records.length) {
+      // Nobody can show a fault now: forget it in the stored memory so a later one is a new event.
+      const stored = deps.db().collection('adminLive').doc('queue');
+      if (Number(((await stored.get()).data() || {}).bridgeSinceMs)) await stored.set({ bridgeSinceMs: 0, bridgeClearAtMs: 0 }, { merge: true });
+      return;
+    }
     const dirty = ordersDirty;
     ordersDirty = false;
     let queue: QueueReading;
@@ -384,10 +390,23 @@ export function createAdminLive(deps: AdminLiveDeps) {
     if (deps.bridgeNeedsLink && records.some((r) => r.role === 'admin' && r.prefs?.moments)) {
       let needs: boolean | null = null;
       try { needs = await deps.bridgeNeedsLink(); } catch (error: any) { console.warn('[APNS LIVE] bridge read failed:', error?.message || error); }
-      if (needs === true && !bridgeSince) { bridgeSince = t; await queueRef.set({ bridgeSinceMs: t }, { merge: true }); }
-      else if (needs === false && bridgeSince) { bridgeSince = 0; await queueRef.set({ bridgeSinceMs: 0 }, { merge: true }); }
+      if (needs === true) {
+        if (!bridgeSince) { bridgeSince = t; await queueRef.set({ bridgeSinceMs: t, bridgeClearAtMs: 0 }, { merge: true }); }
+        else if (memory.bridgeClearAtMs) await queueRef.set({ bridgeClearAtMs: 0 }, { merge: true });
+      } else if (needs === false && bridgeSince) {
+        // A flip back needs to hold for a few minutes (two bridge devices may report differently): flapping must not mint new
+        // event ids or alerts.
+        const clearAt = Number(memory.bridgeClearAtMs) || 0;
+        if (!clearAt) { await queueRef.set({ bridgeClearAtMs: t }, { merge: true }); await deps.bookWake(t + BRIDGE_CLEAR_HOLD_MS + 5_000); }
+        else if (t - clearAt >= BRIDGE_CLEAR_HOLD_MS) { bridgeSince = 0; await queueRef.set({ bridgeSinceMs: 0, bridgeClearAtMs: 0 }, { merge: true }); }
+        else await deps.bookWake(clearAt + BRIDGE_CLEAR_HOLD_MS + 5_000);
+      }
       // needs === null (the read failed): what the last run knew stands.
-    } else bridgeSince = 0;
+    } else {
+      // Nobody can show it now: forget the fault in the stored memory too, so a later fault is a new event with its own start.
+      if (bridgeSince) await queueRef.set({ bridgeSinceMs: 0, bridgeClearAtMs: 0 }, { merge: true });
+      bridgeSince = 0;
+    }
     queue = { ...queue, bridge: bridgeSince ? bridgeFault(bridgeSince) : null };
 
     // The stored orders came back empty although the last run saw some waiting: a read that lost the list would end every

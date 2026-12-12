@@ -345,7 +345,9 @@ export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading,
       // The card's own moment decides the words and whether the one sound is allowed.
       const kind: LiveMoment = state.moment === 'bridge' ? 'bridge' : 'queue';
       const ring = mayAlert(r.prefs, kind, nowMs);
-      const alert = ring ? startAlert(kind === 'bridge' ? 'bridge' : newWork.some((w) => conversationKeys.has(w.key)) ? 'conversation' : 'order') : null;
+      // Muted or quiet: the same words, never a sound, priority 5. The `alert` stays because it is unverified on a device that a push-to-start
+      // without one is accepted; at worst this is a silent banner, never no card.
+      const alert = startAlert(kind === 'bridge' ? 'bridge' : newWork.some((w) => conversationKeys.has(w.key)) ? 'conversation' : 'order');
       out.push({ token: r.token, kind: 'start', payload: startPayload(r.role, state, alert, nowSeconds), priority: ring ? 10 : 5, hash: contentHash(state), endsToken: false });
     }
   }
