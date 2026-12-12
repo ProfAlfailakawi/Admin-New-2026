@@ -29,6 +29,7 @@ import { upaymentsHmacHeaders, upaymentsWebhookGate } from "./src/lib/upaymentsH
 import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaymentsThrottle";
 import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
 import { createHttpTask } from "./src/lib/cloudTasks";
+import { sanitizeAdminPushText } from "./src/lib/pushPrivacy";
 let firebaseInitialized = false;
 let db: any = null;
 const PAYMENT_PENDING_GRACE_SECONDS = Math.max(
@@ -9792,6 +9793,9 @@ async function sendSmartAlertViaFcm({
     const normalizedNotificationTag = String(notificationTag || smartNotificationTag(normalizedAlertType, normalizedUrl, normalizedEventId));
     const shouldRenotify = shouldRenotifyPush(normalizedAlertType);
     const effectiveTtlSeconds = smartAlertTtlSeconds(normalizedAlertType, ttlSeconds);
+    // Notification privacy: the visible text is words and counts only (src/lib/pushPrivacy.ts). The event id,
+    // tag and TTL above came from the original input; the archive below keeps the original text.
+    const visiblePush = sanitizeAdminPushText(normalizedAlertType, { title, body });
 
     // Data-only on purpose — no top-level `notification`, no `webpush.notification`.
     //
@@ -9812,8 +9816,8 @@ async function sendSmartAlertViaFcm({
         notificationTag: normalizedNotificationTag,
         url: normalizedUrl,
         click_action: normalizedUrl,
-        title: String(title || "تنبيه"),
-        body: String(body || ""),
+        title: visiblePush.title,
+        body: visiblePush.body,
         icon: "/ios-icon-192-v6.png",
         badge: "/ios-icon-192-v6.png",
         renotify: String(Boolean(shouldRenotify)),
@@ -9943,9 +9947,10 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
   if (!firebaseInitialized || !db) return sendSmartAlertViaFcm(input);
   const alert = { ...input, eventId: String(input.eventId || `manual-smart-alert-${Date.now()}`) };
   const alertType = String(alert.alertType || "general");
+  const visiblePush = sanitizeAdminPushText(alertType, { title: alert.title, body: alert.body });
   const apnsDelivery = fanOutApnsAdminAlert({
-    title: String(alert.title || "تنبيه"),
-    body: String(alert.body || ""),
+    title: visiblePush.title,
+    body: visiblePush.body,
     url: String(alert.url ?? "https://alturath-admin-0200723670.web.app"),
     alertType,
     eventId: alert.eventId,
@@ -9963,9 +9968,10 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
     try {
       // iPhone app (APNs): independent side path; the FCM flow below is unchanged.
       if (!testNotificationOnly) {
+        const pendingText = sanitizeAdminPushText("payment_pending_immediate");
         void fanOutApnsAdminAlert({
-          title: "⏳ طلب بانتظار الدفع",
-          body: `الطلب ${orderNumber || orderId} بانتظار الدفع`,
+          title: pendingText.title,
+          body: pendingText.body,
           url: String(url),
           alertType: "payment_pending_immediate",
           eventId: `safe-worker-payment-pending-immediate-${orderId}`,
@@ -9985,8 +9991,9 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
         return { success: false, error: "No approved active push recipients found", tokensCount: 0 };
       }
       
-      const notificationTitle = "⏳ طلب بانتظار الدفع";
-      const notificationBody = `الطلب ${orderNumber || orderId} بانتظار الدفع`;
+      const visibleText = sanitizeAdminPushText("payment_pending_immediate");
+      const notificationTitle = visibleText.title;
+      const notificationBody = visibleText.body;
       const newOrderEventId = `safe-worker-payment-pending-immediate-${orderId}`;
 
       const baseMessage = {
@@ -10007,7 +10014,6 @@ async function sendNewOrderPushNotification({ orderId, total, restaurantId = 'de
           orderId: String(orderId),
           orderNumber: String(orderNumber || ""),
           restaurantId: String(restaurantId || "default"),
-          total: String(total || ""),
         },
         webpush: {
           headers: {

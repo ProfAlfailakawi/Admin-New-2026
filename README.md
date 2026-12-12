@@ -163,3 +163,23 @@ Because every merge to `main` goes live, review and test changes on a branch fir
 ---
 
 آخر تحديث للتوثيق: 2026-11-12
+
+## Notification privacy
+
+Visible pushes (iPhone lock screen via APNs, web via FCM data message) carry words and counts only: no names, phones, customer message text, amounts, sales/profit or order/invoice numbers. The text is chosen by `alertType` in `src/lib/pushPrivacy.ts`, applied in `sendSmartAlertViaFcm` and `sendSmartAlertPushNotification` (and `sendNewOrderPushNotification`) after `eventId`, tag and TTL are computed from the original input. `url`, `eventId`, `alertType` and the tag are unchanged, so a tap opens the right screen; the `pushEvents` archive keeps the original text. Unknown alert types fall back to «تنبيه جديد | افتح اللوحة للتفاصيل.»
+
+| alertType | Title | Body |
+|---|---|---|
+| invoice_paid, payment_paid | ✅ وصلت دفعة جديدة | افتح اللوحة للتفاصيل. |
+| payment_failed, invoice_payment_failed | ❌ تعذّرت عملية دفع | افتح اللوحة للتفاصيل. |
+| payment_pending_immediate / invoice_pending_immediate | ⏳ طلب / فاتورة بانتظار الدفع | افتح اللوحة للتفاصيل. |
+| payment_pending_10min / invoice_pending_10min | ⏳ طلب / فاتورة بانتظار الدفع منذ ٣٠ دقيقة | افتح اللوحة للتفاصيل. |
+| qatia_completed | ✅ اكتملت القطية | افتح اللوحة للتفاصيل. |
+| whatsapp_support | رسالة عميل تنتظر ردك | افتح مركز الدعم. |
+| daily_summary | ملخص اليوم جاهز | افتح اللوحة لرؤية الأرقام. |
+| sales_over_200 | 🎯 بلغتم هدف مبيعات اليوم | افتح اللوحة للتفاصيل. |
+| order_spike | ⚡ ضغط طلبات عالي | آخر ساعة فيها ٧ طلب. (count only) |
+| whatsapp_needs_auth | 🔑 واتساب يحتاج إعادة ربط | افتح مركز الواتساب لإعادة الربط. |
+| anything else | تنبيه جديد | افتح اللوحة للتفاصيل. |
+
+Not covered: the admin's own «test this device» push (text typed by the admin), and the Live Activity cards (separate path).
