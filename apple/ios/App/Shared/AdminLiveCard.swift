@@ -10,15 +10,26 @@ import SwiftUI
 // from a conversation. The full list of strings is in apple/LIVE_ACTIVITY.md.
 // Payment: the queue follows «orders waiting for payment» as a number only. There is no pay, settle or refund control.
 
+/// Phase 10 kill switches, one line each (a revert of this line is the rollback). The extension cannot read an app setting (there are
+/// no App Groups), so these are compile-time. Seasons: Ramadan only (the kit computes it on the device); exam and competition windows are
+/// never injected here because this app holds no such dates. Celebration: there is none. The prompt (4.4) names no Admin ending, and the
+/// card's closing «لا شيء بانتظارك الآن» is an all-clear, not one of «تم التوصيل / تم اختبارك / رجع يعمل / تم التسليم»; the link card ends with
+/// no final state at all. So no card here calls `liveCelebration` (a test keeps it that way) and nothing here is payment-adjacent.
+enum AdminLiveFlags {
+    static let seasonsEnabled = true
+}
+
 /// The app's own colours (DESIGN.md: the shell's mint and amber on its deep green ground, danger-on-dark #f0a39d). No logo.
 enum AdminLiveTheme {
     static let ground = Color(red: 0.059, green: 0.157, blue: 0.11)
     static let danger = Color(red: 0.941, green: 0.639, blue: 0.616)
 
     /// «بلاطتان بأرقام كبيرة ولون يسخن مع طول الانتظار»: the kit's heat tiles. The symbol is a system symbol, never the app's mark.
-    static func theme(for kind: String) -> LiveTheme {
-        LiveTheme(accent: AdminPalette.mint, symbol: kind == AdminLiveMoment.bridge ? "qrcode.viewfinder" : "tray.full.fill",
-                  progress: .heatTiles, warm: AdminPalette.amber, hot: danger, done: AdminPalette.mint)
+    static func theme(for kind: String, now: Date = Date(), seasons: Bool = AdminLiveFlags.seasonsEnabled) -> LiveTheme {
+        let base = LiveTheme(accent: AdminPalette.mint, symbol: kind == AdminLiveMoment.bridge ? "qrcode.viewfinder" : "tray.full.fill",
+                             progress: .heatTiles, warm: AdminPalette.amber, hot: danger, done: AdminPalette.mint)
+        // A colour touch on the queue card only: the link card is a fault and stays plain. Same accent, symbol, words and layout.
+        return kind == AdminLiveMoment.queue ? LiveSeasonedTheme(base, now: now, enabled: seasons) : base
     }
 }
 
@@ -56,7 +67,12 @@ enum AdminLiveCard {
             let heat = LiveHeat(rawValue: max(0, min(2, s.level ?? 0))) ?? .calm
             let counts: String? = {
                 guard let support = s.support else { return nil }
-                return AdminLiveWords.pick(english, "طلبات \(s.pending) · محادثات \(support)", "Orders \(s.pending) · Chats \(support)")
+                // The hero already says the total. A split is shown only when both kinds wait; with one kind the footnote says which,
+                // in words, so the same number is not written twice (it was «3» above «محادثات 3»).
+                if s.pending > 0 && support > 0 {
+                    return AdminLiveWords.pick(english, "طلبات \(s.pending) · محادثات \(support)", "Orders \(s.pending) · Chats \(support)")
+                }
+                return support > 0 ? AdminLiveWords.pick(english, "محادثات تحتاج موظفًا", "Chats need a person") : nil
             }()
             out = LivePatternSummary(pattern: .queue, hero: "\(s.total)", title: AdminLiveWords.pick(english, "بانتظارك", "Waiting for you"),
                                      footnote: counts ?? AdminLiveWords.pick(english, "طلبات تنتظر الدفع", "Orders waiting for payment"),
@@ -98,16 +114,22 @@ struct AdminLiveButtonLook: View {
     let symbol: String
     var prominent = false
     @Environment(\.isLuminanceReduced) private var dim
+    @Environment(\.liveRenderStyle) private var style
+    /// Follows the person's text size up to the card's own cap, so a large size grows the button instead of clipping its words.
+    @ScaledMetric(relativeTo: .caption) private var unit: CGFloat = 1
 
     var body: some View {
-        HStack(spacing: 4) {
+        let u = min(unit, 1.3)
+        HStack(spacing: 4 * u) {
             Image(systemName: symbol)
-            Text(verbatim: title).lineLimit(1)
+            Text(verbatim: title).lineLimit(1).minimumScaleFactor(0.85)
         }
-        .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(prominent ? AdminLiveTheme.ground : Color.white.opacity(0.9))
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(Capsule().fill(prominent ? AdminPalette.mint.opacity(dim ? 0.65 : 1) : Color.white.opacity(dim ? 0.06 : 0.14)))
+        .font(.system(size: 12 * u, weight: .bold))
+        .foregroundStyle(prominent && style.isFullColor ? AdminLiveTheme.ground : Color.white.opacity(0.9))
+        .padding(.horizontal, 10 * u).padding(.vertical, 5 * u)
+        .background(Capsule().fill(prominent ? style.color(AdminPalette.mint, level: 0.35).opacity(dim ? 0.65 : 1) : Color.white.opacity(dim ? 0.06 : 0.14)))
+        // A button never gives up its words to its neighbour: the wait gives way first (see `AdminLiveAccessory`).
+        .fixedSize(horizontal: true, vertical: true)
     }
 }
 
@@ -122,10 +144,19 @@ struct AdminLiveAccessory<Age: View, Actions: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            age
-            Spacer(minLength: 0)
-            actions
+        // The wait is the least important part of the row: when the buttons and the wait do not fit side by side (a large text size,
+        // a long timer), the wait goes and the buttons stay whole, never cut. If the buttons alone are too wide they stack.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                age
+                Spacer(minLength: 0)
+                actions
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                actions
+            }
+            VStack(alignment: .trailing, spacing: 4) { actions }
         }
     }
 }

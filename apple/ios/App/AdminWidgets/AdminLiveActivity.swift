@@ -17,10 +17,13 @@ struct AdminLiveActivity: Widget {
         ActivityConfiguration(for: AdminLiveAttributes.self) { context in
             let s = context.state
             let role = context.attributes.identity.role
-            LiveFamily {
-                AdminSmall(state: s, role: role, stale: context.isStale)
-            } full: {
-                AdminLockScreen(state: s, role: role, stale: context.isStale)
+            // Phase 10: tinted and clear looks (best effort, unverified for a Live Activity): the reader maps the system's rendering mode.
+            LiveRenderStyleReader {
+                LiveFamily {
+                    AdminSmall(state: s, role: role, stale: context.isStale)
+                } full: {
+                    AdminLockScreen(state: s, role: role, stale: context.isStale)
+                }
             }
             .activityBackgroundTint(AdminLiveTheme.ground)
             .activitySystemActionForegroundColor(AdminPalette.mint)
@@ -32,17 +35,19 @@ struct AdminLiveActivity: Widget {
             let theme = AdminLiveTheme.theme(for: s.kind)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    LivePatternView(summary: summary, theme: theme, surface: .expanded, english: false) {
-                        AdminLiveAccessoryRow(state: s, role: role)
+                    LiveRenderStyleReader {
+                        LivePatternView(summary: summary, theme: theme, surface: .expanded, english: false) {
+                            AdminLiveAccessoryRow(state: s, role: role)
+                        }
+                        .liveCardLanguage(english: false)
                     }
-                    .liveCardLanguage(english: false)
                 }
             } compactLeading: {
-                LiveCompactLeading(summary: summary, theme: theme).liveCardLanguage(english: false)
+                LiveRenderStyleReader { LiveCompactLeading(summary: summary, theme: theme).liveCardLanguage(english: false) }
             } compactTrailing: {
-                LiveCompactTrailing(summary: summary, theme: theme).liveCardLanguage(english: false)
+                LiveRenderStyleReader { LiveCompactTrailing(summary: summary, theme: theme).liveCardLanguage(english: false) }
             } minimal: {
-                LiveMinimal(summary: summary, theme: theme).liveCardLanguage(english: false)
+                LiveRenderStyleReader { LiveMinimal(summary: summary, theme: theme).liveCardLanguage(english: false) }
             }
             .keylineTint(AdminPalette.mint)
             .widgetURL(AdminShared.url(AdminLiveCard.destination(s)))
@@ -58,13 +63,16 @@ private struct AdminAge: View {
     let label: String
     let level: Int?
     @Environment(\.isLuminanceReduced) private var dim
+    @Environment(\.liveRenderStyle) private var style
 
     private var tint: Color {
+        let c: Color
         switch level ?? 0 {
-        case 2...: return AdminLiveTheme.danger
-        case 1: return AdminPalette.amber
-        default: return AdminPalette.mint
+        case 2...: c = AdminLiveTheme.danger
+        case 1: c = AdminPalette.amber
+        default: c = AdminPalette.mint
         }
+        return style.color(c, level: 0.8)
     }
 
     var body: some View {

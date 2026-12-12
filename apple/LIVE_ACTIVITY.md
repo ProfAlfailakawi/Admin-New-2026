@@ -66,7 +66,7 @@ lease and the held empty-orders read are unchanged. Priority 10 is used only whe
 
 ### Every Lock Screen string (Arabic only on the device; English exists for tests and the gallery)
 Hero numbers (counts, `!` in the compact island), «تم»; titles «بانتظارك», «واتساب», «لا شيء بانتظارك الآن»; footnotes «طلبات N · محادثات M»,
-«طلبات تنتظر الدفع» (partner), «الرد الآلي متوقف», «قد لا تكون الأرقام محدّثة»; chip «و1 غيرها»; age line «أقدم انتظار N د» / «متوقف منذ N د»
+«طلبات تنتظر الدفع» (partner, or an admin with orders only), «محادثات تحتاج موظفًا» (chats only), «الرد الآلي متوقف», «قد لا تكون الأرقام محدّثة»; chip «و1 غيرها»; age line «أقدم انتظار N د» / «متوقف منذ N د»
 (a live timer); buttons «استلمت المحادثة», «افتح الواتساب», «إخفاء»; push-to-start alerts «محادثة واتساب تحتاج رداً», «طلب جديد ينتظر الدفع»,
 «واتساب يحتاج إعادة ربط» (title «إدارة التراث»). No name, phone, address, amount or order text, and no money. The line «طلبات اليوم» is no longer drawn.
 
@@ -79,6 +79,23 @@ Android parity and any fallback notification: not touched.
 Admin deploys land at 0% traffic. Tag `status.latestCreatedRevisionName`, smoke-test `/api/health` and `/api/push/alerts-status`, then
 `gcloud run services update-traffic service --region europe-west3 --to-revisions=<rev>=100`, confirm `/api/version`, keep the previous revision for
 rollback. No new trigger, queue or scheduler is needed. Roll back by moving traffic to the previous revision; the old build ignores the new fields.
+
+## Phase 10: identity, seasons, tinted, no celebration
+- **Seasons:** Ramadan only, computed on the device by the kit (no network, no server field), as one small moon symbol and a tint on the
+  queue card's leading glyph. The link card (a fault) stays plain. The accent, symbol, heat tiles, words and layout are unchanged. This app holds no
+  exam or competition dates, so none are injected. Rollback: set `AdminLiveFlags.seasonsEnabled` to `false` (one line). It is compile-time and
+  not a settings switch: the extension cannot read an app setting (no App Groups), and a flag carried in the card would be overwritten by the next
+  server push.
+- **Celebration: none, on purpose.** The prompt (4.4) lists «تم التوصيل / تم اختبارك / رجع يعمل / تم التسليم». The queue's closing
+  «لا شيء بانتظارك الآن» is an all-clear and the link card ends with no final card, so nothing here calls `liveCelebration` (a test keeps it so).
+  To celebrate «رجع يعمل» when WhatsApp is linked again, the server would have to end the link card with a final state that carries the end time
+  and the event id; that is a separate change.
+- **Tinted and clear:** `LiveRenderStyleReader` at the root of every presentation; the buttons and the wait read the style. Best effort, unverified
+  on a device (Apple documents the mode for widgets, not for Live Activities).
+- **Fixed on the card:** the footnote no longer writes the hero's number a second time when only one kind waits; the buttons keep their words at a large
+  text size (they grow with the text up to the card's cap and are never cut: when they and the wait do not fit side by side the wait goes, then the buttons stack).
+- No string was added that shows a name or an amount. The Lock Screen strings listed above are unchanged except the one-kind footnote
+  («محادثات تحتاج موظفًا»).
 
 ## Android
 An ongoing notification (Live Update on Android 16 where granted), read from `/api/admin-live/state` when the app is
