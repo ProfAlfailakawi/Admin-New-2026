@@ -1,5 +1,5 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
-import { createAdminLive, liveRateKey } from './src/lib/adminLiveService.ts';
+import { createAdminLive, createLiveAdmission, liveRateKey } from './src/lib/adminLiveService.ts';
 import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
 import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
 import { OAuth2Client } from 'google-auth-library';
@@ -8904,29 +8904,18 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     const email = String(decoded?.email || "").trim().toLowerCase();
     return decoded && ALLOWED_PUSH_RECIPIENT_EMAILS.has(email) ? { uid: String(decoded.uid || ""), email } : null;
   };
-  // The card routes read Firestore on every call: a phone (or whoever holds a stolen key) may call each of them this often.
-  const liveLimiter = rateLimit({
-    windowMs: 5 * 60 * 1000,
-    max: 60,
-    standardHeaders: true,
-    legacyHeaders: false,
-    keyGenerator: (req: any) => liveRateKey(req),
-    validate: { keyGeneratorIpFallback: false },
-    handler: (_req: any, res: any) => res.status(429).json({ error: "slow down" }),
-  });
-  // A coarse cap over all callers together, so inventing new ids and keys for every call does not escape the per-phone one.
-  // Only the routes made with liveRoute pass here: the Eventarc and Cloud Tasks routes (/events, /heartbeat) do not.
-  const liveGlobalLimiter = rateLimit({
-    windowMs: 5 * 60 * 1000,
-    max: 600,
-    standardHeaders: true,
-    legacyHeaders: false,
-    keyGenerator: () => "all-live-routes",
-    validate: { keyGeneratorIpFallback: false },
-    handler: (_req: any, res: any) => res.status(429).json({ error: "slow down" }),
-  });
+  // The card routes read Firestore on every call: a phone may call them 60 times per 5 minutes. Keys never seen to succeed
+  // also share a cap on how many new ones a window admits, so a flood of invented ids cannot lock out an enrolled phone.
+  // Only routes made with liveRoute pass here: the Eventarc and Cloud Tasks routes (/events, /heartbeat) do not.
+  const liveAdmission = createLiveAdmission();
+  const liveLimiter = (req: any, res: any, next: () => void) => {
+    const key = liveRateKey(req);
+    if (!liveAdmission.admit(key)) return res.status(429).json({ error: "slow down" });
+    res.on("finish", () => { if (res.statusCode < 400) liveAdmission.confirm(key); });
+    return next();
+  };
   const liveRoute = (path: string, handle: (req: any, res: any) => Promise<unknown>) =>
-    app.post(path, liveGlobalLimiter, liveLimiter, async (req, res) => {
+    app.post(path, liveLimiter, async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (!db) return res.status(503).json({ error: "unavailable" });
       try {

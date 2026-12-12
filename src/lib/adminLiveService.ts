@@ -55,6 +55,41 @@ export function readCredentials(body: any): DeviceCredentials | null {
  * What the card routes count a caller by: the phone's id when it sent a well-formed one, else its sign-in or card token
  * (hashed), else one shared bucket. Never the address: behind Hosting every caller shares it.
  */
+/**
+ * The admission of a card-route call. A key is counted per window (`perKey`). A key not seen to succeed before is also
+ * counted among the new keys of the window (`newKeys`), so inventing ids cannot grow without bound; but a phone that has
+ * succeeded before never meets that cap, so a flood of invented ids can lock out nobody who is already enrolled.
+ */
+export function createLiveAdmission(options: { now?: () => number; perKey?: number; newKeys?: number; windowMs?: number; maxKnown?: number } = {}) {
+  const now = options.now ?? Date.now;
+  const perKey = options.perKey ?? 60, newKeysCap = options.newKeys ?? 300, windowMs = options.windowMs ?? 5 * 60_000, maxKnown = options.maxKnown ?? 2000;
+  let windowStart = now();
+  let counts = new Map<string, number>();
+  let newInWindow = 0;
+  const known = new Map<string, number>();
+  return {
+    admit(key: string): boolean {
+      const t = now();
+      if (t - windowStart >= windowMs) { windowStart = t; counts = new Map(); newInWindow = 0; }
+      const isKnown = known.has(key);
+      if (!isKnown && !counts.has(key)) {
+        if (newInWindow >= newKeysCap) return false;
+        newInWindow += 1;
+      }
+      const used = (counts.get(key) ?? 0) + 1;
+      if (used > perKey) return false;
+      counts.set(key, used);
+      return true;
+    },
+    /** The call succeeded: this key is a real phone. */
+    confirm(key: string) {
+      known.delete(key);
+      known.set(key, now());
+      if (known.size > maxKnown) known.delete(known.keys().next().value as string);
+    },
+  };
+}
+
 export function liveRateKey(req: { body?: any; headers?: Record<string, unknown> }): string {
   const credentials = readCredentials(req.body);
   // The id and the key together: an id invented by a caller is a new bucket only for the one global cap below.
@@ -275,6 +310,9 @@ export function createAdminLive(deps: AdminLiveDeps) {
         await deps.bookWake(emptiedAt + 5 * 60_000);
       }
     }
+    // A memory written before the last orders were kept (the first run after this version) has nothing to carry on with:
+    // wait for the second read, as before.
+    if (held && !Array.isArray(memory.lastOrders)) { ordersDirty = true; return; }
     if (held) {
       ordersDirty = true;
       const last = Array.isArray(memory.lastOrders) ? memory.lastOrders : [];
@@ -316,7 +354,7 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const memo = rememberedKeys(queue, t, deps.graceMs);
     if (!held) {
       const lastOrders = queue.orders.slice(0, 300).map((w) => ({ key: w.key, s: w.sinceMs }));
-      const changed = !previous || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)
+      const changed = !previous || !Array.isArray(memory.lastOrders) || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)
         || JSON.stringify(lastOrders) !== JSON.stringify(memory.lastOrders || []) || queue.ordersToday !== (Number(memory.lastToday) || 0);
       if (changed) await queueRef.set({ ...memo, lastOrders, lastToday: queue.ordersToday, updatedAtMs: t }, { merge: true });
     }

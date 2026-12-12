@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminLive, liveRateKey, type ApnsResult } from '../lib/adminLiveService';
+import { createAdminLive, createLiveAdmission, liveRateKey, type ApnsResult } from '../lib/adminLiveService';
 import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
@@ -377,9 +377,9 @@ describe('what the code and the setup must agree on', () => {
 
   it('every card route passes the limiter, and a saved inbox never moves the card', () => {
     const server = read('../../server.ts');
-    expect(server).toMatch(/app\.post\(path, liveGlobalLimiter, liveLimiter, async/);
+    expect(server).toMatch(/app\.post\(path, liveLimiter, async/);
     expect(server).not.toMatch(/\/api\/admin-live\/(events|heartbeat)[^\n]*Limiter/);
-    expect(server).toMatch(/keyGenerator: \(req: any\) => liveRateKey\(req\)/);
+    expect(server).toMatch(/const key = liveRateKey\(req\);/);
     const inbox = read('../../apple/ios/App/App/Screens/WhatsAppInbox.swift');
     expect(inbox).toMatch(/private var listIsStale: Bool \{ if case \.loaded\(_, true, _\) = list\.state/);
     expect(inbox).toMatch(/if let all = list\.value\?\.conversations, !listIsStale \{ AdminCompanion\.shared\.updateInbox/);
@@ -459,5 +459,46 @@ describe('review follow-ups', () => {
     w.db.table('adminLive').set('lease', { owner: 'other-run', untilMs: w.clock.now + 30_000 });
     await w.live.dispatch();
     expect(w.db.table('adminLive').get('lease')).toMatchObject({ owner: 'other-run', untilMs: w.clock.now + 30_000 });
+  });
+});
+
+describe('the admission of card-route calls', () => {
+  it('a flood of invented ids cannot lock out an enrolled phone', () => {
+    let t = 0;
+    const gate = createLiveAdmission({ now: () => t, perKey: 3, newKeys: 5 });
+    expect(gate.admit('phone')).toBe(true);
+    gate.confirm('phone');
+    let refused = 0;
+    for (let i = 0; i < 50; i += 1) if (!gate.admit(`forged-${i}`)) refused += 1;
+    expect(refused).toBe(46);
+    // The known phone still passes, up to its own allowance.
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('phone')).toBe(false);
+    // The next window starts afresh.
+    t += 5 * 60_000;
+    expect(gate.admit('phone')).toBe(true);
+    expect(gate.admit('another-new-phone')).toBe(true);
+  });
+
+  it('the Eventarc and Cloud Tasks routes do not pass the limiter', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    expect(server).not.toMatch(/app\.post\(\["\/api\/admin-live\/events"[^\n]*liveLimiter/);
+  });
+
+  it('a memory from before the last orders were kept waits for the second read instead of ending cards', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    delete w.db.table('adminLive').get('queue')!.lastOrders;
+    const before = w.sent.length;
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.clock.now += 1_000;
+    await w.live.dispatch();
+    expect(w.sent.length).toBe(before);
   });
 });
