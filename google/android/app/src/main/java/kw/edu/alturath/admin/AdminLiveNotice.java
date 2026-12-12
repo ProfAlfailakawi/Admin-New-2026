@@ -243,9 +243,8 @@ final class AdminLiveNotice {
             .setOnlyAlertOnce(!alert)
             .setOngoing(true)
             .setPublicVersion(publicVersion(context))
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            // Android 16 Live Updates where the system grants it; an ordinary ongoing notification elsewhere.
-            .setRequestPromotedOngoing(true);
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+        // Administrative queue updates remain ordinary ongoing notifications.
         // The system counts how long the oldest item has been waiting.
         if (since > 0) card.setWhen(since).setShowWhen(true).setUsesChronometer(true);
         if (state.has("today")) card.setSubText("طلبات اليوم: " + state.optInt("today"));
