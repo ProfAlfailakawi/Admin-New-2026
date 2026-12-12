@@ -242,6 +242,7 @@ final class AdminLiveNotice {
             .setColor(level >= 2 ? 0xFFA2433D : level == 1 ? 0xFFE7A820 : 0xFF1F6B4F)
             .setOnlyAlertOnce(!alert)
             .setOngoing(true)
+            .setTimeoutAfter(30 * 60 * 1000L)
             .setPublicVersion(publicVersion(context))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
         // Administrative queue updates remain ordinary ongoing notifications.

@@ -7,3 +7,5 @@
 هذا التعديل لا يغير الخادم أو تسلسل العمل. التراجع يكون ببناء Android مراجع لاحق، مع الحفاظ على النص العام لشاشة القفل.
 
 Android 16 eligibility checked 2026-12-12: https://developer.android.com/develop/ui/views/notifications/live-update
+
+تبقى البطاقة الجارية لمدة لا تتجاوز 30 دقيقة من آخر قراءة؛ إن تأخرت القراءة يختفي العدد القديم.
