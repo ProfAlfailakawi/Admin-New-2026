@@ -9,8 +9,8 @@
  */
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import {
-  contentFor, contentHash, isLiveToken, liveRoleFor, mergeSiteOrders, newKeys, nextWakeAtMs, planLiveSends,
-  readConversations, readSiteOrders, clearFor, rememberedKeys, type LiveRole, type LiveTokenRecord, type QueueReading,
+  bridgeFault, contentFor, contentHash, isLiveToken, liveRoleFor, LIVE_MOMENTS, mergeSiteOrders, newKeys, nextWakeAtMs, NO_PREFS, planLiveSends,
+  readConversations, readSiteOrders, clearFor, rememberedKeys, type LiveMoment, type LivePrefs, type LiveRole, type LiveTokenRecord, type QueueReading,
 } from './adminLivePush';
 
 export const ENROLLMENT_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
@@ -31,6 +31,8 @@ export interface AdminLiveDeps {
   canSend: () => boolean;
   allowedEmail: (email: string) => boolean;
   bookWake: (atMs: number) => Promise<void>;
+  /** Whether WhatsApp needs to be linked again (the bridge asks for a scan: only a person can fix it). Failing reads say false. */
+  bridgeNeedsLink?: () => Promise<boolean>;
   /** The fields that move a conversation to the person who took it (server.ts keeps their shape). */
   claimPatch: (email: string) => Record<string, unknown>;
   graceMs: number;
@@ -115,6 +117,47 @@ export function liveRateKey(req: { body?: any; headers?: Record<string, unknown>
   return other ? `t:${sha(other).slice(0, 24)}` : 'anonymous';
 }
 
+/** What the device document says about its build and switches. Anything unreadable is the safe default (no moments, nothing off). */
+export function readPrefs(data: any): LivePrefs {
+  const kinds = (value: unknown): LiveMoment[] => (Array.isArray(value) ? value.filter((k): k is LiveMoment => LIVE_MOMENTS.includes(k as LiveMoment)) : []);
+  const q = data?.quiet;
+  const int = (v: unknown, lo: number, hi: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? (v as number) : null);
+  const quiet = q && int(q.startMin, 0, 1439) !== null && int(q.endMin, 0, 1439) !== null && int(q.tzMin, -840, 840) !== null
+    ? { startMin: q.startMin, endMin: q.endMin, tzMin: q.tzMin } : undefined;
+  const hidden = Array.isArray(data?.hidden) ? data.hidden.map((h: any) => String(h?.k || '')).filter((k: string) => /^bridge:[a-f0-9]{8,24}$/.test(k)) : [];
+  return { moments: data?.moments === true, off: kinds(data?.off), muted: kinds(data?.muted), ...(quiet ? { quiet } : {}), hidden };
+}
+
+export const HIDDEN_KEEP_MS = 7 * 24 * 3600 * 1000;
+const HIDDEN_MAX = 20;
+
+/**
+ * The body of `/api/admin-live/prefs`, all text and checked key by key: kinds against the static list, minutes and the zone as
+ * integers in range, one hidden event as «bridge:<hex id>». Returns the patch to merge, or null when nothing in it is valid.
+ */
+export function parsePrefsBody(body: any, nowMs: number, hiddenNow: Array<{ k: string; at: number }> = []) {
+  const patch: Record<string, unknown> = {};
+  const csv = (value: unknown): LiveMoment[] | null => {
+    if (typeof value !== 'string' || value.length > 64) return null;
+    const parts = value.split(',').filter(Boolean);
+    return parts.every((k) => LIVE_MOMENTS.includes(k as LiveMoment)) ? [...new Set(parts)] as LiveMoment[] : null;
+  };
+  const off = csv(body?.off); if (off) patch.off = off;
+  const muted = csv(body?.muted); if (muted) patch.muted = muted;
+  if (body?.quiet === 'off') patch.quiet = null;
+  else if (typeof body?.quiet === 'string') {
+    const m = /^(\d{1,4})-(\d{1,4})$/.exec(body.quiet);
+    const tz = Number(body?.tz);
+    if (m && Number(m[1]) < 1440 && Number(m[2]) < 1440 && Number.isInteger(tz) && tz >= -840 && tz <= 840) patch.quiet = { startMin: Number(m[1]), endMin: Number(m[2]), tzMin: tz };
+  }
+  if (typeof body?.hide === 'string' && /^bridge:[a-f0-9]{8,24}$/.test(body.hide)) {
+    const kept = hiddenNow.filter((h) => h && h.k !== body.hide && nowMs - Number(h.at) < HIDDEN_KEEP_MS);
+    kept.push({ k: body.hide, at: nowMs });
+    patch.hidden = kept.sort((a, b) => Number(b.at) - Number(a.at)).slice(0, HIDDEN_MAX);
+  }
+  return Object.keys(patch).length ? patch : null;
+}
+
 const sameHash = (a: string, b: string) => a.length === 64 && b.length === 64 && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 
 export function createAdminLive(deps: AdminLiveDeps) {
@@ -123,9 +166,9 @@ export function createAdminLive(deps: AdminLiveDeps) {
   const col = () => deps.db().collection(COLLECTION);
   let orders: { at: number; mirrorEmpty: boolean; value: { waiting: ReturnType<typeof readSiteOrders>['waiting']; today: number } } | null = null;
 
-  async function activeDocs(): Promise<Array<{ ref: any; data: any }>> {
+  async function activeDocs(): Promise<Array<{ ref: any; data: any; id: string }>> {
     const snap = await col().where('active', '==', true).get();
-    return snap.docs.map((d: any) => ({ ref: d.ref, data: d.data() || {} }));
+    return snap.docs.map((d: any) => ({ ref: d.ref, data: d.data() || {}, id: String(d.id || d.ref?.id || '') }));
   }
 
   /** The device, when the key matches an enrolment that is still allowed. */
@@ -137,17 +180,35 @@ export function createAdminLive(deps: AdminLiveDeps) {
     if (!data || data.kind !== 'device' || !sameHash(String(data.keyHash || ''), sha(credentials.deviceKey))) return null;
     if (!anyAge && (data.active !== true || now() - Number(data.updatedAtMs || 0) > ENROLLMENT_MAX_AGE_MS)) return null;
     if (!deps.allowedEmail(String(data.email || ''))) return null;
-    return { deviceId: credentials.deviceId, email: String(data.email), role: data.role as LiveRole, ref };
+    return { deviceId: credentials.deviceId, email: String(data.email), role: data.role as LiveRole, ref, prefs: readPrefs(data) };
   }
 
   /** `identity` comes from a verified Firebase ID token, never from the body. */
   async function enroll(identity: { uid: string; email: string }, body: any): Promise<boolean> {
     const credentials = readCredentials(body);
     if (!credentials) return false;
+    // Merged: the weekly enrolment must not wipe the person's switches or the events they hid. `moments` is only ever turned on
+    // by a build that says it knows them (an older build's enrolment leaves a phone as it was).
     await col().doc(deviceDoc(credentials.deviceId)).set({
       kind: 'device', active: true, keyHash: sha(credentials.deviceKey), email: identity.email, role: liveRoleFor(identity), updatedAtMs: now(),
-    });
+      ...(body?.moments === '1' ? { moments: true } : {}),
+    }, { merge: true });
     return true;
+  }
+
+  /**
+   * The person's switches and one hidden event, from the phone's own key (never a page). Every field is validated; what is not
+   * valid is ignored. 403 when the key matches no live enrolment, 400 when nothing in the body was usable.
+   */
+  async function setPrefs(body: any): Promise<200 | 400 | 403> {
+    const found = await device(body);
+    if (!found) return 403;
+    const data = (await found.ref.get()).data() || {};
+    const patch = parsePrefsBody(body, now(), Array.isArray(data.hidden) ? data.hidden : []);
+    if (!patch) return 400;
+    // `hidden` is a small array (pruned and capped by the parser), so a merge replaces it whole.
+    await found.ref.set(patch, { merge: true });
+    return 200;
   }
 
   /** Signed out: the phone and everything it registered. */
@@ -291,6 +352,9 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const docs = await activeDocs();
     const byToken = new Map<string, { ref: any; data: any }>();
     const records: LiveTokenRecord[] = [];
+    // Each phone's own abilities and switches, by its device document.
+    const prefsOf = new Map<string, LivePrefs>();
+    for (const doc of docs) if (doc.data.kind === 'device') prefsOf.set(doc.id, readPrefs(doc.data));
     for (const doc of docs) {
       const x = doc.data;
       if ((x.kind !== 'start' && x.kind !== 'activity') || !isLiveToken(x.token) || (x.role !== 'admin' && x.role !== 'partner')) continue;
@@ -299,6 +363,8 @@ export function createAdminLive(deps: AdminLiveDeps) {
       records.push({
         token: x.token, kind: x.kind, role: x.role, email: String(x.email), deviceId: x.deviceId, updatedAtMs: Number(x.updatedAtMs) || 0,
         lastHash: x.lastHash, lastPushAtMs: Number(x.lastPushAtMs) || 0, lastStartAtMs: Number(x.lastStartAtMs) || 0,
+        // A token with no device (an older build's report) has no moments: it keeps the queue card it always had.
+        prefs: (typeof x.deviceId === 'string' && prefsOf.get(deviceDoc(x.deviceId))) || NO_PREFS,
       });
     }
     // Nobody to tell: read nothing.
@@ -311,6 +377,18 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const queueRef = deps.db().collection('adminLive').doc('queue');
     const memory = (await queueRef.get()).data() || {};
     const previous: string[] | null = Array.isArray(memory.keys) ? memory.keys : null;
+
+    // The WhatsApp link: only an admin's moments phone ever sees it, so nothing is read unless one is enrolled. A failed read
+    // is «unknown» (no moment, and the memory is left as it was), never «fine».
+    let bridgeSince = Number(memory.bridgeSinceMs) || 0;
+    if (deps.bridgeNeedsLink && records.some((r) => r.role === 'admin' && r.prefs?.moments)) {
+      let needs: boolean | null = null;
+      try { needs = await deps.bridgeNeedsLink(); } catch (error: any) { console.warn('[APNS LIVE] bridge read failed:', error?.message || error); }
+      if (needs === true && !bridgeSince) { bridgeSince = t; await queueRef.set({ bridgeSinceMs: t }, { merge: true }); }
+      else if (needs === false && bridgeSince) { bridgeSince = 0; await queueRef.set({ bridgeSinceMs: 0 }, { merge: true }); }
+      // needs === null (the read failed): what the last run knew stands.
+    } else bridgeSince = 0;
+    queue = { ...queue, bridge: bridgeSince ? bridgeFault(bridgeSince) : null };
 
     // The stored orders came back empty although the last run saw some waiting: a read that lost the list would end every
     // card with a false «nothing waits». Believe it only when a second read, minutes later, says the same. Meanwhile the
@@ -416,5 +494,5 @@ export function createAdminLive(deps: AdminLiveDeps) {
     return { role: found.role, state, hash: contentHash(state) };
   }
 
-  return { enroll, unenroll, registerCard, unregisterCard, registerStart, removeStart, legacyReport, dispatch, claim, stateFor, touchOrders };
+  return { enroll, setPrefs, unenroll, registerCard, unregisterCard, registerStart, removeStart, legacyReport, dispatch, claim, stateFor, touchOrders };
 }

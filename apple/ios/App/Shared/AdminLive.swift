@@ -19,13 +19,48 @@ struct AdminLiveState: Codable, Hashable {
     var level: Int? = nil
     /// Manager only: how many site orders were placed today. A count, never a sum.
     var today: Int? = nil
+    /// Which moment the card is about: nil or «queue» (the queues above), «bridge» (the WhatsApp link needs scanning again).
+    /// Absent in what an older server sends, which is read as «queue».
+    var moment: String? = nil
+    /// How many other moments wait behind this one («و1 غيرها»).
+    var others: Int? = nil
+    /// An opaque id of this event (never a name, number or amount): «إخفاء» remembers it, so the same event is not shown again.
+    var event: String? = nil
 
     var total: Int { pending + (support ?? 0) }
+    var kind: String { moment == AdminLiveMoment.bridge ? AdminLiveMoment.bridge : AdminLiveMoment.queue }
 }
 
 /// The attributes' fixed part; the activity is one per device and role.
 struct AdminLiveIdentity: Codable, Hashable {
     var role: String
+}
+
+// MARK: - The moments of the card and their written order (charter section 6.5)
+
+/// What the card can be about. Admin: 1 the WhatsApp link (the bot is silent for every customer until a person scans),
+/// 2 the queues (orders waiting for payment, conversations that need a person). A partner has the queues only.
+/// Kinds are static labels (hide memory, settings and counters never hold anything else).
+enum AdminLiveMoment {
+    static let queue = "queue"
+    static let bridge = "bridge"
+    /// The kinds this app registers (`LiveMetrics.record(... allowed:)`, the settings page and the server's whitelist).
+    static let kinds: Set<String> = [queue, bridge]
+
+    /// Only the admin sees the link moment.
+    static func candidates(queue queueState: AdminLiveState?, bridgeEvent: String?, role: String?) -> [LiveCandidate] {
+        var out: [LiveCandidate] = []
+        if queueState != nil {
+            out.append(LiveCandidate(key: queue, kind: queue, priority: .needsYou, rank: 1, tiebreak: "2", eventKey: queue))
+        }
+        if role == "admin", let bridgeEvent, !bridgeEvent.isEmpty {
+            out.append(LiveCandidate(key: bridge, kind: bridge, priority: .needsYou, rank: 0, tiebreak: "1", eventKey: "\(bridge)-\(bridgeEvent)"))
+        }
+        return out
+    }
+
+    /// The one decisive moment per kind: the one sound belongs to it (the server decides the sound; the app mirrors the rule).
+    static func isDecisive(_ kind: String) -> Bool { kind == bridge }
 }
 
 enum AdminLiveBuild {
@@ -47,6 +82,28 @@ enum AdminLiveBuild {
         state.since = since
         state.level = level(since: since, now: now)
         state.today = isAdmin ? today : nil
+        return state
+    }
+
+    /// The one card for this person: the queue state and the link moment (carried from the card the server runs) go through
+    /// the charter's priority and the person's hides and switches. nil when nothing is allowed to show.
+    static func resolve(queue: AdminLiveState?, carried: AdminLiveState?, role: String?, hide: LiveHideMemory, settings: LiveCalmSettings) -> AdminLiveState? {
+        let bridgeEvent = carried?.moment == AdminLiveMoment.bridge ? carried?.event : nil
+        let pick = LivePriorityEngine.pick(AdminLiveMoment.candidates(queue: queue, bridgeEvent: bridgeEvent, role: role), hide: hide, settings: settings)
+        guard let primary = pick.primary else { return nil }
+        let others = pick.othersCount > 0 ? pick.othersCount : nil
+        if primary.kind == AdminLiveMoment.bridge, let carried {
+            // The app knows the counts; the link's age and event come from the server's card.
+            var state = queue ?? AdminLiveState(pending: 0, support: role == "admin" ? 0 : nil, phase: "queue")
+            state.moment = AdminLiveMoment.bridge
+            state.event = carried.event
+            state.since = carried.since
+            state.level = carried.level
+            state.others = others
+            return state
+        }
+        guard var state = queue else { return nil }
+        state.others = others
         return state
     }
 
@@ -97,6 +154,20 @@ enum AdminLiveText {
 /// The bodies native code posts to the server (/api/admin-live/…), without the page: the phone's own key signs them in.
 enum AdminLiveBodies {
     static func device(id: String, key: String) -> [String: String] { ["deviceId": id, "deviceKey": key] }
+    /// Enrolment also says this build knows the moments (the link, «إخفاء»): the server sends them to such a phone only.
+    static func enroll(id: String, key: String) -> [String: String] { ["deviceId": id, "deviceKey": key, "moments": "1"] }
+    /// The person's switches and one hidden event, all text: kinds are static labels, `hide` is «kind:opaque event id».
+    /// Quiet hours are minutes since midnight in the phone's zone; `tz` is that zone's offset from UTC in minutes.
+    static func prefs(id: String, key: String, off: Set<String>? = nil, muted: Set<String>? = nil, quiet: LiveQuietHours? = nil,
+                      tzMinutes: Int? = nil, hide: String? = nil) -> [String: String] {
+        var body = ["deviceId": id, "deviceKey": key]
+        if let off { body["off"] = off.sorted().joined(separator: ",") }
+        if let muted { body["muted"] = muted.sorted().joined(separator: ",") }
+        if let quiet { body["quiet"] = quiet.enabled ? "\(quiet.startMinute)-\(quiet.endMinute)" : "off" }
+        if let tzMinutes { body["tz"] = String(tzMinutes) }
+        if let hide { body["hide"] = hide }
+        return body
+    }
     static func card(id: String, key: String, activityID: String, token: String) -> [String: String] {
         ["deviceId": id, "deviceKey": key, "activityId": activityID, "token": token]
     }

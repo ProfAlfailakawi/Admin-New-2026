@@ -1,5 +1,42 @@
 {
-  "admin": { "pending": 1, "support": 1, "phase": "queue", "since": 818509680, "level": 1, "today": 4 },
-  "partner": { "pending": 1, "phase": "queue", "since": 818509680, "level": 1 },
-  "clear": { "pending": 0, "support": 0, "phase": "clear" }
+  "admin": {
+    "pending": 1,
+    "support": 1,
+    "phase": "queue",
+    "since": 818509680,
+    "level": 1,
+    "today": 4
+  },
+  "partner": {
+    "pending": 1,
+    "phase": "queue",
+    "since": 818509680,
+    "level": 1
+  },
+  "clear": {
+    "pending": 0,
+    "support": 0,
+    "phase": "clear"
+  },
+  "bridge": {
+    "pending": 1,
+    "support": 1,
+    "phase": "queue",
+    "since": 818509080,
+    "level": 1,
+    "today": 4,
+    "moment": "bridge",
+    "others": 1,
+    "event": "46794a684569"
+  },
+  "bridgeOnly": {
+    "pending": 0,
+    "support": 0,
+    "phase": "queue",
+    "since": 818509080,
+    "level": 1,
+    "today": 4,
+    "moment": "bridge",
+    "event": "46794a684569"
+  }
 }

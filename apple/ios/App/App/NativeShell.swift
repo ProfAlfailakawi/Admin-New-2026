@@ -64,6 +64,9 @@ final class ShellModel: ObservableObject {
     /// which then show the side bar's top capsule (ShellRailButtons) as the native screens did.
     @Published var tabsOnSide = false
 
+    /// «بطاقات القفل» (the Live Activity's settings) is open as a sheet, from «المزيد» or the sidebar.
+    @Published var liveSettingsOpen = false
+
     /// Every destination of the teacher's dock, in the web's order, «الرئيسية» first.
     @Published private(set) var destinations: [ShellNavItem] = []
     @Published private(set) var active: String?
@@ -263,6 +266,7 @@ enum ShellScript {
     static let moreID = "__more"
     static let accountID = "__account"
     static let searchID = "__search"
+    static let liveID = "__live"
     /// Read at document start so a reload keeps the right chrome hidden.
     static var placement: ShellPlacement = .bare
     private static var handler: Handler?
@@ -623,6 +627,7 @@ enum ShellSymbols {
         case ShellScript.searchID: return "magnifyingglass"
         case ShellScript.moreID: return "ellipsis.circle"
         case ShellScript.accountID: return "person.crop.circle"
+        case ShellScript.liveID: return "lock.circle"
         default: return ShellModel.shared.destinations.first { $0.id == id }?.symbol ?? "square.grid.2x2"
         }
     }
@@ -657,6 +662,7 @@ struct ShellRoot: View {
         }
         .duoTabLoading()
         .duoTypeCap()
+        .sheet(isPresented: $model.liveSettingsOpen) { AdminLiveSettingsView() }
         .onChange(of: sizeClass) { _ in WebSlotController.settle() }
         .onReceive(model.$pageReady) { ready in if ready { lift(after: 0.35) } }
         .onAppear { lift(after: 15) }   // never hold the page hostage
@@ -785,6 +791,14 @@ struct MoreView: View {
                 }
                 Section { ShellThemePicker() }
                 Section {
+                    Button { model.liveSettingsOpen = true } label: {
+                        ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "بطاقات القفل", badge: 0), neutral: true)
+                    }
+                    .foregroundStyle(.primary)
+                } footer: {
+                    Text("ما يظهر على شاشة القفل وما يُصدر صوتًا.")
+                }
+                Section {
                     NavigationLink(value: ShellScript.accountID) {
                         ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
                     }
@@ -878,6 +892,10 @@ struct SplitShell: View {
                 Section {
                     ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
                         .tag(Optional(ShellScript.accountID))
+                    Button { model.liveSettingsOpen = true } label: {
+                        ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "بطاقات القفل", badge: 0), neutral: true)
+                    }
+                    .foregroundStyle(.primary)
                 }
             }
             .navigationTitle(ShellBrand.name)

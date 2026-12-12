@@ -42,6 +42,44 @@ phone or amount. A partner sees site orders only.
 
 Without step 2 the card still follows the alert paths and the open app, but not silent changes.
 
+## Phase 7: moments, «إخفاء», settings
+
+The card is ONE moment at a time (charter section 6.5). For the admin the written order is:
+
+| # | Moment | Kind | Decisive | Source |
+|---|--------|------|----------|--------|
+| 1 | WhatsApp needs to be linked again (the bot is silent for every customer) | `bridge` | yes, once, when it starts | `whatsappBridgeDevices` heartbeat reason `needs_auth` (the same fact the hourly alert push uses) |
+| 2 | Unpaid site orders and conversations that need a person | `queue` | when something new arrives | the Phase 1 reading |
+
+Only the first is shown; the other is the chip «و1 غيرها». A partner has the queue only. Hiding a moment hides only that event
+(`LiveHideMemory`: a queue hide ends the card like a swipe; a bridge hide is also sent to the server as `bridge:<event>`, so the next
+push does not bring it back). The third hide of a kind asks once whether to stop that kind.
+
+Settings «بطاقات القفل» (sheet from «المزيد» and the sidebar, so the same on every Duo posture): cards on or off per kind, the one
+sound per kind, quiet hours. They are sent to `POST /api/admin-live/prefs` (the phone's own key; kinds are whitelisted, minutes and zone are
+integers in range, the hidden list is capped at 20 and expires after 7 days) and the server honours them: an off kind is never started or
+updated; a muted kind or quiet hours start the card silently (no `alert`, priority 5).
+
+No regression: a phone enrolled by an older build has no `moments` flag on its device document, so it gets exactly the Phase 1 queue card. The
+app re-enrols once to set the flag. A failed status read starts nothing and ends nothing. The queue reading, the admission limiter, the run
+lease and the held empty-orders read are unchanged. Priority 10 is used only when something new starts the card, 5 otherwise.
+
+### Every Lock Screen string (Arabic only on the device; English exists for tests and the gallery)
+Hero numbers (counts, `!` in the compact island), «تم»; titles «بانتظارك», «واتساب», «لا شيء بانتظارك الآن»; footnotes «طلبات N · محادثات M»,
+«طلبات تنتظر الدفع» (partner), «الرد الآلي متوقف», «قد لا تكون الأرقام محدّثة»; chip «و1 غيرها»; age line «أقدم انتظار N د» / «متوقف منذ N د»
+(a live timer); buttons «استلمت المحادثة», «افتح الواتساب», «إخفاء»; push-to-start alerts «محادثة واتساب تحتاج رداً», «طلب جديد ينتظر الدفع»,
+«واتساب يحتاج إعادة ربط» (title «إدارة التراث»). No name, phone, address, amount or order text, and no money. The line «طلبات اليوم» is no longer drawn.
+
+### Not built here
+Deliveries today, shop pulse, booth day, studio jobs: no reliable source or an owner definition is missing. Invoices with payment links and
+the qattia: payment-adjacent, so no card. Kitchen, employee, accountant roles and the quiet-hours prayer window: owner decisions (section 8).
+Android parity and any fallback notification: not touched.
+
+### Deploy
+Admin deploys land at 0% traffic. Tag `status.latestCreatedRevisionName`, smoke-test `/api/health` and `/api/push/alerts-status`, then
+`gcloud run services update-traffic service --region europe-west3 --to-revisions=<rev>=100`, confirm `/api/version`, keep the previous revision for
+rollback. No new trigger, queue or scheduler is needed. Roll back by moving traffic to the previous revision; the old build ignores the new fields.
+
 ## Android
 An ongoing notification (Live Update on Android 16 where granted), read from `/api/admin-live/state` when the app is
 opened or left and then about every 15 minutes (JobScheduler). There is no Firebase Cloud Messaging, so nothing arrives

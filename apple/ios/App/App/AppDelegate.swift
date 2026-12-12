@@ -13,6 +13,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         AdminIntentRouter.open = { _ = AdminCompanion.shared.open(destination: $0) }
         // Live Activity: tokens (also of cards the server started while the app slept) and cleanup after a forced quit.
         AdminClaimRouter.claim = { await AdminLive.shared.claim() }
+        AdminHideRouter.hide = { moment, event in await AdminLive.shared.hide(moment: moment, event: event) }
         AdminLive.shared.start()
         // Invoice PDFs from an earlier run (Quick Look) are temporary: none survives a launch.
         InvoiceDocument.clean()

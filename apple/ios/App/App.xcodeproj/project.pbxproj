@@ -66,6 +66,17 @@
 		93F9D903F61594611117B4E8 /* LiveKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */; };
 		85A2AA64C3E3CBF5FF172617 /* AdminClaimIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */; };
 		E92015409E563BFF05EA4FAB /* AdminClaimIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */; };
+		779734AB9D25603A7EA0CF7E /* AdminHideIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1B61FD80A664FB812A4C39E /* AdminHideIntent.swift */; };
+		232F37FD7AEEB3F72F8395B3 /* AdminLiveSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7696B295EE6A3134CB4A6BB8 /* AdminLiveSettings.swift */; };
+		FC3316AE89D8E6E3E0E9C708 /* LiveKitCalm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BB610375C4F4E9F54429A2 /* LiveKitCalm.swift */; };
+		17C4573895AF1CA86E8E81C4 /* LiveKitCalmState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2D897590C24EDD85FAE743 /* LiveKitCalmState.swift */; };
+		F23C7055DB682C1D560F5674 /* LiveKitControlCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0B871B379DE740370EAAF39 /* LiveKitControlCenter.swift */; };
+		1EFAB7955BD64260FCF26A1C /* AdminHideIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1B61FD80A664FB812A4C39E /* AdminHideIntent.swift */; };
+		2F3CEAB6C8C6ED5D567064CE /* AdminLiveCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DDBE97F85A6F5404021B9A /* AdminLiveCard.swift */; };
+		3CCF095E893EF94A10268BF8 /* LiveKitCalm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BB610375C4F4E9F54429A2 /* LiveKitCalm.swift */; };
+		4E92470BBD48C5351C1FD4A5 /* LiveKitCalmState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2D897590C24EDD85FAE743 /* LiveKitCalmState.swift */; };
+		C46221B8DDE590C9CDAE396B /* LiveKitPatternViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 187B8BA3B60CEF551D60E362 /* LiveKitPatternViews.swift */; };
+		E889C26723C93F353D95B601 /* LiveKitPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AECFD857DF97C5D0CED22CF /* LiveKitPatterns.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -150,6 +161,14 @@
 		DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitOutbox.swift; sourceTree = "<group>"; };
 		8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCoordinator.swift; sourceTree = "<group>"; };
 		D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminClaimIntent.swift; sourceTree = "<group>"; };
+		E1B61FD80A664FB812A4C39E /* AdminHideIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminHideIntent.swift; sourceTree = "<group>"; };
+		39DDBE97F85A6F5404021B9A /* AdminLiveCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLiveCard.swift; sourceTree = "<group>"; };
+		7696B295EE6A3134CB4A6BB8 /* AdminLiveSettings.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLiveSettings.swift; sourceTree = "<group>"; };
+		F1BB610375C4F4E9F54429A2 /* LiveKitCalm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCalm.swift; sourceTree = "<group>"; };
+		FA2D897590C24EDD85FAE743 /* LiveKitCalmState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCalmState.swift; sourceTree = "<group>"; };
+		A0B871B379DE740370EAAF39 /* LiveKitControlCenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitControlCenter.swift; sourceTree = "<group>"; };
+		187B8BA3B60CEF551D60E362 /* LiveKitPatternViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatternViews.swift; sourceTree = "<group>"; };
+		9AECFD857DF97C5D0CED22CF /* LiveKitPatterns.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatterns.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -244,6 +263,7 @@
 				F16F37B7E8CE1505BCA6B514 /* AdminCompanion.swift */,
 				1E22AEDB55AB812C457E8E27 /* Logic */,
 				C041B3E1879A62A6D7C163E3 /* AdminLiveController.swift */,
+				7696B295EE6A3134CB4A6BB8 /* AdminLiveSettings.swift */,
 			);
 			path = Screens;
 			sourceTree = "<group>";
@@ -268,6 +288,8 @@
 				F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */,
 				5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */,
 				D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */,
+				E1B61FD80A664FB812A4C39E /* AdminHideIntent.swift */,
+				39DDBE97F85A6F5404021B9A /* AdminLiveCard.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -294,6 +316,11 @@
 				86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */,
 				DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */,
 				8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */,
+				F1BB610375C4F4E9F54429A2 /* LiveKitCalm.swift */,
+				FA2D897590C24EDD85FAE743 /* LiveKitCalmState.swift */,
+				A0B871B379DE740370EAAF39 /* LiveKitControlCenter.swift */,
+				187B8BA3B60CEF551D60E362 /* LiveKitPatternViews.swift */,
+				9AECFD857DF97C5D0CED22CF /* LiveKitPatterns.swift */,
 			);
 			name = LiveActivityKit;
 			path = ../../LiveActivityKit/Sources;
@@ -449,6 +476,11 @@
 				923D1693B142A41CFE226F0C /* LiveKitOutbox.swift in Sources */,
 				A48DB1398C6193509AEF1536 /* LiveKitViews.swift in Sources */,
 				64235C1A1CE8B6A05D23840F /* LiveKitCore.swift in Sources */,
+				779734AB9D25603A7EA0CF7E /* AdminHideIntent.swift in Sources */,
+				232F37FD7AEEB3F72F8395B3 /* AdminLiveSettings.swift in Sources */,
+				FC3316AE89D8E6E3E0E9C708 /* LiveKitCalm.swift in Sources */,
+				17C4573895AF1CA86E8E81C4 /* LiveKitCalmState.swift in Sources */,
+				F23C7055DB682C1D560F5674 /* LiveKitControlCenter.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -466,6 +498,12 @@
 				E92015409E563BFF05EA4FAB /* AdminClaimIntent.swift in Sources */,
 				9EC197E43D05EB2BB08D861F /* LiveKitViews.swift in Sources */,
 				0BD0447B7696B8A8D67D2538 /* LiveKitCore.swift in Sources */,
+				1EFAB7955BD64260FCF26A1C /* AdminHideIntent.swift in Sources */,
+				2F3CEAB6C8C6ED5D567064CE /* AdminLiveCard.swift in Sources */,
+				3CCF095E893EF94A10268BF8 /* LiveKitCalm.swift in Sources */,
+				4E92470BBD48C5351C1FD4A5 /* LiveKitCalmState.swift in Sources */,
+				C46221B8DDE590C9CDAE396B /* LiveKitPatternViews.swift in Sources */,
+				E889C26723C93F353D95B601 /* LiveKitPatterns.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
