@@ -8914,8 +8914,19 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     validate: { keyGeneratorIpFallback: false },
     handler: (_req: any, res: any) => res.status(429).json({ error: "slow down" }),
   });
+  // A coarse cap over all callers together, so inventing new ids and keys for every call does not escape the per-phone one.
+  // Only the routes made with liveRoute pass here: the Eventarc and Cloud Tasks routes (/events, /heartbeat) do not.
+  const liveGlobalLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: () => "all-live-routes",
+    validate: { keyGeneratorIpFallback: false },
+    handler: (_req: any, res: any) => res.status(429).json({ error: "slow down" }),
+  });
   const liveRoute = (path: string, handle: (req: any, res: any) => Promise<unknown>) =>
-    app.post(path, liveLimiter, async (req, res) => {
+    app.post(path, liveGlobalLimiter, liveLimiter, async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
       if (!db) return res.status(503).json({ error: "unavailable" });
       try {

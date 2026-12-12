@@ -56,8 +56,9 @@ export function readCredentials(body: any): DeviceCredentials | null {
  * (hashed), else one shared bucket. Never the address: behind Hosting every caller shares it.
  */
 export function liveRateKey(req: { body?: any; headers?: Record<string, unknown> }): string {
-  const deviceId = String(req.body?.deviceId || '');
-  if (/^[A-Za-z0-9-]{16,64}$/.test(deviceId)) return `d:${deviceId}`;
+  const credentials = readCredentials(req.body);
+  // The id and the key together: an id invented by a caller is a new bucket only for the one global cap below.
+  if (credentials) return `d:${sha(`${credentials.deviceId}|${credentials.deviceKey}`).slice(0, 24)}`;
   const other = String(req.headers?.authorization || req.body?.token || '');
   return other ? `t:${sha(other).slice(0, 24)}` : 'anonymous';
 }
@@ -67,7 +68,6 @@ const sameHash = (a: string, b: string) => a.length === 64 && b.length === 64 &&
 export function createAdminLive(deps: AdminLiveDeps) {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const owner = randomUUID();
   const col = () => deps.db().collection(COLLECTION);
   let orders: { at: number; mirrorEmpty: boolean; value: { waiting: ReturnType<typeof readSiteOrders>['waiting']; today: number } } | null = null;
 
@@ -197,7 +197,7 @@ export function createAdminLive(deps: AdminLiveDeps) {
   const touchOrders = () => { ordersDirty = true; };
 
   /** The atomic claim of a run: only the holder of the lease counts and sends, so two instances never send the same push. */
-  async function acquireRun(): Promise<boolean> {
+  async function acquireRun(owner: string): Promise<boolean> {
     const leaseRef = deps.db().collection('adminLive').doc('lease');
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const t = now();
@@ -213,7 +213,7 @@ export function createAdminLive(deps: AdminLiveDeps) {
     return false;
   }
 
-  async function releaseRun(): Promise<void> {
+  async function releaseRun(owner: string): Promise<void> {
     const leaseRef = deps.db().collection('adminLive').doc('lease');
     try {
       await deps.db().runTransaction(async (tx: any) => {
@@ -228,8 +228,10 @@ export function createAdminLive(deps: AdminLiveDeps) {
   /** One pass, as the only runner: see `runPass`. A run that finds another one working waits briefly, then books a retry. */
   async function dispatch(): Promise<void> {
     if (!deps.db() || !deps.canSend()) return;
-    if (!(await acquireRun())) { await deps.bookWake(now() + 60_000); return; }
-    try { await runPass(); } finally { await releaseRun(); }
+    // One token per run: a run can only give back the lease it took itself.
+    const run = randomUUID();
+    if (!(await acquireRun(run))) { await deps.bookWake(now() + 60_000); return; }
+    try { await runPass(); } finally { await releaseRun(run); }
   }
 
   /** Count, compare with what each card last showed, push, remember, book the next wake-up. */
@@ -259,18 +261,25 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const previous: string[] | null = Array.isArray(memory.keys) ? memory.keys : null;
 
     // The stored orders came back empty although the last run saw some waiting: a read that lost the list would end every
-    // card with a false «nothing waits». Believe it only when a second read, minutes later, says the same.
+    // card with a false «nothing waits». Believe it only when a second read, minutes later, says the same. Meanwhile the
+    // run goes on with the orders it last saw, so a new conversation is still announced.
     const emptiedAt = Number(memory.emptyOrdersAtMs) || 0;
-    if (orders?.mirrorEmpty && (previous || []).some((key) => key.startsWith('o:'))) {
+    let held = false;
+    if (queue.orders.length === 0 && orders?.mirrorEmpty && (previous || []).some((key) => key.startsWith('o:'))) {
       if (!emptiedAt || t - emptiedAt > 60 * 60_000) {
         await queueRef.set({ emptyOrdersAtMs: t }, { merge: true });
-        ordersDirty = true;
+        held = true;
         await deps.bookWake(t + 5 * 60_000);
-        return;
+      } else if (t - emptiedAt < EMPTY_ORDERS_CONFIRM_MS) {
+        held = true;
+        await deps.bookWake(emptiedAt + 5 * 60_000);
       }
-      if (t - emptiedAt < EMPTY_ORDERS_CONFIRM_MS) { ordersDirty = true; await deps.bookWake(emptiedAt + 5 * 60_000); return; }
     }
-    if (emptiedAt) await queueRef.set({ emptyOrdersAtMs: 0 }, { merge: true });
+    if (held) {
+      ordersDirty = true;
+      const last = Array.isArray(memory.lastOrders) ? memory.lastOrders : [];
+      queue = { ...queue, orders: last.map((x: any) => ({ key: String(x.key), sinceMs: Number(x.s) || 0 })), ordersToday: Number(memory.lastToday) || 0 };
+    } else if (emptiedAt) await queueRef.set({ emptyOrdersAtMs: 0 }, { merge: true });
 
     const fresh = newKeys(queue, previous, t, deps.graceMs, Number(memory.floorMs) || 0);
     const perform = async (send: ReturnType<typeof planLiveSends>[number]): Promise<boolean> => {
@@ -282,7 +291,13 @@ export function createAdminLive(deps: AdminLiveDeps) {
         else console.warn('[APNS LIVE] send failed:', result.reason);
         return Boolean(result.dead);
       }
-      if (send.kind === 'start') { await doc.ref.set({ lastStartAtMs: t }, { merge: true }); return false; }
+      if (send.kind === 'start') {
+        await doc.ref.set({ lastStartAtMs: t }, { merge: true });
+        // Also in memory: the re-plan below must not start the same phone again.
+        const started = records.find((r) => r.token === send.token);
+        if (started) started.lastStartAtMs = t;
+        return false;
+      }
       await doc.ref.set(send.endsToken ? { active: false, ended: true, lastPushAtMs: t } : { lastHash: send.hash, lastPushAtMs: t }, { merge: true });
       const record = records.find((r) => r.token === send.token)!;
       record.lastPushAtMs = t;
@@ -299,8 +314,11 @@ export function createAdminLive(deps: AdminLiveDeps) {
       await Promise.all(planLiveSends(rest, queue, fresh, t).filter((send) => send.kind === 'start').map(perform));
     }
     const memo = rememberedKeys(queue, t, deps.graceMs);
-    if (!previous || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)) {
-      await queueRef.set({ ...memo, updatedAtMs: t }, { merge: true });
+    if (!held) {
+      const lastOrders = queue.orders.slice(0, 300).map((w) => ({ key: w.key, s: w.sinceMs }));
+      const changed = !previous || memo.keys.join() !== previous.join() || memo.floorMs !== (Number(memory.floorMs) || 0)
+        || JSON.stringify(lastOrders) !== JSON.stringify(memory.lastOrders || []) || queue.ordersToday !== (Number(memory.lastToday) || 0);
+      if (changed) await queueRef.set({ ...memo, lastOrders, lastToday: queue.ordersToday, updatedAtMs: t }, { merge: true });
     }
     const wake = nextWakeAtMs(records.filter((r) => !dead.has(r.token)), queue, t, deps.graceMs);
     if (wake) await deps.bookWake(wake);

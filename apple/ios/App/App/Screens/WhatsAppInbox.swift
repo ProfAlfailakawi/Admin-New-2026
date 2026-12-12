@@ -11,15 +11,14 @@ final class WhatsAppData: ObservableObject {
     static let shared = WhatsAppData()
     let list = KitResource<WAConversations>()
     private var native: AdminNative { AdminNative.shared }
+    /// `.loaded(value, stale:, savedAt:)`: the second value is true while the reading is the saved copy.
+    private var listIsStale: Bool { if case .loaded(_, true, _) = list.state { return true }; return false }
 
     func loadList(force: Bool = false) async {
         await list.load(key: "wa-conversations", store: native.store, force: force) { [native] in
             try await native.api.get("/api/whatsapp/conversations", query: ["limit": "100"])
         }
-        // Only a reading that just came from the server may move the card: a saved copy (offline, failed load) would write an old count over the server's newer one.
-        if case .loaded(let value, false, _) = list.state {
-            let all = value.conversations
-            AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all), onCard: WALogic.cardSupportCount(all))
-        }
+        // As AdminNative.refresh does for the orders: only a reading that just came from the server may move the card. A saved copy (offline, failed load) would write an old count over the server's newer one.
+        if let all = list.value?.conversations, !listIsStale { AdminCompanion.shared.updateInbox(needsSupport: WALogic.needsSupportCount(all), onCard: WALogic.cardSupportCount(all)) }
     }
 }

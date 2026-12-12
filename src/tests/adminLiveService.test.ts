@@ -313,8 +313,9 @@ describe('what the final review found', () => {
     w.live.touchOrders();
     w.clock.now += 1_000;
     await w.live.dispatch();
-    expect(w.sent.length).toBe(before);
-    expect(w.wakes.at(-1)).toBeGreaterThanOrEqual(w.clock.now + 5 * 60_000);
+    expect(w.sent.slice(before).some((x) => x.aps.event === 'end')).toBe(false);
+    expect(w.sent.at(-1)!.aps['content-state']).toMatchObject({ pending: 1 });
+    expect(w.wakes.some((at) => at >= w.clock.now + 5 * 60_000)).toBe(true);
     // The list comes back: nothing was lost, the doubt is forgotten.
     w.loadMirror(null);
     w.live.touchOrders();
@@ -359,12 +360,15 @@ describe('what the final review found', () => {
   });
 
   it('the card routes count a caller by its phone, else its sign-in, never by address', () => {
-    expect(liveRateKey({ body: { deviceId: 'device-0000000001' }, headers: {} })).toBe('d:device-0000000001');
+    const keyed = liveRateKey({ body: { deviceId: 'device-0000000001', deviceKey: KEY }, headers: {} });
+    expect(keyed).toMatch(/^d:[0-9a-f]{24}$/);
+    expect(liveRateKey({ body: { deviceId: 'device-0000000001', deviceKey: 'b'.repeat(64) }, headers: {} })).not.toBe(keyed);
     const a = liveRateKey({ body: { deviceId: 'x' }, headers: { authorization: 'Bearer one' } });
     expect(a).toMatch(/^t:[0-9a-f]{24}$/);
     expect(liveRateKey({ body: {}, headers: { authorization: 'Bearer two' } })).not.toBe(a);
     expect(liveRateKey({ body: {}, headers: {} })).toBe('anonymous');
     expect(a).not.toContain('one');
+    expect(keyed).not.toContain(KEY.slice(0, 24));
   });
 });
 
@@ -373,11 +377,12 @@ describe('what the code and the setup must agree on', () => {
 
   it('every card route passes the limiter, and a saved inbox never moves the card', () => {
     const server = read('../../server.ts');
-    expect(server).toMatch(/app\.post\(path, liveLimiter, async/);
+    expect(server).toMatch(/app\.post\(path, liveGlobalLimiter, liveLimiter, async/);
+    expect(server).not.toMatch(/\/api\/admin-live\/(events|heartbeat)[^\n]*Limiter/);
     expect(server).toMatch(/keyGenerator: \(req: any\) => liveRateKey\(req\)/);
     const inbox = read('../../apple/ios/App/App/Screens/WhatsAppInbox.swift');
-    expect(inbox).toMatch(/if case \.loaded\(let value, false, _\) = list\.state \{\s*let all = value\.conversations\s*AdminCompanion\.shared\.updateInbox/);
-    expect(inbox).not.toMatch(/if let all = list\.value/);
+    expect(inbox).toMatch(/private var listIsStale: Bool \{ if case \.loaded\(_, true, _\) = list\.state/);
+    expect(inbox).toMatch(/if let all = list\.value\?\.conversations, !listIsStale \{ AdminCompanion\.shared\.updateInbox/);
   });
 
   it('the names the server books and trusts are the ones the setup script creates', () => {
@@ -408,5 +413,51 @@ describe('what the code and the setup must agree on', () => {
     for (const piece of ['AdminLockScreen(', 'AdminSmall(', 'DynamicIslandExpandedRegion(.bottom)', 'compactTrailing', 'minimal:']) expect(widget).toContain(piece);
     // The counts and the oldest wait are never hidden behind privacy, and the day's number is.
     expect(widget).toMatch(/طلبات اليوم[\s\S]{0,200}\.privacySensitive\(\)/);
+  });
+});
+
+describe('review follow-ups', () => {
+  const PHONE_B = { deviceId: 'device-0000000002', deviceKey: 'c'.repeat(64) };
+  const START_B = '3'.repeat(64);
+  const CARD_B = '4'.repeat(64);
+
+  it('a dead card on one phone never starts a second card on the phone that was just started', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.enroll(ADMIN, PHONE_B);
+    await w.live.registerStart({ ...PHONE, token: START });
+    await w.live.registerStart({ ...PHONE_B, token: START_B });
+    await w.live.registerCard({ ...PHONE_B, token: CARD_B, activityId: 'B' });
+    w.replies.set(CARD_B, { sent: false, dead: true, reason: 'APNS_410 Unregistered' });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    const starts = w.sent.filter((s) => s.aps.event === 'start').map((s) => s.token);
+    // Phone A (no card) is started once, in the first plan; phone B's dead card then lets B start too: one each, never two for A.
+    expect(starts.filter((t) => t === START)).toHaveLength(1);
+    expect(starts.filter((t) => t === START_B)).toHaveLength(1);
+  });
+
+  it('while an empty read is doubted, a new conversation is still announced and the orders keep their last count', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerStart({ ...PHONE, token: START });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    w.loadMirror([]);
+    w.live.touchOrders();
+    w.db.table('whatsappConversations').set('c1', { status: 'needs_support', supportRequestedAt: new Date(w.clock.now).toISOString() });
+    await w.live.dispatch();
+    expect(w.sent.at(-1)).toMatchObject({ token: CARD, aps: { event: 'update', 'content-state': { pending: 1, support: 1 } } });
+  });
+
+  it('a run only gives back the lease it took', async () => {
+    const w = world();
+    await w.live.enroll(ADMIN, PHONE);
+    await w.live.registerCard({ ...PHONE, token: CARD, activityId: 'A' });
+    // Another run holds the lease; this one finds it held and must leave it alone.
+    w.db.table('adminLive').set('lease', { owner: 'other-run', untilMs: w.clock.now + 30_000 });
+    await w.live.dispatch();
+    expect(w.db.table('adminLive').get('lease')).toMatchObject({ owner: 'other-run', untilMs: w.clock.now + 30_000 });
   });
 });
