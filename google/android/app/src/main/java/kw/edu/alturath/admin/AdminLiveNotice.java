@@ -2,6 +2,7 @@ package kw.edu.alturath.admin;
 
 import android.Manifest;
 import android.app.PendingIntent;
+import android.app.Notification;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
@@ -212,11 +213,20 @@ final class AdminLiveNotice {
         }
     }
 
+    private static Notification publicVersion(Context context) {
+        return new NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setContentTitle("إدارة التراث")
+            .setContentText("لديك تحديث")
+            .build();
+    }
+
     private static void showClear(Context context) {
         if (!allowed(context)) return;
         post(context, builder(context, CHANNEL, "/").setContentTitle(AdminLiveLogic.TITLE_CLEAR)
             .setOnlyAlertOnce(true).setAutoCancel(true).setTimeoutAfter(5 * 60 * 1000L)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC));
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(context)));
     }
 
     private static void show(Context context, String role, int pending, int support, JSONObject state, boolean alert) {
@@ -232,8 +242,7 @@ final class AdminLiveNotice {
             .setColor(level >= 2 ? 0xFFA2433D : level == 1 ? 0xFFE7A820 : 0xFF1F6B4F)
             .setOnlyAlertOnce(!alert)
             .setOngoing(true)
-            // The same on the lock screen without the day's number.
-            .setPublicVersion(builder(context, channel, "/").setContentTitle(title).setContentText(line).build())
+            .setPublicVersion(publicVersion(context))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             // Android 16 Live Updates where the system grants it; an ordinary ongoing notification elsewhere.
             .setRequestPromotedOngoing(true);
