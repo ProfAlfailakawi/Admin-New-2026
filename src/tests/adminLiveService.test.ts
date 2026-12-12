@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAdminLive, createLiveAdmission, liveRateKey, type ApnsResult } from '../lib/adminLiveService';
+import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified, type ApnsResult } from '../lib/adminLiveService';
 import { assignedToAnother, claimRelease } from '../lib/waClaim';
 import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/liveTrigger';
 
@@ -379,7 +379,7 @@ describe('what the code and the setup must agree on', () => {
     const server = read('../../server.ts');
     expect(server).toMatch(/app\.post\(path, liveLimiter, async/);
     expect(server).not.toMatch(/\/api\/admin-live\/(events|heartbeat)[^\n]*Limiter/);
-    expect(server).toMatch(/const key = liveRateKey\(req\);/);
+    expect(server).toMatch(/const liveLimiter = liveAdmissionMiddleware\(liveAdmission\);/);
     const inbox = read('../../apple/ios/App/App/Screens/WhatsAppInbox.swift');
     expect(inbox).toMatch(/private var listIsStale: Bool \{ if case \.loaded\(_, true, _\) = list\.state/);
     expect(inbox).toMatch(/if let all = list\.value\?\.conversations, !listIsStale \{ AdminCompanion\.shared\.updateInbox/);
@@ -500,5 +500,40 @@ describe('the admission of card-route calls', () => {
     w.clock.now += 1_000;
     await w.live.dispatch();
     expect(w.sent.length).toBe(before);
+  });
+});
+
+describe('who becomes known to the limiter', () => {
+  const call = (mw: any, body: any, verify: boolean, status = 200) => {
+    const handlers: Array<() => void> = [];
+    const res: any = { statusCode: status, locals: {}, on: (_e: string, f: () => void) => void handlers.push(f), status(c: number) { this.statusCode = c; return this; }, json() { return this; } };
+    let passed = false;
+    mw({ body, headers: {} }, res, () => { passed = true; });
+    if (passed) { if (verify) markLiveVerified(res); handlers.forEach((f) => f()); }
+    return passed;
+  };
+  const body = (n: number) => ({ deviceId: `forged-device-${String(n).padStart(6, '0')}`, deviceKey: 'f'.repeat(64) });
+
+  it('the routes that answer 200 to anyone never make a key known; a verified call does, and survives a flood', () => {
+    const gate = createLiveAdmission({ perKey: 5, newKeys: 20, maxKnown: 10 });
+    const mw = liveAdmissionMiddleware(gate);
+    const owner = { deviceId: 'owner-device-0000001', deviceKey: 'a'.repeat(64) };
+    expect(call(mw, owner, true)).toBe(true);
+    // A flood of forged keys on unenroll / unregister / start-token/remove (200, nothing proven): none becomes known.
+    for (let i = 0; i < 200; i += 1) call(mw, body(i), false);
+    // Still new for the cap, so the cap is full for strangers...
+    expect(call(mw, body(9999), false)).toBe(false);
+    // ...but the owner's key stays known and passes.
+    expect(call(mw, owner, true)).toBe(true);
+    expect(call(mw, owner, true)).toBe(true);
+  });
+
+  it('the three unconditional routes in server.ts never mark a call verified', () => {
+    const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
+    for (const route of ['unenroll', 'unregister', 'start-token/remove']) {
+      const line = server.split('\n').find((l) => l.includes(`liveRoute("/api/admin-live/${route}"`))!;
+      expect(line).toBeTruthy();
+      expect(line).not.toContain('markLiveVerified');
+    }
   });
 });

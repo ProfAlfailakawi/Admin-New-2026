@@ -1,5 +1,5 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
-import { createAdminLive, createLiveAdmission, liveRateKey } from './src/lib/adminLiveService.ts';
+import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified } from './src/lib/adminLiveService.ts';
 import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
 import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
 import { OAuth2Client } from 'google-auth-library';
@@ -8908,12 +8908,7 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
   // also share a cap on how many new ones a window admits, so a flood of invented ids cannot lock out an enrolled phone.
   // Only routes made with liveRoute pass here: the Eventarc and Cloud Tasks routes (/events, /heartbeat) do not.
   const liveAdmission = createLiveAdmission();
-  const liveLimiter = (req: any, res: any, next: () => void) => {
-    const key = liveRateKey(req);
-    if (!liveAdmission.admit(key)) return res.status(429).json({ error: "slow down" });
-    res.on("finish", () => { if (res.statusCode < 400) liveAdmission.confirm(key); });
-    return next();
-  };
+  const liveLimiter = liveAdmissionMiddleware(liveAdmission);
   const liveRoute = (path: string, handle: (req: any, res: any) => Promise<unknown>) =>
     app.post(path, liveLimiter, async (req, res) => {
       res.setHeader("Cache-Control", "no-store");
@@ -8934,6 +8929,7 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     const who = await liveIdentity(req);
     if (!who) return res.status(403).json({ error: "recipient not allowed" });
     if (!(await adminLive.legacyReport(who, req.body))) return res.status(400).json({ error: "invalid" });
+    markLiveVerified(res);
     return res.json({ success: true });
   });
   // A signed-in person enrols their phone: from then on its native code registers tokens without the page.
@@ -8941,21 +8937,24 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     const who = await liveIdentity(req);
     if (!who) return res.status(403).json({ error: "recipient not allowed" });
     if (!(await adminLive.enroll(who, req.body))) return res.status(400).json({ error: "invalid" });
+    markLiveVerified(res);
     return res.json({ success: true });
   });
   liveRoute("/api/admin-live/unenroll", async (req, res) => { await adminLive.unenroll(req.body); res.json({ success: true }); });
-  liveRoute("/api/admin-live/register", async (req, res) => { res.status(await adminLive.registerCard(req.body)).json({}); });
+  liveRoute("/api/admin-live/register", async (req, res) => { const code = await adminLive.registerCard(req.body); if (code === 200) markLiveVerified(res); res.status(code).json({}); });
   liveRoute("/api/admin-live/unregister", async (req, res) => { await adminLive.unregisterCard(req.body); res.json({ success: true }); });
-  liveRoute("/api/admin-live/start-token", async (req, res) => { res.status(await adminLive.registerStart(req.body)).json({}); });
+  liveRoute("/api/admin-live/start-token", async (req, res) => { const code = await adminLive.registerStart(req.body); if (code === 200) markLiveVerified(res); res.status(code).json({}); });
   liveRoute("/api/admin-live/start-token/remove", async (req, res) => { await adminLive.removeStart(req.body); res.json({ success: true }); });
   liveRoute("/api/admin-live/claim", async (req, res) => {
     const outcome = await adminLive.claim(req.body);
     if (outcome.claimed) await runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after claim:", error?.message || error));
+    if (outcome.status === 200) markLiveVerified(res);
     res.status(outcome.status).json({ claimed: outcome.claimed });
   });
   liveRoute("/api/admin-live/state", async (req, res) => {
     const reading = await adminLive.stateFor(req.body);
     if (!reading) return res.status(403).json({ error: "not enrolled" });
+    markLiveVerified(res);
     return res.json(reading);
   });
   // Eventarc (every write to the stored orders and to a WhatsApp conversation) and Cloud Tasks (the next moment a

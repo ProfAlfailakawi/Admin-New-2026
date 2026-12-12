@@ -90,6 +90,23 @@ export function createLiveAdmission(options: { now?: () => number; perKey?: numb
   };
 }
 
+/**
+ * The middleware of the card routes. A key becomes «known» only when a handler proved the credential and said so with
+ * `markLiveVerified(res)`: routes that answer 200 to anyone (unenroll, unregister, start-token/remove) never do.
+ */
+export function liveAdmissionMiddleware(admission: ReturnType<typeof createLiveAdmission>) {
+  return (req: any, res: any, next: () => void) => {
+    const key = liveRateKey(req);
+    if (!admission.admit(key)) return res.status(429).json({ error: 'slow down' });
+    res.on('finish', () => { if (res.statusCode < 400 && res.locals?.liveVerified === true) admission.confirm(key); });
+    return next();
+  };
+}
+export function markLiveVerified(res: any) {
+  res.locals = res.locals || {};
+  res.locals.liveVerified = true;
+}
+
 export function liveRateKey(req: { body?: any; headers?: Record<string, unknown> }): string {
   const credentials = readCredentials(req.body);
   // The id and the key together: an id invented by a caller is a new bucket only for the one global cap below.
