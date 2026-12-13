@@ -4,7 +4,7 @@ import { buildApnsAdminPayload, buildSmartAlertFcmData, sanitizeAdminPushText } 
 
 const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
 
-// Everything a push must never show: a name, a phone, a customer's words, an amount, sales/profit, an id.
+// Sensitive values stay hidden except the id and amount on owner-requested pending invoice reminders.
 const SENSITIVE = ['محمد العتيبي', '96551234567', 'أبغى أغيّر عنواني', '12.500', '1250.750', '387.250', 'INV-90017', 'ORD-5521', 'a@b.com'];
 
 const originals: Record<string, { title: string; body: string }> = {
@@ -13,9 +13,9 @@ const originals: Record<string, { title: string; body: string }> = {
   payment_failed: { title: '❌ فشل دفع طلب', body: 'فشل دفع الطلب ORD-5521 — القيمة 12.500 د.ك' },
   invoice_payment_failed: { title: '❌ فشلت عملية الدفع', body: 'فشلت عملية الدفع للفاتورة INV-90017 12.500 د.ك' },
   payment_pending_immediate: { title: '⏳ طلب لم يدفع', body: 'الطلب ORD-5521 لم يتم دفعه بعد دقيقتين — القيمة 12.500 د.ك' },
-  invoice_pending_immediate: { title: '⏳ فاتورة لم تُدفع', body: 'الفاتورة INV-90017 لم يتم دفعها — 12.500 د.ك' },
+  invoice_pending_immediate: { title: '⏳ فاتورة لم تُدفع', body: 'الفاتورة INV-90017 لم يتم دفعها بعد 10 دقيقة — القيمة 12.500 د.ك' },
   payment_pending_10min: { title: '⏳ طلب لم يُدفع بعد', body: 'الطلب ORD-5521 صار له 30 دقيقة بدون دفع — القيمة 12.500 د.ك' },
-  invoice_pending_10min: { title: '⏳ فاتورة لم تُدفع', body: 'الفاتورة INV-90017 لم تُدفع بعد 30 دقيقة 12.500 د.ك' },
+  invoice_pending_10min: { title: '⏳ فاتورة لم تُدفع بعد 30 دقيقة', body: 'الفاتورة INV-90017 لم تُدفع بعد 30 دقيقة — القيمة 12.500 د.ك' },
   qatia_completed: { title: '✅ اكتملت القطية', body: 'اكتملت القطية للطلب ORD-5521 — 12.500 د.ك' },
   whatsapp_support: { title: 'عميل يطلب دعم واتساب', body: 'محمد العتيبي: أبغى أغيّر عنواني 96551234567 a@b.com' },
   daily_summary: { title: '🌙 ملخص اليوم', body: 'الطلبات: 9 ✅ | المبيعات: 1250.750 د.ك | الربح: 387.250 د.ك' },
@@ -25,17 +25,27 @@ const originals: Record<string, { title: string; body: string }> = {
   general: { title: 'اختبار محمد العتيبي', body: 'ORD-5521 12.500' },
 };
 
-describe('admin push text carries words and counts only', () => {
+describe('admin push text carries words and counts, with invoice details on pending invoice reminders', () => {
   for (const [type, original] of Object.entries(originals)) {
-    it(`${type}: none of the sensitive inputs survive`, () => {
+    it(`${type}: applies its visible-text policy`, () => {
       const out = sanitizeAdminPushText(type, original);
-      for (const s of SENSITIVE) {
-        expect(out.title).not.toContain(s);
-        expect(out.body).not.toContain(s);
+      if (type === 'invoice_pending_immediate' || type === 'invoice_pending_10min') {
+        expect(out).toEqual(original);
+        expect(out.body).toContain('INV-90017');
+        expect(out.body).toContain('12.500');
+        for (const s of ['محمد العتيبي', '96551234567', 'أبغى أغيّر عنواني', '1250.750', '387.250', 'ORD-5521', 'a@b.com']) {
+          expect(out.title).not.toContain(s);
+          expect(out.body).not.toContain(s);
+        }
+      } else {
+        for (const s of SENSITIVE) {
+          expect(out.title).not.toContain(s);
+          expect(out.body).not.toContain(s);
+        }
+        expect(/\d+\.\d{3}/.test(out.title + out.body)).toBe(false);
       }
       expect(out.title.length).toBeGreaterThan(0);
       expect(out.body.length).toBeGreaterThan(0);
-      expect(/\d+\.\d{3}/.test(out.title + out.body)).toBe(false);
     });
     it(`${type}: idempotent`, () => {
       const once = sanitizeAdminPushText(type, original);

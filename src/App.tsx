@@ -62,6 +62,7 @@ import { heritageMotion } from './lib/heritageMotion';
 import { TabBar } from 'glisse';
 import { cn, normalizeArabic, formatKuwaitiDateOnly } from './lib/utils';
 import { nativeRecordQuery } from './lib/nativeRecordQuery';
+import { onNativePushOpened } from './native-push';
 const Dashboard = React.lazy(() => import('./components/Dashboard'));
 const SystemPulseOrb = React.lazy(() => import('./components/SystemPulseOrb'));
 import LogoEngine from './components/ui/LogoEngine';
@@ -528,8 +529,9 @@ const getInitialPushDeepLink = () => {
     return payload;
   }
 
+  const invoiceId = params.get('invoice');
   const targetId =
-    params.get('invoice') ||
+    invoiceId ||
     params.get('order') ||
     params.get('tracked_order') ||
     params.get('requested_order_id') ||
@@ -541,6 +543,7 @@ const getInitialPushDeepLink = () => {
       search: String(targetId),
       source: path === '/track' ? 'track' : 'push',
       fullId: String(targetId),
+      openInvoice: path === '/' && Boolean(invoiceId),
       pushNotificationDeepLinkHandled: true
     };
 
@@ -1699,7 +1702,7 @@ const MainApp: React.FC = () => {
   // Removed ADMIN_PUSH_DEEPLINK_FORCE_REPORTS_EFFECT causing navigation lock
 
   // Handle push notification deep links:
-  // ORD + INV must both open ReportsPage invoices tab and search by full ID.
+  // Invoice alerts open the ledger at the exact expanded invoice; order links search by full ID.
   // Old /track?tracked_order=... links are also supported.
   useEffect(() => {
     // Demo only: public pages (/track, /success, ...) must stay on their own screen
@@ -1721,6 +1724,40 @@ const MainApp: React.FC = () => {
     setCurrentPage('invoices-list');
 
     window.history.replaceState({}, '', '/');
+  }, []);
+
+  // Capacitor opens the app when an APNs alert is tapped and forwards its data here.
+  // Route invoice alerts through the same exact-id path as the web service worker.
+  useEffect(() => {
+    let active = true;
+    let removeListener: (() => void) | null = null;
+    void onNativePushOpened((data: any) => {
+      try {
+        const rawUrl = String(data?.url || data?.click_action || '').trim();
+        if (!rawUrl) return;
+        const target = new URL(rawUrl, window.location.origin);
+        if (target.origin !== window.location.origin) return;
+        const invoiceId = target.searchParams.get('invoice');
+        if (!invoiceId) return;
+        setDeepLinkData({
+          tab: 'invoices',
+          search: invoiceId,
+          fullId: invoiceId,
+          openInvoice: true,
+          source: 'push',
+          pushNotificationDeepLinkHandled: true,
+          _t: Date.now(),
+        });
+        setCurrentPage('invoices-list');
+      } catch {}
+    }).then((remove) => {
+      if (active) removeListener = remove;
+      else remove();
+    });
+    return () => {
+      active = false;
+      removeListener?.();
+    };
   }, []);
 
   // Siri / Shortcuts / Spotlight «افتح الفاتورة رقم …» inside the Apple app: the native shell sends the
