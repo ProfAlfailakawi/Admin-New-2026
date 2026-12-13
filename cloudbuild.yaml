@@ -39,51 +39,114 @@ steps:
 
   # Stage a no-traffic revision under the stable admin-live-fcm tag. The
   # service keeps an explicit revision pin, so `gcloud run deploy` alone can
-  # succeed while leaving users on the old revision.
+  # succeed while leaving users on the old revision. Save the rollback target
+  # and tagged candidate details for the following Node and Cloud SDK steps.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     id: 'deploy-admin-api'
-    entrypoint: 'gcloud'
-    args:
-      - 'run'
-      - 'deploy'
-      - 'service'
-      - '--image=gcr.io/$PROJECT_ID/alturath-admin-api:$BUILD_ID'
-      - '--region=europe-west3'
-      - '--platform=managed'
-      - '--tag=admin-live-fcm'
-      - '--no-traffic'
-      - '--quiet'
-
-  # Check the tagged revision before moving production traffic. If the public
-  # health check fails after the move, restore the prior revision and stable tag.
-  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    id: 'verify-and-route-admin-api'
-    waitFor: ['deploy-admin-api']
     entrypoint: 'bash'
     args:
       - '-c'
       - |
         set -euo pipefail
-        STATE="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format=json)"
-        OLD_REVISION="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("revisionName", "") for x in d.get("status", {}).get("traffic", []) if x.get("percent") == 100), ""))')"
-        CANDIDATE="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("revisionName", "") for x in d.get("status", {}).get("traffic", []) if x.get("tag") == "admin-live-fcm"), ""))')"
-        CANDIDATE_URL="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("url", "") for x in d.get("status", {}).get("traffic", []) if x.get("tag") == "admin-live-fcm"), ""))')"
-        if [ -z "$$OLD_REVISION" ] || [ -z "$$CANDIDATE" ] || [ -z "$$CANDIDATE_URL" ]; then
-          echo 'Missing prior traffic revision or tagged candidate.' >&2
+        OLD_REVISION="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format='value(status.traffic[2].revisionName)')"
+        if [ -z "$$OLD_REVISION" ]; then
+          echo 'Could not identify the 100% production revision to preserve for rollback.' >&2
           exit 1
         fi
-        if ! curl -fsS --max-time 30 "$$CANDIDATE_URL/api/health" -o /dev/null; then
+        gcloud run deploy service --project="$PROJECT_ID" --image="gcr.io/$PROJECT_ID/alturath-admin-api:$BUILD_ID" --region=europe-west3 --platform=managed --tag=admin-live-fcm --no-traffic --quiet
+        CANDIDATE="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format='value(status.latestCreatedRevisionName)')"
+        BASE_URL="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format='value(status.address.url)')"
+        if [ -z "$$CANDIDATE" ] || [ -z "$$BASE_URL" ]; then
+          echo 'Could not identify the newly deployed candidate revision.' >&2
+          exit 1
+        fi
+        printf '%s\n' "$$OLD_REVISION" > /workspace/admin-old-revision
+        printf '%s\n' "$$CANDIDATE" > /workspace/admin-candidate-revision
+        printf '%s\n' "https://admin-live-fcm---$${BASE_URL#https://}" > /workspace/admin-candidate-url
+
+  # Node provides the HTTPS client because the Cloud SDK image has neither
+  # curl nor python3. A failed candidate check leaves production on the old
+  # revision; the route step below restores the stable tag and stops the build.
+  - name: 'node:20'
+    id: 'check-admin-api-candidate'
+    waitFor: ['deploy-admin-api']
+    allowFailure: true
+    entrypoint: 'node'
+    args:
+      - '-e'
+      - |
+        const fs = require('node:fs');
+        const url = fs.readFileSync('/workspace/admin-candidate-url', 'utf8').trim();
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        fetch(new URL('/api/health', url), { signal: controller.signal })
+          .then(async response => {
+            if (!response.ok) throw new Error(`Candidate health returned HTTP $${response.status}`);
+            fs.writeFileSync('/workspace/admin-candidate-health', 'ok');
+            console.log(`Candidate health passed (HTTP $${response.status}).`);
+          })
+          .catch(error => { console.error(error); process.exitCode = 1; })
+          .finally(() => clearTimeout(timeout));
+
+  # Only move traffic after the tagged candidate passes its health check.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'route-admin-api'
+    waitFor: ['check-admin-api-candidate']
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        OLD_REVISION="$$(cat /workspace/admin-old-revision)"
+        CANDIDATE="$$(cat /workspace/admin-candidate-revision)"
+        if [ ! -f /workspace/admin-candidate-health ]; then
           gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$OLD_REVISION" --quiet || true
           echo 'Candidate health check failed; production traffic remains on the prior revision.' >&2
           exit 1
         fi
-        gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --to-tags=admin-live-fcm=100 --quiet
-        if ! curl -fsS --max-time 30 'https://admin.alturathkw.shop/api/health' -o /dev/null; then
-          gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$OLD_REVISION" --to-revisions="$$OLD_REVISION=100" --quiet || true
-          echo 'Production health check failed; restored the prior revision.' >&2
-          exit 1
+        gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$CANDIDATE" --to-revisions="$$CANDIDATE=100" --quiet
+
+  # Check the canonical production domain after routing. Keep the result step
+  # non-fatal so the following Cloud SDK step can restore the previous revision.
+  - name: 'node:20'
+    id: 'check-admin-api-production'
+    waitFor: ['route-admin-api']
+    allowFailure: true
+    entrypoint: 'node'
+    args:
+      - '-e'
+      - |
+        const fs = require('node:fs');
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 30000);
+        fetch('https://admin.alturathkw.shop/api/health', { signal: controller.signal })
+          .then(async response => {
+            if (!response.ok) throw new Error(`Production health returned HTTP $${response.status}`);
+            fs.writeFileSync('/workspace/admin-production-health', 'ok');
+            console.log(`Production health passed (HTTP $${response.status}).`);
+          })
+          .catch(error => { console.error(error); process.exitCode = 1; })
+          .finally(() => clearTimeout(timeout));
+
+  # If the public health check failed, restore the prior traffic revision and
+  # tag before returning a failed Cloud Build result.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'rollback-admin-api-on-health-failure'
+    waitFor: ['check-admin-api-production']
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        if [ -f /workspace/admin-production-health ]; then
+          CANDIDATE="$$(cat /workspace/admin-candidate-revision)"
+          echo "Production is serving $$CANDIDATE after both health checks passed."
+          exit 0
         fi
-        echo "Production is serving $$CANDIDATE after both health checks passed."
+        OLD_REVISION="$$(cat /workspace/admin-old-revision)"
+        gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$OLD_REVISION" --to-revisions="$$OLD_REVISION=100" --quiet
+        echo "Production health check failed; restored $$OLD_REVISION." >&2
+        exit 1
 
   # ---------------------------------------------------------------------------
   # Safety net for the push alerts ("paid", "failed", "not paid after 10 / 30 minutes").
