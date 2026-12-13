@@ -154,6 +154,15 @@ describe('what is pushed', () => {
     expect(planLiveSends([rec({ kind: 'start', updatedAtMs: NOW - 48 * 3600 * 1000 })], q, fresh(q), NOW)).toHaveLength(1);
     expect(isLiveToken('zz')).toBe(false);
   });
+
+  it('an active Android FCM card remains eligible beyond the APNs activity-token window', () => {
+    const q = queue([12]);
+    const android = rec({ platform: 'android', kind: 'activity', updatedAtMs: NOW - 13 * 3600 * 1000, lastHash: 'old', lastPushAtMs: NOW - 30 * MIN });
+    const [send] = planLiveSends([android], q, new Set(), NOW);
+    expect(send).toMatchObject({ platform: 'android', kind: 'activity' });
+    expect(send.payload.aps.event).toBe('update');
+    expect(planLiveSends([{ ...android, updatedAtMs: NOW - 31 * 24 * 3600 * 1000 }], q, new Set(), NOW)).toEqual([]);
+  });
 });
 
 describe('the Swift side of the contract', () => {

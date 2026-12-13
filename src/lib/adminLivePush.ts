@@ -246,6 +246,8 @@ export function rememberedKeys(reading: QueueReading, nowMs: number, graceMs: nu
 
 export interface LiveTokenRecord {
   token: string;
+  /** APNs ActivityKit token or Android FCM registration token. */
+  platform?: 'ios' | 'android';
   kind: 'start' | 'activity';
   role: LiveRole;
   email: string;
@@ -260,7 +262,9 @@ export interface LiveTokenRecord {
 
 export interface LiveSend {
   token: string;
+  platform?: 'ios' | 'android';
   kind: 'start' | 'activity';
+  role: LiveRole;
   payload: { aps: Record<string, unknown> };
   priority: 5 | 10;
   hash: string;
@@ -318,7 +322,7 @@ export const deviceKeyOf = (r: LiveTokenRecord) => r.deviceId || `${r.email}|${r
 
 export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading, fresh: Set<string>, nowMs: number): LiveSend[] {
   const nowSeconds = Math.floor(nowMs / 1000);
-  const live = records.filter((r) => nowMs - r.updatedAtMs < (r.kind === 'start' ? START_TOKEN_MAX_AGE_MS : ACTIVITY_TOKEN_MAX_AGE_MS));
+  const live = records.filter((r) => nowMs - r.updatedAtMs < (r.platform === 'android' || r.kind === 'start' ? START_TOKEN_MAX_AGE_MS : ACTIVITY_TOKEN_MAX_AGE_MS));
   const running = new Set(live.filter((r) => r.kind === 'activity').map(deviceKeyOf));
   const started = new Set<string>();
   const conversationKeys = new Set(reading.conversations.map((w) => w.key));
@@ -331,13 +335,13 @@ export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading,
     if (r.kind === 'activity') {
       if (!state) {
         const clear = clearFor(r.role);
-        out.push({ token: r.token, kind: 'activity', payload: updatePayload('end', clear, nowSeconds), priority: 10, hash: contentHash(clear), endsToken: true });
+      out.push({ token: r.token, platform: r.platform || 'ios', kind: 'activity', role: r.role, payload: updatePayload('end', clear, nowSeconds), priority: 10, hash: contentHash(clear), endsToken: true });
         continue;
       }
       const hash = contentHash(state);
       const changed = hash !== r.lastHash;
       if (!changed && nowMs - (r.lastPushAtMs || 0) < HEARTBEAT_AFTER_MS) continue;
-      out.push({ token: r.token, kind: 'activity', payload: updatePayload('update', state, nowSeconds), priority: newWork.length ? 10 : 5, hash, endsToken: false });
+      out.push({ token: r.token, platform: r.platform || 'ios', kind: 'activity', role: r.role, payload: updatePayload('update', state, nowSeconds), priority: newWork.length ? 10 : 5, hash, endsToken: false });
     } else if (state && newWork.length) {
       const device = deviceKeyOf(r);
       if (running.has(device) || started.has(device) || nowMs - (r.lastStartAtMs || 0) < START_RETRY_AFTER_MS) continue;
@@ -348,7 +352,7 @@ export function planLiveSends(records: LiveTokenRecord[], reading: QueueReading,
       // Muted or quiet: the same words, never a sound, priority 5. The `alert` stays because it is unverified on a device that a push-to-start
       // without one is accepted; at worst this is a silent banner, never no card.
       const alert = startAlert(kind === 'bridge' ? 'bridge' : newWork.some((w) => conversationKeys.has(w.key)) ? 'conversation' : 'order');
-      out.push({ token: r.token, kind: 'start', payload: startPayload(r.role, state, alert, nowSeconds), priority: ring ? 10 : 5, hash: contentHash(state), endsToken: false });
+      out.push({ token: r.token, platform: r.platform || 'ios', kind: 'start', role: r.role, payload: startPayload(r.role, state, alert, nowSeconds), priority: ring ? 10 : 5, hash: contentHash(state), endsToken: false });
     }
   }
   return out;

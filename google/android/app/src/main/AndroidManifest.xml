@@ -49,8 +49,18 @@
             android:name=".AdminLiveJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".AdminLiveFcmService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <receiver
             android:name=".AdminLiveClaimReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".AdminLiveHideReceiver"
             android:exported="false" />
 
         <provider
@@ -68,4 +78,5 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 </manifest>

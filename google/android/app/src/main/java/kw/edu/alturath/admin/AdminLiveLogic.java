@@ -21,10 +21,19 @@ final class AdminLiveLogic {
         return total <= 10 ? total + " أشياء بانتظارك" : total + " شيئًا بانتظارك";
     }
 
+    static String headline(int total, String moment) {
+        return "bridge".equals(moment) ? "الرد الآلي متوقف" : headline(total);
+    }
+
     /** `support` below zero means a partner, who has no inbox. */
     static String line(int pending, int support) {
         String orders = "طلبات تنتظر الدفع: " + pending;
         return support < 0 ? orders : orders + "، محادثات تحتاج موظفًا: " + support;
+    }
+
+    static String line(int pending, int support, int others, String moment) {
+        String line = "bridge".equals(moment) ? "واتساب يحتاج إعادة ربط" : line(pending, support);
+        return others > 0 ? line + " · و" + others + " غيرها" : line;
     }
 
     /** 0 when the server sent no waiting time. */
