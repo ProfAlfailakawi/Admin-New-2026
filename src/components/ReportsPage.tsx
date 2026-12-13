@@ -165,6 +165,8 @@ interface ReportsPageProps {
   onEditInvoice?: (id: string) => void;
   deepLinkData?: {
     search?: string;
+    fullId?: string;
+    openInvoice?: boolean;
     exactId?: string;
     supplierId?: string;
     openModal?: boolean;
@@ -415,6 +417,9 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
     const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(
       null,
     );
+    const [pendingDeepLinkedInvoiceId, setPendingDeepLinkedInvoiceId] = useState<string | null>(() =>
+      deepLinkData?.openInvoice ? String(deepLinkData.fullId || deepLinkData.search || "").trim() || null : null,
+    );
     const [invoiceToDelete, setInvoiceToDelete] = useState<string | null>(null);
     const [isDeletingInvoice, setIsDeletingInvoice] = useState(false);
     const [deliveryManagerInvoice, setDeliveryManagerInvoice] = useState<Invoice | null>(null);
@@ -442,6 +447,22 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
     const activeInvoices = useMemo(() => unifiedInvoices.filter(
       (inv) => !isHiddenAsDeleted(inv) && !cancelledOrderInvoiceIds.has(inv.id),
     ), [unifiedInvoices, cancelledOrderInvoiceIds]);
+
+    useEffect(() => {
+      if (!deepLinkData?.openInvoice) return;
+      const target = String(deepLinkData.fullId || deepLinkData.search || "").trim();
+      if (target) setPendingDeepLinkedInvoiceId(target);
+    }, [deepLinkData?.openInvoice, deepLinkData?.fullId, deepLinkData?.search]);
+
+    useEffect(() => {
+      if (!pendingDeepLinkedInvoiceId) return;
+      const invoice = activeInvoices.find((item) => String(item.id) === pendingDeepLinkedInvoiceId);
+      if (!invoice) return;
+      setActiveTab("invoices");
+      setSearch(pendingDeepLinkedInvoiceId);
+      setExpandedInvoiceId(String(invoice.id));
+      setPendingDeepLinkedInvoiceId(null);
+    }, [activeInvoices, pendingDeepLinkedInvoiceId]);
 
     const minute = Math.floor(Date.now() / 60000);
     const filteredInvoices = useMemo(() => activeInvoices

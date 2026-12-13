@@ -1,9 +1,10 @@
 // Notification privacy: what a visible push (iPhone lock screen, web notification) may say.
 //
-// The owner's rule (Dec 12 2026): a regular push carries only words and counts. No customer
-// name, phone, message text, amount, sales or profit figure, order or invoice number. The
-// detail stays inside the dashboard: the push still carries `url`, `eventId`, `alertType` and
-// the notification tag (all unchanged), so a tap opens the right order, invoice or chat.
+// Most pushes carry only words and counts. Invoice payment reminders are an explicit owner-
+// requested exception (Dec 14 2026): show that invoice's id and amount so the unpaid payment
+// is identifiable. These reminders are built from invoice fields only; customer name, phone
+// and message text remain absent. The push still carries `url`, `eventId`, `alertType` and the
+// notification tag, so tapping a reminder opens the matching invoice in the admin ledger.
 //
 // This is applied at the two sending choke points in server.ts (the FCM data message and the
 // APNs alert), AFTER the event id, tag and TTL were computed from the original input. The
@@ -26,9 +27,9 @@ const BY_ALERT_TYPE: Record<string, PushText> = {
   payment_failed: FAILED,
   invoice_payment_failed: FAILED,
   payment_pending_immediate: { title: "⏳ طلب بانتظار الدفع", body: OPEN_PANEL },
-  invoice_pending_immediate: { title: "⏳ فاتورة بانتظار الدفع", body: OPEN_PANEL },
+  invoice_pending_immediate: { title: "⏳ فاتورة لم تُدفع", body: OPEN_PANEL },
   payment_pending_10min: { title: "⏳ طلب بانتظار الدفع منذ ٣٠ دقيقة", body: OPEN_PANEL },
-  invoice_pending_10min: { title: "⏳ فاتورة بانتظار الدفع منذ ٣٠ دقيقة", body: OPEN_PANEL },
+  invoice_pending_10min: { title: "⏳ فاتورة لم تُدفع بعد 30 دقيقة", body: OPEN_PANEL },
   qatia_completed: { title: "✅ اكتملت القطية", body: OPEN_PANEL },
   whatsapp_support: { title: "رسالة عميل تنتظر ردك", body: "افتح مركز الدعم." },
   daily_summary: { title: "ملخص اليوم جاهز", body: "افتح اللوحة لرؤية الأرقام." },
@@ -43,6 +44,12 @@ export function sanitizeAdminPushText(alertType: string, original?: Partial<Push
   const type = String(alertType || "general");
   const known = Object.prototype.hasOwnProperty.call(BY_ALERT_TYPE, type) ? BY_ALERT_TYPE[type] : null;
   if (!known) return { ...GENERIC };
+  if (type === "invoice_pending_immediate" || type === "invoice_pending_10min") {
+    return {
+      title: String(original?.title || known.title),
+      body: String(original?.body || known.body),
+    };
+  }
   if (type === "order_spike") {
     // A count is allowed. Only a bare 1-3 digit number next to «طلب» is read; anything else is dropped.
     const raw = String(original?.body || "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
