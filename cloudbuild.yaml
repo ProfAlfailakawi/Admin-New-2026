@@ -37,9 +37,11 @@ steps:
   - name: 'gcr.io/cloud-builders/docker'
     args: ['push', 'gcr.io/$PROJECT_ID/alturath-admin-api:$BUILD_ID']
 
-  # Only the image is replaced. Existing env vars, secrets, scaling and traffic
-  # settings on the service are preserved by Cloud Run.
+  # Stage a no-traffic revision under the stable admin-live-fcm tag. The
+  # service keeps an explicit revision pin, so `gcloud run deploy` alone can
+  # succeed while leaving users on the old revision.
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-admin-api'
     entrypoint: 'gcloud'
     args:
       - 'run'
@@ -48,7 +50,40 @@ steps:
       - '--image=gcr.io/$PROJECT_ID/alturath-admin-api:$BUILD_ID'
       - '--region=europe-west3'
       - '--platform=managed'
+      - '--tag=admin-live-fcm'
+      - '--no-traffic'
       - '--quiet'
+
+  # Check the tagged revision before moving production traffic. If the public
+  # health check fails after the move, restore the prior revision and stable tag.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'verify-and-route-admin-api'
+    waitFor: ['deploy-admin-api']
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        STATE="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format=json)"
+        OLD_REVISION="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("revisionName", "") for x in d.get("status", {}).get("traffic", []) if x.get("percent") == 100), ""))')"
+        CANDIDATE="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("revisionName", "") for x in d.get("status", {}).get("traffic", []) if x.get("tag") == "admin-live-fcm"), ""))')"
+        CANDIDATE_URL="$$(printf '%s' "$$STATE" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((x.get("url", "") for x in d.get("status", {}).get("traffic", []) if x.get("tag") == "admin-live-fcm"), ""))')"
+        if [ -z "$$OLD_REVISION" ] || [ -z "$$CANDIDATE" ] || [ -z "$$CANDIDATE_URL" ]; then
+          echo 'Missing prior traffic revision or tagged candidate.' >&2
+          exit 1
+        fi
+        if ! curl -fsS --max-time 30 "$$CANDIDATE_URL/api/health" -o /dev/null; then
+          gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$OLD_REVISION" --quiet || true
+          echo 'Candidate health check failed; production traffic remains on the prior revision.' >&2
+          exit 1
+        fi
+        gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --to-tags=admin-live-fcm=100 --quiet
+        if ! curl -fsS --max-time 30 'https://admin.alturathkw.shop/api/health' -o /dev/null; then
+          gcloud run services update-traffic service --project="$PROJECT_ID" --region=europe-west3 --update-tags="admin-live-fcm=$$OLD_REVISION" --to-revisions="$$OLD_REVISION=100" --quiet || true
+          echo 'Production health check failed; restored the prior revision.' >&2
+          exit 1
+        fi
+        echo "Production is serving $$CANDIDATE after both health checks passed."
 
   # ---------------------------------------------------------------------------
   # Safety net for the push alerts ("paid", "failed", "not paid after 10 / 30 minutes").
