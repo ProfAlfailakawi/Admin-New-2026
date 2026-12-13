@@ -1,5 +1,6 @@
 import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
 import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified } from './src/lib/adminLiveService.ts';
+import { adminLiveFcmData } from './src/lib/adminLiveFcm.ts';
 import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
 import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
 import { OAuth2Client } from 'google-auth-library';
@@ -8960,6 +8961,18 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     markLiveVerified(res);
     return res.json({ success: true });
   });
+  liveRoute("/api/admin-live/fcm-token", async (req, res) => {
+    const who = await liveIdentity(req);
+    if (!who) return res.status(401).json({ error: "sign in" });
+    if (!(await adminLive.registerFcmToken(who, req.body))) return res.status(400).json({ error: "invalid" });
+    markLiveVerified(res);
+    return res.json({ success: true });
+  });
+  liveRoute("/api/admin-live/fcm-dismiss", async (req, res) => {
+    if (!(await adminLive.dismissFcmCard(req.body))) return res.status(403).json({ error: "not enrolled" });
+    markLiveVerified(res);
+    return res.json({ success: true });
+  });
   // The person's switches (cards off, one sound muted, quiet hours) and one hidden event, from the phone's own key.
   liveRoute("/api/admin-live/prefs", async (req, res) => {
     const code = await adminLive.setPrefs(req.body);
@@ -9587,6 +9600,27 @@ function sendApnsLiveActivity(token: string, payload: unknown, priority: 5 | 10 
   });
 }
 
+/** Data-only FCM. Its fields are projected from the already-safe server state; Android renders immediately. */
+async function sendAdminLiveFcm(token: string, payload: unknown, priority: 5 | 10, role: "admin" | "partner") {
+  const data = adminLiveFcmData(payload, role);
+  if (!data) return { sent: false, dead: false, reason: "FCM_LIVE_PAYLOAD_INVALID" };
+  const expiresAtMs = Number(data.liveExpiresAt);
+  const ttl = Math.min(4 * 7 * 24 * 60 * 60 * 1000, expiresAtMs - Date.now());
+  if (!Number.isFinite(ttl) || ttl <= 0) return { sent: false, dead: true, reason: "FCM_LIVE_EXPIRED" };
+  try {
+    await admin.messaging().send({
+      token,
+      data,
+      android: { priority: priority === 10 ? "high" : "normal", ttl },
+    });
+    return { sent: true };
+  } catch (error: any) {
+    const code = String(error?.code || "");
+    const dead = code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token";
+    return { sent: false, dead, reason: `FCM_${code || "SEND_FAILED"}` };
+  }
+}
+
 const ADMIN_LIVE_TRIGGER_SA = String(process.env.LIVE_TRIGGER_SA || "admin-live-trigger@gen-lang-client-0200723670.iam.gserviceaccount.com");
 const ADMIN_LIVE_EVENTS_HOSTS = String(process.env.LIVE_EVENTS_HOSTS || "admin.alturathkw.shop|service-tmfwnd25wq-ey.a.run.app|service-119610604304.europe-west3.run.app");
 const ADMIN_LIVE_QUEUE = String(process.env.LIVE_HEARTBEAT_QUEUE || "projects/gen-lang-client-0200723670/locations/europe-west3/queues/admin-live-heartbeat");
@@ -9631,8 +9665,11 @@ async function bookAdminLiveWake(atMs: number) {
 const adminLive = createAdminLive({
   db: () => db,
   loadOrders: loadSiteOrdersForLive,
-  send: sendApnsLiveActivity,
-  canSend: () => Boolean(getApnsJwt()),
+  send: (token, payload, priority, platform = 'ios', role = 'admin') => platform === 'android'
+    ? sendAdminLiveFcm(token, payload, priority, role)
+    : sendApnsLiveActivity(token, payload, priority),
+  // Either delivery rail may be configured: Android FCM must work even when the APNs signing key is absent.
+  canSend: () => Boolean(admin.apps.length),
   allowedEmail: (email) => ALLOWED_PUSH_RECIPIENT_EMAILS.has(email),
   bookWake: bookAdminLiveWake,
   // Not `assignedTo` and not the status (src/lib/waClaim.ts); lastMessageAt stays the time of the last message.

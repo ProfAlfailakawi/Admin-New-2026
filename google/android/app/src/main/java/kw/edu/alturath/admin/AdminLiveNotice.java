@@ -17,6 +17,7 @@ import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import kw.edu.livekit.LiveCalmStore;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -28,9 +29,8 @@ import java.util.UUID;
 import org.json.JSONObject;
 
 /**
- * «ما ينتظر» as an ongoing notification. Android has no Live Activity and this app has no Firebase Cloud Messaging, so
- * the counts are read from the server when the app is opened or left and then about every 15 minutes by JobScheduler
- * (free; the system may delay it in Doze). Same counts and same rules as the iPhone card.
+ * «ما ينتظر» as an ongoing notification. FCM supplies server-authored starts and updates while the app is closed;
+ * JobScheduler remains the free periodic recovery path and may be delayed by Doze.
  */
 final class AdminLiveNotice {
 
@@ -125,38 +125,47 @@ final class AdminLiveNotice {
     }
 
     /** Blocking: call off the main thread. */
-    static synchronized void refresh(Context context) {
-        if (!signedIn(context)) return;
+    static synchronized boolean refresh(Context context) {
+        if (!signedIn(context)) return false;
         SharedPreferences p = prefs(context);
         schedule(context);
         try {
             JSONObject answer = post("/api/admin-live/state", body(device(context)));
-            if (!signedIn(context)) return;
-            if (answer == null) return;
+            if (!signedIn(context)) return false;
+            if (answer == null) return false;
             if (answer.optInt("status") == 403) {
                 // The server does not know this phone (yet, or any more): enrol again at the next opening.
                 NotificationManagerCompat.from(context).cancel(ID);
                 p.edit().remove("enrolledAt").remove("hash").remove("total").apply();
-                return;
+                return false;
             }
             JSONObject state = answer.optJSONObject("state");
-            if (state == null) return;
+            if (state == null) return false;
+            String moment = state.optString("moment", "queue");
+            boolean hasEvent = "bridge".equals(moment) || state.optInt("pending") + Math.max(0, state.optInt("support", -1)) > 0;
             String hash = answer.optString("hash");
             // Unchanged: leave it alone, also when the person swiped it away.
-            if (hash.equals(p.getString("hash", ""))) return;
+            if (hash.equals(p.getString("hash", ""))) return hasEvent;
             int pending = state.optInt("pending");
             int support = state.has("support") ? state.optInt("support") : -1;
             int total = pending + Math.max(0, support);
             int previous = p.getInt("total", 0);
-            p.edit().putString("hash", hash).putInt("total", total).apply();
-            if (total == 0) {
-                if (previous > 0) showClear(context);
-                return;
+            String previousHash = p.getString("hash", "");
+            boolean hadEvent = p.getBoolean("eventActive", false);
+            p.edit().putString("hash", hash).putInt("total", total).putBoolean("eventActive", hasEvent).apply();
+            if (!hasEvent) {
+                if (hadEvent || previous > 0) showClear(context);
+                return false;
             }
-            show(context, answer.optString("role"), pending, support, state, AdminLiveLogic.alerts(previous, total));
+            if (!new LiveCalmStore(context).isHidden(hash)) {
+                show(context, answer.optString("role"), pending, support, state, hash,
+                    AdminLiveLogic.alerts(previous, total) || ("bridge".equals(moment) && !hash.equals(previousHash)));
+            }
+            return true;
         } catch (Exception error) {
             // Offline or a bad answer: keep what is shown; the next run reads again.
             Log.w(TAG, "refresh failed: " + error);
+            return false;
         }
     }
 
@@ -200,7 +209,7 @@ final class AdminLiveNotice {
             .setName("جديد بانتظارك").build());
         Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + MainActivity.APP_LINK_HOST + path), context, MainActivity.class);
         return new NotificationCompat.Builder(context, channel)
-            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_admin_live)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
             .setCategory(NotificationCompat.CATEGORY_STATUS);
     }
@@ -215,7 +224,7 @@ final class AdminLiveNotice {
 
     private static Notification publicVersion(Context context) {
         return new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_admin_live)
             .setContentTitle("إدارة التراث")
             .setContentText("لديك تحديث")
             .build();
@@ -230,9 +239,15 @@ final class AdminLiveNotice {
     }
 
     private static void show(Context context, String role, int pending, int support, JSONObject state, boolean alert) {
+        show(context, role, pending, support, state, "", alert);
+    }
+
+    private static void show(Context context, String role, int pending, int support, JSONObject state, String eventKey, boolean alert) {
         if (!allowed(context)) return;
-        String title = AdminLiveLogic.headline(pending + Math.max(0, support));
-        String line = AdminLiveLogic.line(pending, support);
+        String moment = state.optString("moment", "queue");
+        int others = state.optInt("others", 0);
+        String title = AdminLiveLogic.headline(pending + Math.max(0, support), moment);
+        String line = AdminLiveLogic.line(pending, support, others, moment);
         String channel = alert ? ALERTS : CHANNEL;
         int level = state.optInt("level");
         long since = AdminLiveLogic.sinceMillis(state.optLong("since"));
@@ -245,15 +260,62 @@ final class AdminLiveNotice {
             .setTimeoutAfter(30 * 60 * 1000L)
             .setPublicVersion(publicVersion(context))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
-        // Administrative queue updates remain ordinary ongoing notifications.
-        // The system counts how long the oldest item has been waiting.
+        if (!eventKey.isEmpty()) {
+            Intent hide = new Intent(context, AdminLiveHideReceiver.class)
+                .putExtra(AdminLiveHideReceiver.KIND, state.optString("moment", "queue"))
+                .putExtra(AdminLiveHideReceiver.KEY, eventKey);
+            PendingIntent hidePending = PendingIntent.getBroadcast(context, 4303, hide,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            card.addAction(new NotificationCompat.Action.Builder(0, "إخفاء", hidePending).build());
+        }
+        // Administrative queue updates remain system-rendered ongoing notifications.
         if (since > 0) card.setWhen(since).setShowWhen(true).setUsesChronometer(true);
-        if (state.has("today")) card.setSubText("طلبات اليوم: " + state.optInt("today"));
         if (AdminLiveLogic.offersClaim(role, support, Build.VERSION.SDK_INT)) {
             PendingIntent claim = PendingIntent.getBroadcast(context, 1, new Intent(context, AdminLiveClaimReceiver.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             card.addAction(new NotificationCompat.Action.Builder(0, "استلمت المحادثة", claim).setAuthenticationRequired(true).build());
         }
+        if (Build.VERSION.SDK_INT >= 36 && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+            card.setRequestPromotedOngoing(true).setShortCriticalText("انتظار");
+        }
         post(context, card);
+    }
+
+    /** Render the server's data-only FCM state immediately; no network read is required in FirebaseMessagingService. */
+    static void showFcm(Context context, java.util.Map<String, String> data) {
+        if (!signedIn(context)) return;
+        AdminLiveFcmState parsed = AdminLiveFcmState.parse(data, System.currentTimeMillis());
+        if (parsed == null) return;
+        LiveCalmStore calm = new LiveCalmStore(context);
+        if (calm.isHidden(parsed.key)) return;
+        if ("end".equals(parsed.action)) { showClear(context); return; }
+        JSONObject state = new JSONObject();
+        try {
+            state.put("phase", parsed.phase);
+            state.put("pending", parsed.pending);
+            state.put("support", parsed.support);
+            state.put("level", parsed.level);
+            state.put("moment", parsed.kind);
+            state.put("others", parsed.others);
+            if (parsed.sinceSeconds > 0) state.put("since", parsed.sinceSeconds);
+        } catch (org.json.JSONException invalid) { return; }
+        show(context, parsed.role, parsed.pending, parsed.support, state, parsed.key, parsed.alert);
+    }
+
+    static void hideFcm(Context context, String kind, String key) {
+        if (kind == null || key == null || key.isEmpty()) return;
+        new LiveCalmStore(context).hide(kind, key);
+        NotificationManagerCompat.from(context).cancel(ID);
+        String[] credentials = device(context);
+        if (credentials.length != 2) return;
+        JSONObject body = new JSONObject();
+        try {
+            body.put("deviceId", credentials[0]).put("deviceKey", credentials[1])
+                .put("liveKind", kind).put("liveKey", key);
+        } catch (org.json.JSONException ignored) { return; }
+        new Thread(() -> {
+            try { post("/api/admin-live/fcm-dismiss", body); }
+            catch (Exception error) { Log.w(TAG, "dismiss FCM card: " + error); }
+        }).start();
     }
 }

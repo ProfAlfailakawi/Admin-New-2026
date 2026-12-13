@@ -12,6 +12,7 @@ import {
   bridgeFault, contentFor, contentHash, isLiveToken, liveRoleFor, LIVE_MOMENTS, mergeSiteOrders, newKeys, nextWakeAtMs, NO_PREFS, planLiveSends,
   readConversations, readSiteOrders, clearFor, rememberedKeys, type LiveMoment, type LivePrefs, type LiveRole, type LiveTokenRecord, type QueueReading,
 } from './adminLivePush';
+import { isAdminLiveFcmToken } from './adminLiveFcm';
 
 export const ENROLLMENT_MAX_AGE_MS = 30 * 24 * 3600 * 1000;
 const COLLECTION = 'apnsAdminLiveTokens';
@@ -26,7 +27,7 @@ export interface AdminLiveDeps {
   db: () => any;
   /** The stored mirror's orders, the newest `orders` documents and the mirror's authoritative-write time. */
   loadOrders: () => Promise<{ mirror: any[]; newest: any[]; cutoffMs: number }>;
-  send: (token: string, payload: unknown, priority: 5 | 10) => Promise<ApnsResult>;
+  send: (token: string, payload: unknown, priority: 5 | 10, platform?: 'ios' | 'android', role?: LiveRole) => Promise<ApnsResult>;
   /** Whether pushes can be sent at all (APNs configured). */
   canSend: () => boolean;
   allowedEmail: (email: string) => boolean;
@@ -191,9 +192,50 @@ export function createAdminLive(deps: AdminLiveDeps) {
     // Merged: the weekly enrolment must not wipe the person's switches or the events they hid. `moments` is only ever turned on
     // by a build that says it knows them (an older build's enrolment leaves a phone as it was).
     await col().doc(deviceDoc(credentials.deviceId)).set({
-      kind: 'device', active: true, keyHash: sha(credentials.deviceKey), email: identity.email, role: liveRoleFor(identity), updatedAtMs: now(),
+      kind: 'device', active: true, keyHash: sha(credentials.deviceKey), uid: identity.uid, email: identity.email, role: liveRoleFor(identity), updatedAtMs: now(),
       ...(body?.moments === '1' ? { moments: true } : {}),
     }, { merge: true });
+    return true;
+  }
+
+  /** Android token enrollment requires both the current allow-listed Firebase identity and this phone's device key. */
+  async function registerFcmToken(identity: { uid: string; email: string }, body: any): Promise<boolean> {
+    const token = body?.token;
+    const found = await device(body);
+    if (!found || !isAdminLiveFcmToken(token) || found.email !== identity.email) return false;
+    const deviceData = (await found.ref.get()).data() || {};
+    if (deviceData.uid && String(deviceData.uid) !== identity.uid) return false;
+    const ref = col().doc(tokenDoc(token));
+    const existing = (await ref.get()).data() || {};
+    if (existing.platform === 'ios' && existing.token === token) return false;
+    await ref.set({
+      token, kind: 'start', platform: 'android', role: found.role, email: found.email,
+      deviceId: found.deviceId, active: true, updatedAtMs: now(), lastStartAtMs: 0,
+      lastHash: '', lastPushAtMs: 0, ended: false, dead: false,
+    }, { merge: true });
+    for (const doc of await activeDocs()) {
+      if (doc.id !== ref.id && doc.data.platform === 'android' && doc.data.deviceId === found.deviceId) {
+        await doc.ref.set({ active: false }, { merge: true });
+      }
+    }
+    return true;
+  }
+
+  /** A notification swipe is local to this enrolled phone; the next genuinely new queue moment may start again. */
+  async function dismissFcmCard(body: any): Promise<boolean> {
+    const found = await device(body);
+    if (!found) return false;
+    const target = (await activeDocs()).find((doc) => doc.data.platform === 'android' && doc.data.deviceId === found.deviceId);
+    if (!target || !isAdminLiveFcmToken(target.data.token)) return false;
+    const at = now();
+    await target.ref.set({ kind: 'start', lastStartAtMs: at, lastPushAtMs: at, lastHash: '' }, { merge: true });
+    const kind = body?.liveKind;
+    const key = String(body?.liveKey || '');
+    if (kind === 'bridge' && /^[a-f0-9]{8,24}$/.test(key)) {
+      const stored = (await found.ref.get()).data() || {};
+      const patch = parsePrefsBody({ hide: `bridge:${key}` }, at, Array.isArray(stored.hidden) ? stored.hidden : []);
+      if (patch) await found.ref.set(patch, { merge: true });
+    }
     return true;
   }
 
@@ -358,11 +400,13 @@ export function createAdminLive(deps: AdminLiveDeps) {
     for (const doc of docs) if (doc.data.kind === 'device') prefsOf.set(doc.id, readPrefs(doc.data));
     for (const doc of docs) {
       const x = doc.data;
-      if ((x.kind !== 'start' && x.kind !== 'activity') || !isLiveToken(x.token) || (x.role !== 'admin' && x.role !== 'partner')) continue;
+      const platform = x.platform === 'android' ? 'android' : 'ios';
+      const validToken = platform === 'android' ? isAdminLiveFcmToken(x.token) : isLiveToken(x.token);
+      if ((x.kind !== 'start' && x.kind !== 'activity') || !validToken || (x.role !== 'admin' && x.role !== 'partner')) continue;
       if (!deps.allowedEmail(String(x.email || ''))) continue;
       byToken.set(x.token, doc);
       records.push({
-        token: x.token, kind: x.kind, role: x.role, email: String(x.email), deviceId: x.deviceId, updatedAtMs: Number(x.updatedAtMs) || 0,
+        token: x.token, platform, kind: x.kind, role: x.role, email: String(x.email), deviceId: x.deviceId, updatedAtMs: Number(x.updatedAtMs) || 0,
         lastHash: x.lastHash, lastPushAtMs: Number(x.lastPushAtMs) || 0, lastStartAtMs: Number(x.lastStartAtMs) || 0,
         // A token with no device (an older build's report) has no moments: it keeps the queue card it always had.
         prefs: (typeof x.deviceId === 'string' && prefsOf.get(deviceDoc(x.deviceId))) || NO_PREFS,
@@ -437,17 +481,22 @@ export function createAdminLive(deps: AdminLiveDeps) {
     const perform = async (send: ReturnType<typeof planLiveSends>[number]): Promise<boolean> => {
       const doc = byToken.get(send.token);
       if (!doc) return false;
-      const result = await deps.send(send.token, send.payload, send.priority);
+      const result = await deps.send(send.token, send.payload, send.priority, send.platform || 'ios', send.role);
       if (!result.sent) {
         if (result.dead) { await doc.ref.set({ active: false, dead: true }, { merge: true }); doc.data.active = false; }
         else console.warn('[APNS LIVE] send failed:', result.reason);
         return Boolean(result.dead);
       }
       if (send.kind === 'start') {
-        await doc.ref.set({ lastStartAtMs: t }, { merge: true });
+        await doc.ref.set(send.platform === 'android'
+          ? { kind: 'activity', lastStartAtMs: t, lastHash: send.hash, lastPushAtMs: t, updatedAtMs: t }
+          : { lastStartAtMs: t }, { merge: true });
         // Also in memory: the re-plan below must not start the same phone again.
         const started = records.find((r) => r.token === send.token);
-        if (started) started.lastStartAtMs = t;
+        if (started) {
+          started.lastStartAtMs = t;
+          if (send.platform === 'android') { started.kind = 'activity'; started.lastHash = send.hash; started.lastPushAtMs = t; }
+        }
         return false;
       }
       await doc.ref.set(send.endsToken ? { active: false, ended: true, lastPushAtMs: t } : { lastHash: send.hash, lastPushAtMs: t }, { merge: true });
@@ -513,5 +562,5 @@ export function createAdminLive(deps: AdminLiveDeps) {
     return { role: found.role, state, hash: contentHash(state) };
   }
 
-  return { enroll, setPrefs, unenroll, registerCard, unregisterCard, registerStart, removeStart, legacyReport, dispatch, claim, stateFor, touchOrders };
+  return { enroll, registerFcmToken, dismissFcmCard, setPrefs, unenroll, registerCard, unregisterCard, registerStart, removeStart, legacyReport, dispatch, claim, stateFor, touchOrders };
 }

@@ -8,7 +8,7 @@ import { liveTriggerAuth, spacedRunner, triggerClaimsAllowed } from '../lib/live
 function fakeDb() {
   const data = new Map<string, Map<string, any>>();
   const table = (name: string) => data.get(name) ?? data.set(name, new Map()).get(name)!;
-  const ref = (name: string, id: string) => ({
+  const ref = (name: string, id: string) => ({ id,
     get: async () => ({ exists: table(name).has(id), data: () => table(name).get(id) && { ...table(name).get(id) } }),
     set: async (value: any, options?: { merge?: boolean }) => void table(name).set(id, options?.merge ? { ...table(name).get(id), ...value } : { ...value }),
   });
@@ -33,7 +33,7 @@ const ADMIN = { uid: 'u', email: 'volcanokw@gmail.com' };
 function world(start = Date.UTC(2026, 11, 9, 12)) {
   const db = fakeDb();
   const clock = { now: start };
-  const sent: Array<{ token: string; aps: any; priority: number }> = [];
+  const sent: Array<{ token: string; aps: any; priority: number; platform?: string }> = [];
   const wakes: number[] = [];
   const orders: any[] = [];
   const replies = new Map<string, ApnsResult>();
@@ -43,7 +43,7 @@ function world(start = Date.UTC(2026, 11, 9, 12)) {
   const live = createAdminLive({
     db: () => db,
     loadOrders: async () => { if (broken) throw new Error('read failed'); return { mirror: mirrorOverride ?? orders, newest: [], cutoffMs: 0 }; },
-    send: async (token, payload: any, priority) => { sent.push({ token, aps: payload.aps, priority }); return replies.get(token) ?? { sent: true }; },
+    send: async (token, payload: any, priority, platform) => { sent.push({ token, aps: payload.aps, priority, platform }); return replies.get(token) ?? { sent: true }; },
     canSend: () => true,
     bridgeNeedsLink: async () => { if (bridge.down === 'throw') throw new Error('status unreadable'); return bridge.down; },
     allowedEmail: (email) => email.endsWith('@gmail.com'),
@@ -69,6 +69,43 @@ describe('enrolment and tokens', () => {
     expect(doc(w, CARD)).toMatchObject({ kind: 'activity', role: 'admin', active: true });
     // Only the hash of the key is stored.
     expect(JSON.stringify([...w.db.table('apnsAdminLiveTokens').values()])).not.toContain(KEY);
+  });
+
+  it('registers an Android FCM token only to the enrolled allow-listed Firebase identity', async () => {
+    const w = world();
+    const fcm = 'F'.repeat(160);
+    expect(await w.live.registerFcmToken(ADMIN, { ...PHONE, token: fcm })).toBe(false);
+    await w.live.enroll(ADMIN, { ...PHONE, moments: '1' });
+    expect(await w.live.registerFcmToken({ uid: 'other', email: ADMIN.email }, { ...PHONE, token: fcm })).toBe(false);
+    expect(await w.live.registerFcmToken(ADMIN, { ...PHONE, deviceKey: 'b'.repeat(64), token: fcm })).toBe(false);
+    expect(await w.live.registerFcmToken(ADMIN, { ...PHONE, token: fcm })).toBe(true);
+    expect(doc(w, fcm)).toMatchObject({ platform: 'android', kind: 'start', deviceId: PHONE.deviceId, active: true });
+    expect(await w.live.registerFcmToken(ADMIN, { ...PHONE, token: 'short' })).toBe(false);
+  });
+
+  it('starts, updates and ends one Android card with the same server state plan', async () => {
+    const w = world();
+    const fcm = 'F'.repeat(160);
+    await w.live.enroll(ADMIN, { ...PHONE, moments: '1' });
+    await w.live.registerFcmToken(ADMIN, { ...PHONE, token: fcm });
+    w.order('ORD-1', 11);
+    await w.live.dispatch();
+    expect(w.sent[0]).toMatchObject({ token: fcm, platform: 'android', aps: { event: 'start' } });
+    expect(doc(w, fcm)).toMatchObject({ kind: 'activity', platform: 'android' });
+
+    w.order('ORD-2', 11);
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(w.sent.some((item) => item.token === fcm && item.aps.event === 'update')).toBe(true);
+
+    w.orders.splice(0);
+    w.live.touchOrders();
+    await w.live.dispatch();
+    w.clock.now += 5 * 60_000;
+    w.live.touchOrders();
+    await w.live.dispatch();
+    expect(w.sent.some((item) => item.token === fcm && item.aps.event === 'end')).toBe(true);
+    expect(doc(w, fcm)).toMatchObject({ active: false, ended: true });
   });
 
   it('an enrolment left alone for a month stops working', async () => {

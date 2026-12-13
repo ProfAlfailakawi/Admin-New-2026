@@ -98,9 +98,7 @@ rollback. No new trigger, queue or scheduler is needed. Roll back by moving traf
   («محادثات تحتاج موظفًا»).
 
 ## Android
-An ongoing notification (Live Update on Android 16 where granted), read from `/api/admin-live/state` when the app is
-opened or left and then about every 15 minutes (JobScheduler). There is no Firebase Cloud Messaging, so nothing arrives
-the moment it happens while the app is closed.
+Admin Android now has a data-only FCM receiver behind authenticated device enrollment; it can render a queue event without opening the app, with `JobScheduler` as a delayed recovery path. The FCM server change must be deployed before the Android build. This does not claim FCM delivery while force-stopped, during Doze, or on a physical device has been verified. Android 16 may promote the ongoing notification to Live Update when the OS allows it; earlier versions show a normal ongoing notification. See `android/LIVE_ACTIVITY_ANDROID.md` for lock-screen text, privacy fields, CI requirements, and unverified device cases. Other app repositories retain their own Android implementation status.
 
 ## Rollback
 Revert the merge (or move traffic back to the previous revision); delete the three Eventarc triggers and the queue
