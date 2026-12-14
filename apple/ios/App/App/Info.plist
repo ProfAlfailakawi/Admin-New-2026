@@ -69,6 +69,7 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.dralfailakawi.alturath.admin.browsing</string>
+		<string>com.dralfailakawi.alturath.admin.watch.open</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

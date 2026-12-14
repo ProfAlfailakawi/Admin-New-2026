@@ -85,6 +85,49 @@
 		4E92470BBD48C5351C1FD4A5 /* LiveKitCalmState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2D897590C24EDD85FAE743 /* LiveKitCalmState.swift */; };
 		C46221B8DDE590C9CDAE396B /* LiveKitPatternViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 187B8BA3B60CEF551D60E362 /* LiveKitPatternViews.swift */; };
 		E889C26723C93F353D95B601 /* LiveKitPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AECFD857DF97C5D0CED22CF /* LiveKitPatterns.swift */; };
+		AD7A7C000000000000000202 /* AdminWatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000110 /* AdminWatchLink.swift */; };
+		AD7A7C000000000000000A21 /* AdminWatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A11 /* AdminWatchWire.swift */; };
+		AD7A7C000000000000000A22 /* AdminWatchText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A12 /* AdminWatchText.swift */; };
+		AD7A7C000000000000000A23 /* AdminWatchLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A13 /* AdminWatchLogic.swift */; };
+		AD7A7C000000000000000206 /* WatchStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000104 /* WatchStyle.swift */; };
+		AD7A7C000000000000000214 /* WatchSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000114 /* WatchSample.swift */; };
+		AD7A7C000000000000000207 /* AdminWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000105 /* AdminWatchApp.swift */; };
+		AD7A7C000000000000000209 /* AdminWatchViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000107 /* AdminWatchViews.swift */; };
+		AD7A7C000000000000000A52 /* AdminWatchInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A51 /* AdminWatchInbox.swift */; };
+		AD7A7C000000000000000A62 /* AdminWatchIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A61 /* AdminWatchIntent.swift */; };
+		AD7A7C00000000000000020A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000108 /* Assets.xcassets */; };
+		AD7A7C00000000000000020B /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000120 /* InfoPlist.strings */; };
+		AD7A7C000000000000000A31 /* AdminWatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A11 /* AdminWatchWire.swift */; };
+		AD7A7C000000000000000A32 /* AdminWatchText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A12 /* AdminWatchText.swift */; };
+		AD7A7C000000000000000A33 /* AdminWatchLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A13 /* AdminWatchLogic.swift */; };
+		AD7A7C00000000000000020F /* WatchStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000104 /* WatchStyle.swift */; };
+		AD7A7C000000000000000215 /* WatchSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000114 /* WatchSample.swift */; };
+		AD7A7C000000000000000210 /* AdminWatchWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C00000000000000010D /* AdminWatchWidgets.swift */; };
+		AD7A7C000000000000000211 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000120 /* InfoPlist.strings */; };
+		AD7A7C000000000000000212 /* AdminWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000111 /* AdminWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AD7A7C000000000000000213 /* AdminWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000112 /* AdminWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AD7A7C00000000000000090C /* WatchKitSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000901 /* WatchKitSnapshot.swift */; };
+		AD7A7C00000000000000090D /* WatchKitLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000907 /* WatchKitLink.swift */; };
+		AD7A7C00000000000000090E /* WatchKitSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000901 /* WatchKitSnapshot.swift */; };
+		AD7A7C00000000000000090F /* WatchKitStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000902 /* WatchKitStore.swift */; };
+		AD7A7C000000000000000910 /* WatchKitWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000903 /* WatchKitWords.swift */; };
+		AD7A7C000000000000000911 /* WatchKitFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000904 /* WatchKitFreshness.swift */; };
+		AD7A7C000000000000000912 /* WatchKitHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000905 /* WatchKitHaptics.swift */; };
+		AD7A7C000000000000000913 /* WatchKitHapticPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000906 /* WatchKitHapticPlayer.swift */; };
+		AD7A7C000000000000000914 /* WatchKitLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000907 /* WatchKitLink.swift */; };
+		AD7A7C000000000000000915 /* WatchKitPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000908 /* WatchKitPatterns.swift */; };
+		AD7A7C000000000000000916 /* WatchKitTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000909 /* WatchKitTheme.swift */; };
+		AD7A7C000000000000000917 /* WatchKitStateCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C00000000000000090A /* WatchKitStateCard.swift */; };
+		AD7A7C000000000000000918 /* WatchKitPatternViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C00000000000000090B /* WatchKitPatternViews.swift */; };
+		AD7A7C000000000000000919 /* WatchKitSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000901 /* WatchKitSnapshot.swift */; };
+		AD7A7C00000000000000091A /* WatchKitStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000902 /* WatchKitStore.swift */; };
+		AD7A7C00000000000000091B /* WatchKitWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000903 /* WatchKitWords.swift */; };
+		AD7A7C00000000000000091C /* WatchKitFreshness.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000904 /* WatchKitFreshness.swift */; };
+		AD7A7C00000000000000091D /* WatchKitPatterns.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000908 /* WatchKitPatterns.swift */; };
+		AD7A7C00000000000000091E /* WatchKitTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000909 /* WatchKitTheme.swift */; };
+		AD7A7C000000000000000990 /* WatchKitHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000905 /* WatchKitHaptics.swift */; };
+		AD7A7C000000000000000A41 /* AdminWatchWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A11 /* AdminWatchWire.swift */; };
+		AD7A7C000000000000000A72 /* AdminWatchBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD7A7C000000000000000A71 /* AdminWatchBuild.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -94,6 +137,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = 50EA6050133FB88F64B7E5DB;
 			remoteInfo = AdminWidgets;
+		};
+		AD7A7C000000000000000501 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD7A7C000000000000000401;
+			remoteInfo = AdminWatch;
+		};
+		AD7A7C000000000000000502 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AD7A7C000000000000000402;
+			remoteInfo = AdminWatchWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -105,6 +162,28 @@
 			dstSubfolderSpec = 13;
 			files = (
 				118F4E1EE2D00EBAEA19BDB9 /* AdminWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000301 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				AD7A7C000000000000000212 /* AdminWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000305 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AD7A7C000000000000000213 /* AdminWatchWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -180,6 +259,39 @@
 		EEA4F77FC85F845599677E5B /* LiveKitCelebrationViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCelebrationViews.swift; sourceTree = "<group>"; };
 		187B8BA3B60CEF551D60E362 /* LiveKitPatternViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatternViews.swift; sourceTree = "<group>"; };
 		9AECFD857DF97C5D0CED22CF /* LiveKitPatterns.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatterns.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A11 /* AdminWatchWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchWire.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A12 /* AdminWatchText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchText.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A13 /* AdminWatchLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchLogic.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000104 /* WatchStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStyle.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000114 /* WatchSample.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSample.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000105 /* AdminWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchApp.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000107 /* AdminWatchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchViews.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A51 /* AdminWatchInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchInbox.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A61 /* AdminWatchIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchIntent.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000108 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AD7A7C000000000000000109 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AD7A7C00000000000000010A /* AdminWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AdminWatch.entitlements; sourceTree = "<group>"; };
+		AD7A7C00000000000000010B /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AD7A7C00000000000000010C /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		AD7A7C00000000000000010D /* AdminWatchWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchWidgets.swift; sourceTree = "<group>"; };
+		AD7A7C00000000000000010E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AD7A7C00000000000000010F /* AdminWatchWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AdminWatchWidgets.entitlements; sourceTree = "<group>"; };
+		AD7A7C000000000000000110 /* AdminWatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchLink.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000111 /* AdminWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AdminWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD7A7C000000000000000112 /* AdminWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AdminWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AD7A7C000000000000000113 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		AD7A7C000000000000000901 /* WatchKitSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitSnapshot.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000902 /* WatchKitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitStore.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000903 /* WatchKitWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitWords.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000904 /* WatchKitFreshness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitFreshness.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000905 /* WatchKitHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitHaptics.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000906 /* WatchKitHapticPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitHapticPlayer.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000907 /* WatchKitLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitLink.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000908 /* WatchKitPatterns.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitPatterns.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000909 /* WatchKitTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitTheme.swift; sourceTree = "<group>"; };
+		AD7A7C00000000000000090A /* WatchKitStateCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitStateCard.swift; sourceTree = "<group>"; };
+		AD7A7C00000000000000090B /* WatchKitPatternViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchKitPatternViews.swift; sourceTree = "<group>"; };
+		AD7A7C000000000000000A71 /* AdminWatchBuild.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWatchBuild.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -198,6 +310,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AD7A7C000000000000000303 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000307 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -205,6 +331,7 @@
 			isa = PBXGroup;
 			children = (
 				BB4E0E7764C95FE9C3E4DAEC /* AdminLogic.swift */,
+				AD7A7C000000000000000A71 /* AdminWatchBuild.swift */,
 			);
 			path = Logic;
 			sourceTree = "<group>";
@@ -218,6 +345,8 @@
 				BE224AC9EE5877CEE4DE9FEA /* Shared */,
 				374F99C8801FEBEAADC0E515 /* LiveActivityKit */,
 				ADA44344E3B9EC411D33A7FF /* AdminWidgets */,
+				AD7A7C000000000000000130 /* Watch */,
+				AD7A7C000000000000000921 /* WatchKit */,
 			);
 			sourceTree = "<group>";
 		};
@@ -226,6 +355,8 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				19C0728D08979B8A0192B410 /* AdminWidgets.appex */,
+				AD7A7C000000000000000111 /* AdminWatch.app */,
+				AD7A7C000000000000000112 /* AdminWatchWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -256,6 +387,7 @@
 				E07217ADEE763D2937961006 /* ShellContinuity.swift */,
 				78E0C47643D3EA9B16D75653 /* AppLock.swift */,
 				0A2622DF8BBB002B6174AB9D /* Settings.bundle */,
+				AD7A7C000000000000000110 /* AdminWatchLink.swift */,
 				8D2D5942D552F31CDA78B35C /* ShellNotifications.swift */,
 				9D333768C58B2AFE8F3FACBB /* Screens */,
 			);
@@ -340,6 +472,100 @@
 			path = ../../LiveActivityKit/Sources;
 			sourceTree = SOURCE_ROOT;
 		};
+		AD7A7C000000000000000130 /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000113 /* README.md */,
+				AD7A7C000000000000000131 /* Shared */,
+				AD7A7C000000000000000132 /* Common */,
+				AD7A7C000000000000000133 /* Watch App */,
+				AD7A7C000000000000000134 /* Watch Widgets */,
+			);
+			name = Watch;
+			path = ../../watch;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000131 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000A11 /* AdminWatchWire.swift */,
+				AD7A7C000000000000000A12 /* AdminWatchText.swift */,
+				AD7A7C000000000000000A13 /* AdminWatchLogic.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000132 /* Common */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000104 /* WatchStyle.swift */,
+				AD7A7C000000000000000114 /* WatchSample.swift */,
+			);
+			path = Common;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000133 /* Watch App */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000105 /* AdminWatchApp.swift */,
+				AD7A7C000000000000000107 /* AdminWatchViews.swift */,
+				AD7A7C000000000000000A51 /* AdminWatchInbox.swift */,
+				AD7A7C000000000000000A61 /* AdminWatchIntent.swift */,
+				AD7A7C000000000000000108 /* Assets.xcassets */,
+				AD7A7C000000000000000120 /* InfoPlist.strings */,
+				AD7A7C000000000000000109 /* Info.plist */,
+				AD7A7C00000000000000010A /* AdminWatch.entitlements */,
+			);
+			name = "Watch App";
+			path = App;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000134 /* Watch Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C00000000000000010D /* AdminWatchWidgets.swift */,
+				AD7A7C00000000000000010E /* Info.plist */,
+				AD7A7C00000000000000010F /* AdminWatchWidgets.entitlements */,
+			);
+			name = "Watch Widgets";
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		AD7A7C00000000000000091F /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000901 /* WatchKitSnapshot.swift */,
+				AD7A7C000000000000000902 /* WatchKitStore.swift */,
+				AD7A7C000000000000000903 /* WatchKitWords.swift */,
+				AD7A7C000000000000000904 /* WatchKitFreshness.swift */,
+				AD7A7C000000000000000905 /* WatchKitHaptics.swift */,
+				AD7A7C000000000000000906 /* WatchKitHapticPlayer.swift */,
+				AD7A7C000000000000000907 /* WatchKitLink.swift */,
+				AD7A7C000000000000000908 /* WatchKitPatterns.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000920 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C000000000000000909 /* WatchKitTheme.swift */,
+				AD7A7C00000000000000090A /* WatchKitStateCard.swift */,
+				AD7A7C00000000000000090B /* WatchKitPatternViews.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000921 /* WatchKit */ = {
+			isa = PBXGroup;
+			children = (
+				AD7A7C00000000000000091F /* Core */,
+				AD7A7C000000000000000920 /* Views */,
+			);
+			name = WatchKit;
+			path = ../../WatchKit/Sources;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -351,11 +577,13 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				87BD61EF73C9E3DEE8D6845E /* Embed Foundation Extensions */,
+				AD7A7C000000000000000301 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A5BC01E118E16D756AEFF4C2 /* PBXTargetDependency */,
+				AD7A7C000000000000000601 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -380,6 +608,42 @@
 			name = AdminWidgets;
 			productName = AdminWidgets;
 			productReference = 19C0728D08979B8A0192B410 /* AdminWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AD7A7C000000000000000401 /* AdminWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AD7A7C000000000000000701 /* Build configuration list for PBXNativeTarget "AdminWatch" */;
+			buildPhases = (
+				AD7A7C000000000000000302 /* Sources */,
+				AD7A7C000000000000000303 /* Frameworks */,
+				AD7A7C000000000000000304 /* Resources */,
+				AD7A7C000000000000000305 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AD7A7C000000000000000602 /* PBXTargetDependency */,
+			);
+			name = AdminWatch;
+			productName = AdminWatch;
+			productReference = AD7A7C000000000000000111 /* AdminWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AD7A7C000000000000000402 /* AdminWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AD7A7C000000000000000702 /* Build configuration list for PBXNativeTarget "AdminWatchWidgets" */;
+			buildPhases = (
+				AD7A7C000000000000000306 /* Sources */,
+				AD7A7C000000000000000307 /* Frameworks */,
+				AD7A7C000000000000000308 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AdminWatchWidgets;
+			productName = AdminWatchWidgets;
+			productReference = AD7A7C000000000000000112 /* AdminWatchWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
@@ -417,6 +681,8 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				50EA6050133FB88F64B7E5DB /* AdminWidgets */,
+				AD7A7C000000000000000401 /* AdminWatch */,
+				AD7A7C000000000000000402 /* AdminWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -442,6 +708,23 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000304 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD7A7C00000000000000020A /* Assets.xcassets in Resources */,
+				AD7A7C00000000000000020B /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000308 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD7A7C000000000000000211 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -500,6 +783,11 @@
 				13BFEE6908469AB49DF10B9C /* LiveKitCelebrationViews.swift in Sources */,
 				24310A12A80F3A99AF47FF81 /* LiveKitPatternViews.swift in Sources */,
 				A39B4DB7B5977D633D218386 /* LiveKitPatterns.swift in Sources */,
+				AD7A7C000000000000000202 /* AdminWatchLink.swift in Sources */,
+				AD7A7C00000000000000090C /* WatchKitSnapshot.swift in Sources */,
+				AD7A7C00000000000000090D /* WatchKitLink.swift in Sources */,
+				AD7A7C000000000000000A41 /* AdminWatchWire.swift in Sources */,
+				AD7A7C000000000000000A72 /* AdminWatchBuild.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -529,6 +817,53 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AD7A7C000000000000000302 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD7A7C00000000000000090E /* WatchKitSnapshot.swift in Sources */,
+				AD7A7C00000000000000090F /* WatchKitStore.swift in Sources */,
+				AD7A7C000000000000000910 /* WatchKitWords.swift in Sources */,
+				AD7A7C000000000000000911 /* WatchKitFreshness.swift in Sources */,
+				AD7A7C000000000000000912 /* WatchKitHaptics.swift in Sources */,
+				AD7A7C000000000000000913 /* WatchKitHapticPlayer.swift in Sources */,
+				AD7A7C000000000000000914 /* WatchKitLink.swift in Sources */,
+				AD7A7C000000000000000915 /* WatchKitPatterns.swift in Sources */,
+				AD7A7C000000000000000916 /* WatchKitTheme.swift in Sources */,
+				AD7A7C000000000000000917 /* WatchKitStateCard.swift in Sources */,
+				AD7A7C000000000000000918 /* WatchKitPatternViews.swift in Sources */,
+				AD7A7C000000000000000A21 /* AdminWatchWire.swift in Sources */,
+				AD7A7C000000000000000A22 /* AdminWatchText.swift in Sources */,
+				AD7A7C000000000000000A23 /* AdminWatchLogic.swift in Sources */,
+				AD7A7C000000000000000206 /* WatchStyle.swift in Sources */,
+				AD7A7C000000000000000214 /* WatchSample.swift in Sources */,
+				AD7A7C000000000000000207 /* AdminWatchApp.swift in Sources */,
+				AD7A7C000000000000000209 /* AdminWatchViews.swift in Sources */,
+				AD7A7C000000000000000A52 /* AdminWatchInbox.swift in Sources */,
+				AD7A7C000000000000000A62 /* AdminWatchIntent.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AD7A7C000000000000000306 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD7A7C000000000000000990 /* WatchKitHaptics.swift in Sources */,
+				AD7A7C000000000000000919 /* WatchKitSnapshot.swift in Sources */,
+				AD7A7C00000000000000091A /* WatchKitStore.swift in Sources */,
+				AD7A7C00000000000000091B /* WatchKitWords.swift in Sources */,
+				AD7A7C00000000000000091C /* WatchKitFreshness.swift in Sources */,
+				AD7A7C00000000000000091D /* WatchKitPatterns.swift in Sources */,
+				AD7A7C00000000000000091E /* WatchKitTheme.swift in Sources */,
+				AD7A7C000000000000000A31 /* AdminWatchWire.swift in Sources */,
+				AD7A7C000000000000000A32 /* AdminWatchText.swift in Sources */,
+				AD7A7C000000000000000A33 /* AdminWatchLogic.swift in Sources */,
+				AD7A7C00000000000000020F /* WatchStyle.swift in Sources */,
+				AD7A7C000000000000000215 /* WatchSample.swift in Sources */,
+				AD7A7C000000000000000210 /* AdminWatchWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -537,6 +872,18 @@
 			name = AdminWidgets;
 			target = 50EA6050133FB88F64B7E5DB /* AdminWidgets */;
 			targetProxy = 847EC59FEC6030AC7B4666F1 /* PBXContainerItemProxy */;
+		};
+		AD7A7C000000000000000601 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = AdminWatch;
+			target = AD7A7C000000000000000401 /* AdminWatch */;
+			targetProxy = AD7A7C000000000000000501 /* PBXContainerItemProxy */;
+		};
+		AD7A7C000000000000000602 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = AdminWatchWidgets;
+			target = AD7A7C000000000000000402 /* AdminWatchWidgets */;
+			targetProxy = AD7A7C000000000000000502 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -563,6 +910,15 @@
 				5A1A0E0A5C0000000000A002 /* ar */,
 			);
 			name = AppShortcuts.strings;
+			sourceTree = "<group>";
+		};
+		AD7A7C000000000000000120 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				AD7A7C00000000000000010B /* ar */,
+				AD7A7C00000000000000010C /* en */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
@@ -784,6 +1140,114 @@
 			};
 			name = Release;
 		};
+		AD7A7C000000000000000801 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ../../watch/App/AdminWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 55V8UB9X3H;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../watch/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		AD7A7C000000000000000802 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = ../../watch/App/AdminWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 55V8UB9X3H;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../watch/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
+		AD7A7C000000000000000803 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = ../../watch/Widgets/AdminWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 55V8UB9X3H;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../watch/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		AD7A7C000000000000000804 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = ../../watch/Widgets/AdminWatchWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 13;
+				DEVELOPMENT_TEAM = 55V8UB9X3H;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ../../watch/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.4;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dralfailakawi.alturath.admin.watchkitapp.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -810,6 +1274,24 @@
 			buildConfigurations = (
 				504EC3171FED79650016851F /* Debug */,
 				504EC3181FED79650016851F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AD7A7C000000000000000701 /* Build configuration list for PBXNativeTarget "AdminWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AD7A7C000000000000000801 /* Debug */,
+				AD7A7C000000000000000802 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AD7A7C000000000000000702 /* Build configuration list for PBXNativeTarget "AdminWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AD7A7C000000000000000803 /* Debug */,
+				AD7A7C000000000000000804 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

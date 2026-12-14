@@ -6,3 +6,11 @@
 "دقيقة" = "1 minute";
 "5 دقائق" = "5 minutes";
 "15 دقيقة" = "15 minutes";
+"الساعة" = "Apple Watch";
+"على ساعة Apple يُعدّ طلب الموقع الذي ينتظر أكثر من هذه المدة «متأخرًا»، فتظهر عدّته وتهتز الساعة مرة واحدة عند تأخره. لا تهتز بين العاشرة مساءً والسابعة صباحًا." = "On Apple Watch a site order that waits longer than this is counted as late, and the watch taps once when it turns late. It never taps between 10 pm and 7 am.";
+"الطلب متأخر بعد" = "Order is late after";
+"10 دقائق" = "10 minutes";
+"30 دقيقة" = "30 minutes";
+"45 دقيقة" = "45 minutes";
+"ساعة" = "1 hour";
+"ساعتان" = "2 hours";
