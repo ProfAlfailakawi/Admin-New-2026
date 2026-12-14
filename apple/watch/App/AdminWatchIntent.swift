@@ -20,7 +20,7 @@ final class AdminWatchRouter: ObservableObject {
 
 struct OpenAdminNowIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح «الآن»"
-    static let description = IntentDescription("Opens Alturath Admin on the watch, on what is waiting, and offers the matching screen to the iPhone.")
+    static let description = IntentDescription("Opens Alturath Admin on the watch and offers the matching screen on the paired device.")
     static let openAppWhenRun = true
 
     @MainActor
