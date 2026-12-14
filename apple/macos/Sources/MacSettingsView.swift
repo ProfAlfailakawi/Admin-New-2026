@@ -6,7 +6,7 @@ struct MacSettingsView: View {
     @ObservedObject private var shell = ShellModel.shared
     @ObservedObject private var native = AdminNative.shared
     @State private var confirmErase = false
-    @AppStorage("menuBarQueue") private var showsMenuBar = true
+    @Binding var showsMenuBar: Bool
     @State private var erasing = false
 
     private var version: String {
@@ -77,6 +77,9 @@ struct MacSettingsView: View {
             Button("تراجع", role: .cancel) {}
         } message: {
             Text("ستحتاج إلى تسجيل الدخول مرة أخرى. لا يمكن التراجع عن المسح.")
+        }
+        .onChange(of: showsMenuBar) { value in
+            UserDefaults.standard.set(value, forKey: "menuBarQueue")
         }
     }
 }
