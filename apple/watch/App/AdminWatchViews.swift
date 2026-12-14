@@ -62,6 +62,7 @@ struct AdminWristScreen: View {
                         AdminHandoffButton(route: AdminWristWire.route(for: r), label: text.handoff, activityType: handoffType, offerNow: offerNow)
                     }
                 }
+                WatchKitQuietHoursLink(arabic: text.kit.arabic)
             }
             .padding(.horizontal, 2)
         }
