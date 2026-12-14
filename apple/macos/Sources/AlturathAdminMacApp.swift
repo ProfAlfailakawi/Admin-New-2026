@@ -19,7 +19,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
 struct AlturathAdminMacApp: App {
     @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var delegate
     private let arabic = Locale(identifier: "ar-u-nu-latn")
-    @AppStorage("menuBarQueue") private var showsMenuBar = true
+    @State private var showsMenuBar = UserDefaults.standard.object(forKey: "menuBarQueue") as? Bool ?? true
 
     init() {
         _ = AdminNative.shared   // the app's address, palette and cache are set before anything draws
@@ -42,7 +42,7 @@ struct AlturathAdminMacApp: App {
         }
 
         Settings {
-            MacSettingsView()
+            MacSettingsView(showsMenuBar: $showsMenuBar)
                 .environment(\.layoutDirection, .rightToLeft)
                 .environment(\.locale, arabic)
         }
