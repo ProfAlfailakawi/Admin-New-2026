@@ -15,6 +15,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         AdminClaimRouter.claim = { await AdminLive.shared.claim() }
         AdminHideRouter.hide = { moment, event in await AdminLive.shared.hide(moment: moment, event: event) }
         AdminLive.shared.start()
+        // The Apple Watch: answers its requests and sends the reading (also in a background launch).
+        AdminWatchLink.shared.activate()
         // Invoice PDFs from an earlier run (Quick Look) are temporary: none survives a launch.
         InvoiceDocument.clean()
         // Override point for customization after application launch.

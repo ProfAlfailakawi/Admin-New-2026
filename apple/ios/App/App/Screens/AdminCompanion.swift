@@ -49,6 +49,8 @@ final class AdminCompanion {
         lastToday = role == .admin ? s.orders.filter { $0.state != "cancelled" && AdminLogic.Period.today.contains($0.when, now: now) }.count : nil
         lastAccount = account.uid
         syncLive()
+        // The Apple Watch gets its own reading of the same data (AdminWatchLink.swift); it follows every new reading.
+        AdminWatchLink.shared.reading(s, role: role, now: now)
         indexSpotlight(s)
     }
 
@@ -67,6 +69,7 @@ final class AdminCompanion {
         waNeedsSupport = needsSupport
         waOnCard = onCard
         syncLive()
+        AdminWatchLink.shared.inbox(onCard: onCard)
         if var b = AdminShared.readBriefing(), b.needsSupport != needsSupport {
             b.needsSupport = needsSupport
             AdminShared.writeBriefing(b)
@@ -87,6 +90,7 @@ final class AdminCompanion {
     /// Signed out (or another account): nothing of the last person remains outside the app.
     func forget() {
         AdminLive.shared.forget()
+        AdminWatchLink.shared.signedOut()
         lastPending = nil; lastRole = nil; lastSince = nil; lastToday = nil; lastAccount = nil
         AdminShared.clear()
         lastSignature = ""
@@ -119,6 +123,14 @@ final class AdminCompanion {
 
     /// A Spotlight result for one invoice or order: the log opens on that number.
     func handle(activity: NSUserActivity) -> Bool {
+        // «افتح على الآيفون» on the watch: a short route name, mapped to a destination the app knows, then checked against the person's
+        // role by `open(destination:)` (never anything else).
+        if activity.activityType == AdminWristWire.handoffType(bundleID: Bundle.main.bundleIdentifier ?? AdminWristWire.bundleID) {
+            if let route = activity.userInfo?[AdminWristWire.routeKey] as? String, let id = AdminWristWire.destination(forRoute: route) {
+                _ = open(destination: id)
+            }
+            return true
+        }
         guard activity.activityType == CSSearchableItemActionType,
               let raw = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, raw.hasPrefix(Self.recordPrefix) else { return false }
         let key = String(raw.dropFirst(Self.recordPrefix.count))
