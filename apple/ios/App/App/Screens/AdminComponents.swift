@@ -205,15 +205,13 @@ struct AdminNav<Content: View>: View {
     }
 }
 
-/// «افتح في الويب» and refresh in every native screen's navigation bar.
+/// Refresh in every native screen's navigation bar.
 struct AdminToolbar: ToolbarContent {
-    var openWeb: () -> Void
     var refresh: (() -> Void)?
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
                 if let refresh { Button { refresh() } label: { Label("تحديث", systemImage: "arrow.clockwise") }.keyboardShortcut("r", modifiers: .command) }
-                Button { openWeb() } label: { Label("افتح هذه الشاشة في الويب", systemImage: "safari") }
             } label: { Image(systemName: "ellipsis.circle") }
                 .accessibilityLabel("المزيد من الخيارات")
         }

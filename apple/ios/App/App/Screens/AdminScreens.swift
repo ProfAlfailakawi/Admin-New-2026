@@ -46,7 +46,7 @@ struct RecordsScreen: View {
             }
             .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { AdminToolbar(openWeb: { openWeb(nil) }, refresh: { Task { await native.refresh() } }) }
+            .toolbar { AdminToolbar(refresh: { Task { await native.refresh() } }) }
         }
         .task { await native.refresh(force: false) }
     }
