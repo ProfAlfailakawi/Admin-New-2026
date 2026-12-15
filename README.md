@@ -189,3 +189,7 @@ Residual, documented: the WhatsApp-support `url` still carries `phone=<digits>` 
 Not covered: the admin's own «test this device» push (text typed by the admin), and the Live Activity cards (separate path).
 
 آخر تحديث للتوثيق: 2026-12-14
+
+## Windows
+
+The native Windows desktop app uses WinUI 3 and MSIX. See [windows/README.md](windows/README.md) for build and release details.

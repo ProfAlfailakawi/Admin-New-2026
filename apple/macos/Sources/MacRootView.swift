@@ -62,7 +62,9 @@ struct MacRootView: View {
             if screen == nil, shell.signedIn, shell.canSearch {
                 Button { shell.openSearch() } label: { Label("بحث سريع", systemImage: "magnifyingglass") }.help("بحث سريع (⌘F)")
             }
-            Button { shell.refresh() } label: { Label("تحديث", systemImage: "arrow.clockwise") }.help("تحديث (⌘R)")
+            if screen != nil || host.failure == nil {
+                Button { shell.refresh() } label: { Label("تحديث", systemImage: "arrow.clockwise") }.help("تحديث (⌘R)")
+            }
         }
     }
 }
