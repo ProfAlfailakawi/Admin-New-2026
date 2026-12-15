@@ -127,7 +127,6 @@ struct MacCommands: Commands {
     @ObservedObject var focus: MacDocumentFocus
 
     private var nativeOnScreen: Bool { shell.nativeScreen(role: native.role) != nil }
-    private var canToggle: Bool { shell.selection.map { shell.hasNativeScreen($0, role: native.role) } ?? false }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {}
@@ -153,9 +152,6 @@ struct MacCommands: Commands {
 
         CommandGroup(after: .toolbar) {
             Button("تحديث") { shell.refresh() }.keyboardShortcut("r", modifiers: .command)
-            Button(nativeOnScreen ? "افتح هذه الشاشة في الويب" : "الشاشة الأصلية") { shell.showWeb(nativeOnScreen) }
-                .keyboardShortcut("o", modifiers: [.command, .shift])
-                .disabled(!canToggle)
             Divider()
             Button("السابق") { host.back() }.keyboardShortcut("[", modifiers: .command).disabled(nativeOnScreen || !host.canGoBack)
             Button("التالي") { host.forward() }.keyboardShortcut("]", modifiers: .command).disabled(nativeOnScreen || !host.canGoForward)

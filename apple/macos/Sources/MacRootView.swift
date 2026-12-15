@@ -15,7 +15,6 @@ struct MacRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var screen: AdminScreen? { shell.nativeScreen(role: native.role) }
-    private var canToggle: Bool { shell.selection.map { shell.hasNativeScreen($0, role: native.role) } ?? false }
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -53,12 +52,6 @@ struct MacRootView: View {
             }
         }
         ToolbarItemGroup(placement: .primaryAction) {
-            if canToggle {
-                Button { shell.showWeb(screen != nil) } label: {
-                    Label(screen != nil ? "افتح في الويب" : "الشاشة الأصلية", systemImage: screen != nil ? "globe" : "macwindow")
-                }
-                .help(screen != nil ? "افتح هذه الشاشة في الموقع للتعديل والدفع والحذف (⇧⌘O)" : "ارجع إلى الشاشة الأصلية (⇧⌘O)")
-            }
             if screen == nil, shell.signedIn, shell.canSearch {
                 Button { shell.openSearch() } label: { Label("بحث سريع", systemImage: "magnifyingglass") }.help("بحث سريع (⌘F)")
             }
