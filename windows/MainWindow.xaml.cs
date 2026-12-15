@@ -722,8 +722,7 @@ public sealed partial class MainWindow : Window
             $"window.dispatchEvent(new CustomEvent('admin-windows-google-result', {{ detail: {payload} }}));");
     }
 
-    private string AdminGoogleProtocolScheme() => string.Join('.',
-        _settings.GoogleClientId.Split('.', StringSplitOptions.RemoveEmptyEntries).Reverse());
+    private static string AdminGoogleProtocolScheme() => "com.dralfailakawi.alturath.admin";
 
     private static bool IsOpaqueToken(string value) => value.Length == 43 && value.All(character =>
         character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');

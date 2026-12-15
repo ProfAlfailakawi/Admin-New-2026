@@ -19,7 +19,7 @@
           Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
         <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="com.googleusercontent.apps.119610604304-ifli758ngabjl2pam2gslmvgeeovtq1q">
+          <uap:Protocol Name="com.dralfailakawi.alturath.admin">
             <uap:DisplayName>إدارة التراث تسجيل الدخول</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
