@@ -37,6 +37,7 @@ struct AdminQueueWidget: Widget {
         .configurationDisplayName("ما ينتظر")
         .description("طلبات الموقع التي تنتظر الدفع ومحادثات واتساب التي تحتاج رداً.")
         .supportedFamilies([.systemSmall, .systemMedium])
+        .accountCarPlayPolicy()
         .queueContentMargins()
     }
 }
