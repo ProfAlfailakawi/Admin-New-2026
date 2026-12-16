@@ -31,6 +31,7 @@ import './design/theme-dark.css'; // ليلي: tokens and hand-tuned components 
 import './design/admin-wow.css'; // «الإبهار»: one surface, quiet header, 12px floor, «اليوم» + «إيصال اليوم» (after the dark tokens it reads)
 import { installTheme } from './lib/theme';
 import { installAppUpdate } from './lib/app-update';
+import { installNavGlassMotion } from './lib/navGlassMotion';
 import { installNativeStatusBar } from './lib/nativeStatusBar';
 import { installMobileTableCards } from './lib/mobileTableCards';
 import { installDockMotion } from './utils/dockMotion';
@@ -45,6 +46,7 @@ installDockMotion({ dock: '.duo-dock-nav', link: 'button', active: '.is-active' 
 
 // التحديث الذاتي الصامت: بصمة الإصدار، منارتها، ثم التحديث والتصعيد عند اللزوم.
 installAppUpdate();
+installNavGlassMotion();
 installNativeStatusBar(); // iPhone app only: status-bar text matches the shell colour
 
 // No app-shell service worker, as before Sep 5. firebase-messaging-sw.js is the only
