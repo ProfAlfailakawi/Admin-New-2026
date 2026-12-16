@@ -1481,6 +1481,11 @@ Alturath.kw`;
       className="p-3 md:p-4 lg:p-3 md:p-3 space-y-6 animate-in fade-in duration-500"
       dir="rtl"
     >
+      {!isPartner && <a href="https://alturathkw.shop/fulfillment" target="_blank" rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 font-bold text-emerald-900">
+        <Package size={18} aria-hidden="true" /> متابعة مراحل التجهيز والتوصيل
+        <ExternalLink size={14} aria-hidden="true" />
+      </a>}
       {/* Quick Insights Bar — one filter bar driving the same filter state */}
       {(() => {
         const isToday = (o: any) => {
