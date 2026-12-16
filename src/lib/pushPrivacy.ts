@@ -1,10 +1,8 @@
 // Notification privacy: what a visible push (iPhone lock screen, web notification) may say.
 //
-// Most pushes carry only words and counts. Invoice payment reminders are an explicit owner-
-// requested exception (Dec 14 2026): show that invoice's id and amount so the unpaid payment
-// is identifiable. These reminders are built from invoice fields only; customer name, phone
-// and message text remain absent. The push still carries `url`, `eventId`, `alertType` and the
-// notification tag, so tapping a reminder opens the matching invoice in the admin ledger.
+// Most pushes carry words and counts only. Pending invoice reminders, 30-minute
+// order/invoice reminders and paid notifications retain their original payment details
+// at the owner's request. The push still carries url, eventId, alertType and the tag.
 //
 // This is applied at the two sending choke points in server.ts (the FCM data message and the
 // APNs alert), AFTER the event id, tag and TTL were computed from the original input. The
@@ -44,7 +42,8 @@ export function sanitizeAdminPushText(alertType: string, original?: Partial<Push
   const type = String(alertType || "general");
   const known = Object.prototype.hasOwnProperty.call(BY_ALERT_TYPE, type) ? BY_ALERT_TYPE[type] : null;
   if (!known) return { ...GENERIC };
-  if (type === "invoice_pending_immediate" || type === "invoice_pending_10min") {
+  if (type === "invoice_pending_immediate" || type === "invoice_pending_10min" ||
+      type === "payment_pending_10min" || type === "invoice_paid" || type === "payment_paid") {
     return {
       title: String(original?.title || known.title),
       body: String(original?.body || known.body),
