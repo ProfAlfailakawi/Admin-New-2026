@@ -11,7 +11,7 @@
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
-  <Resources><Resource Language="en-us" /></Resources>
+  <Resources><Resource Language="ar-KW" /><Resource Language="en-us" /></Resources>
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="$targetentrypoint$">
       <uap:VisualElements DisplayName="إدارة التراث" Description="Alturath Admin Windows desktop application"
@@ -19,7 +19,7 @@
           Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
         <uap:Extension Category="windows.protocol">
-          <uap:Protocol Name="com.dralfailakawi.alturath.admin">
+          <uap:Protocol Name="com.googleusercontent.apps.119610604304-ifli758ngabjl2pam2gslmvgeeovtq1q">
             <uap:DisplayName>إدارة التراث تسجيل الدخول</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
