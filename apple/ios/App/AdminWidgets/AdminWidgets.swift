@@ -4,6 +4,7 @@ import SwiftUI
 @main
 struct AdminWidgetsBundle: WidgetBundle {
     var body: some Widget {
+        if #available(iOS 17.0, *) { AdminQuickAccessWidget() }
         AdminTodayWidget()
         AdminQueueWidget()
         #if canImport(ActivityKit)
@@ -189,3 +190,69 @@ struct AdminTodayView: View {
         }
     }
 }
+
+
+// Home Screen shortcuts to existing, authenticated app destinations.
+@available(iOS 17.0, *)
+struct AdminQuickAccessWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "AdminQuickAccess", provider: AdminQuickAccessProvider()) { _ in
+            AdminQuickAccessPanel(title: "إدارة التراث", tint: Color(red: 0.1490, green: 0.2392, blue: 0.3176),
+                first: ("لوحة الإدارة", "square.grid.2x2", AdminShared.url("dashboard")),
+                second: ("الطلبات", "bag", AdminShared.url("orders")))
+        }
+        .configurationDisplayName("إدارة التراث · وصول سريع")
+        .description("اختصارات للوجهات الموجودة في التطبيق.")
+        .supportedFamilies([.systemMedium])
+    }
+}
+
+@available(iOS 17.0, *)
+private struct AdminQuickAccessProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DateEntry { DateEntry(date: .now) }
+    func getSnapshot(in context: Context, completion: @escaping (DateEntry) -> Void) { completion(DateEntry(date: .now)) }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<DateEntry>) -> Void) {
+        completion(Timeline(entries: [DateEntry(date: .now)], policy: .never))
+    }
+    struct DateEntry: TimelineEntry { let date: Date }
+}
+
+@available(iOS 17.0, *)
+private struct AdminQuickAccessPanel: View {
+    let title: String
+    let tint: Color
+    let first: (String, String, URL)
+    let second: (String, String, URL)
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Image(systemName: "square.grid.2x2").font(.caption.weight(.semibold))
+            }
+            HStack(spacing: 10) {
+                shortcut(first)
+                shortcut(second)
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.layoutDirection, .rightToLeft)
+        .containerBackground(for: .widget) {
+            LinearGradient(colors: [tint, tint.opacity(0.78), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
+        }
+    }
+    private func shortcut(_ item: (String, String, URL)) -> some View {
+        Link(destination: item.2) {
+            HStack(spacing: 8) {
+                Image(systemName: item.1).font(.title3.weight(.semibold))
+                Text(item.0).font(.subheadline.weight(.semibold)).lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
+        }
+    }
+}
+
