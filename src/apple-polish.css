@@ -62,7 +62,7 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
   html[data-theme="dark"]:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
     --lg-glass: rgb(26 36 54 / .92);
   }
-  .phone-tabbar .lg-tab:not([data-selected]) .lg-tab-text {
+  .phone-tabbar .lg-tab:not([data-selected]) :is(.lg-tab-text, .lg-tab-label) {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
   }
   html[data-nav-keyboard] .phone-tabbar { visibility: hidden; }
