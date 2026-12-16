@@ -37,7 +37,7 @@ struct AdminLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     LiveRenderStyleReader {
                         LivePatternView(summary: summary, theme: theme, surface: .expanded, english: false) {
-                            AdminLiveAccessoryRow(state: s, role: role)
+                            AdminLiveAccessoryRow(state: s, role: role, stale: context.isStale)
                         }
                         .liveCardLanguage(english: false)
                     }
@@ -92,14 +92,15 @@ private struct AdminAge: View {
 private struct AdminLiveAccessoryRow: View {
     let state: AdminLiveState
     let role: String
+    let stale: Bool
 
     var body: some View {
         AdminLiveAccessory {
-            if let since = state.since, state.phase != "clear" {
+            if let since = state.since, state.phase != "clear", !stale {
                 AdminAge(since: since, label: state.kind == AdminLiveMoment.bridge ? "متوقف منذ" : "أقدم انتظار", level: state.level)
             }
         } actions: {
-            if AdminLiveCard.offersClaim(state, role: role), #available(iOS 17.0, *) {
+            if AdminLiveCard.offersClaim(state, role: role, stale: stale), #available(iOS 17.0, *) {
                 Button(intent: ClaimAdminConversationIntent()) {
                     AdminLiveButtonLook(title: AdminLiveWords.claim(english: false), symbol: "hand.raised.fill", prominent: true)
                 }
@@ -129,7 +130,7 @@ private struct AdminLockScreen: View {
     var body: some View {
         LivePatternView(summary: AdminLiveCard.summary(state, role: role, stale: stale, now: Date(), english: false),
                         theme: AdminLiveTheme.theme(for: state.kind), surface: dim ? .alwaysOn : .lockScreen, english: false) {
-            AdminLiveAccessoryRow(state: state, role: role)
+            AdminLiveAccessoryRow(state: state, role: role, stale: stale)
         }
         // The card sits on the app's own dark ground whatever the phone's appearance.
         .environment(\.colorScheme, .dark)
