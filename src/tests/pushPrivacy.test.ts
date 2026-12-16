@@ -4,7 +4,7 @@ import { buildApnsAdminPayload, buildSmartAlertFcmData, sanitizeAdminPushText } 
 
 const server = readFileSync(new URL('../../server.ts', import.meta.url), 'utf8');
 
-// Sensitive values stay hidden except the id and amount on owner-requested pending invoice reminders.
+// Sensitive values stay hidden except on owner-requested payment detail alerts.
 const SENSITIVE = ['محمد العتيبي', '96551234567', 'أبغى أغيّر عنواني', '12.500', '1250.750', '387.250', 'INV-90017', 'ORD-5521', 'a@b.com'];
 
 const originals: Record<string, { title: string; body: string }> = {
@@ -25,18 +25,13 @@ const originals: Record<string, { title: string; body: string }> = {
   general: { title: 'اختبار محمد العتيبي', body: 'ORD-5521 12.500' },
 };
 
-describe('admin push text carries words and counts, with invoice details on pending invoice reminders', () => {
+describe('admin push text preserves payment details for the requested alert types', () => {
   for (const [type, original] of Object.entries(originals)) {
     it(`${type}: applies its visible-text policy`, () => {
       const out = sanitizeAdminPushText(type, original);
-      if (type === 'invoice_pending_immediate' || type === 'invoice_pending_10min') {
+      if (['invoice_pending_immediate', 'invoice_pending_10min', 'payment_pending_10min', 'invoice_paid', 'payment_paid'].includes(type)) {
         expect(out).toEqual(original);
-        expect(out.body).toContain('INV-90017');
         expect(out.body).toContain('12.500');
-        for (const s of ['محمد العتيبي', '96551234567', 'أبغى أغيّر عنواني', '1250.750', '387.250', 'ORD-5521', 'a@b.com']) {
-          expect(out.title).not.toContain(s);
-          expect(out.body).not.toContain(s);
-        }
       } else {
         for (const s of SENSITIVE) {
           expect(out.title).not.toContain(s);
@@ -84,8 +79,6 @@ const EMAIL = 'a@b.com';
 const inputs = [
   { alertType: 'whatsapp_support', title: 'عميل يطلب دعم واتساب', body: `${NAME}: ${TEXT} ${PHONE} ${EMAIL}`,
     url: `https://admin.alturathkw.shop/?page=whatsapp-support&phone=${PHONE}`, eventId: 'whatsapp-support-wamid_1', tag: 'whatsapp-support-0123abcd' },
-  { alertType: 'payment_paid', title: '✅ تم دفع طلب', body: 'تم دفع الطلب ORD-5521 — 12.500 د.ك',
-    url: 'https://admin.alturathkw.shop/?order=ORD-5521', eventId: 'safe-worker-payment-paid-ORD-5521', tag: 'payment-final-state-order-ORD-5521' },
   { alertType: 'daily_summary', title: '🌙 ملخص اليوم', body: 'المبيعات: 1250.750 د.ك | الربح: 387.250 د.ك',
     url: '/', eventId: 'daily-summary-2026-12-12', tag: 'daily-summary' },
 ];
@@ -146,4 +139,20 @@ describe('the real outgoing payloads', () => {
     expect(server).toContain('data: buildSmartAlertFcmData({');
     expect(server).toContain('JSON.stringify(buildApnsAdminPayload(title, body, data))');
   });
+});
+
+describe('payment detail notifications', () => {
+  for (const type of ['invoice_pending_immediate', 'invoice_pending_10min', 'payment_pending_10min', 'invoice_paid', 'payment_paid']) {
+    it(`${type} retains the original text in both outgoing payloads`, () => {
+      const original = originals[type];
+      const visible = sanitizeAdminPushText(type, original);
+      const url = '/?invoice=INV-90017';
+      const fcm = buildSmartAlertFcmData({ ...visible, alertType: type, eventId: 'event-1', notificationTag: 'tag-1', url, shouldRenotify: true, requireInteraction: true });
+      const apns = buildApnsAdminPayload(visible.title, visible.body, { alertType: type, eventId: 'event-1', url });
+      expect({ title: fcm.title, body: fcm.body }).toEqual(original);
+      expect(apns.aps.alert).toEqual(original);
+      expect(fcm.url).toBe(url);
+      expect(apns.url).toBe(url);
+    });
+  }
 });

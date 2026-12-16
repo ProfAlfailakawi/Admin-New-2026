@@ -164,15 +164,15 @@ Because every merge to `main` goes live, review and test changes on a branch fir
 
 ## Notification privacy
 
-Visible pushes (iPhone lock screen via APNs, web via FCM data message) generally carry words and counts only. At the owner's request on Dec 14 2026, pending invoice reminders also show the invoice number and amount; they still omit customer names, phone numbers and message text. Other alerts continue to hide amounts, sales/profit and order/invoice numbers. The text is chosen by `alertType` in `src/lib/pushPrivacy.ts`, applied in `sendSmartAlertViaFcm` and `sendSmartAlertPushNotification` after `eventId`, tag and TTL are computed from the original input. `url`, `eventId`, `alertType` and the tag are unchanged. Tapping an invoice reminder opens the invoices ledger, searches the exact invoice number and expands its details; the `pushEvents` archive keeps the original text. Unknown alert types fall back to «تنبيه جديد | افتح اللوحة للتفاصيل.»
+Visible pushes (iPhone lock screen via APNs, web via FCM data message) generally carry words and counts only. At the owner's request, pending invoice reminders, 30-minute order reminders and paid order/invoice alerts retain their original payment details, including the record number and amount when available. Other alerts continue to hide amounts, sales/profit and order/invoice numbers. The text is chosen by `alertType` in `src/lib/pushPrivacy.ts`, applied in `sendSmartAlertViaFcm` and `sendSmartAlertPushNotification` after `eventId`, tag and TTL are computed from the original input. `url`, `eventId`, `alertType` and the tag are unchanged. Tapping an invoice reminder opens the invoices ledger, searches the exact invoice number and expands its details; the `pushEvents` archive keeps the original text. Unknown alert types fall back to «تنبيه جديد | افتح اللوحة للتفاصيل.»
 
 | alertType | Title | Body |
 |---|---|---|
-| invoice_paid, payment_paid | ✅ وصلت دفعة جديدة | افتح اللوحة للتفاصيل. |
+| invoice_paid, payment_paid | ✅ تم دفع فاتورة / طلب | نص الدفع الأصلي مع الرقم والقيمة عند توفرها. |
 | payment_failed, invoice_payment_failed | ❌ تعذّرت عملية دفع | افتح اللوحة للتفاصيل. |
 | payment_pending_immediate | ⏳ طلب بانتظار الدفع | افتح اللوحة للتفاصيل. |
 | invoice_pending_immediate | ⏳ فاتورة لم تُدفع | رقم الفاتورة، مهلة الدفع (١٠ دقائق افتراضيًا) والقيمة بالدينار الكويتي. |
-| payment_pending_10min | ⏳ طلب بانتظار الدفع منذ ٣٠ دقيقة | افتح اللوحة للتفاصيل. |
+| payment_pending_10min | ⏳ طلب لم يُدفع بعد 30 دقيقة | رقم الطلب والقيمة عند توفرها. |
 | invoice_pending_10min | ⏳ فاتورة لم تُدفع بعد 30 دقيقة | رقم الفاتورة والقيمة بالدينار الكويتي. |
 | qatia_completed | ✅ اكتملت القطية | افتح اللوحة للتفاصيل. |
 | whatsapp_support | رسالة عميل تنتظر ردك | افتح مركز الدعم. |
