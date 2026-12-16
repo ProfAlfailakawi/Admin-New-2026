@@ -24,7 +24,7 @@ final class AdminCompanion {
 
     /// The quick actions: the screens the native shell has, first, then the rest in the page's order.
     nonisolated static func prioritized(_ list: [ShellNavItem]) -> [ShellNavItem] {
-        let first = ["invoices-list", "new-invoice", "orders", "whatsapp-support"]
+        let first = ["new-invoice", "orders", "invoices-list", "whatsapp-support"]
         let head = first.compactMap { id in list.first { $0.id == id } }
         let rest = (list.filter(\.tab) + list.filter { !$0.tab }).filter { i in !head.contains { $0.id == i.id } }
         return head + rest
