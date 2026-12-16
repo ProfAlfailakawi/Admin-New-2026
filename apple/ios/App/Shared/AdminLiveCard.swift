@@ -80,7 +80,7 @@ enum AdminLiveCard {
                                      stateWord: heat == .hot ? AdminLiveWords.pick(english, "عاجل", "Urgent")
                                          : (heat == .warm ? AdminLiveWords.pick(english, "يطول انتظاره", "Waiting longer") : nil))
         }
-        out.chip = AdminLiveWords.chip(s.others, english: english)
+        out.chip = stale && s.phase != "clear" ? nil : AdminLiveWords.chip(s.others, english: english)
         if stale && s.phase != "clear" {
             out.isOld = true
             out.tone = .muted
@@ -99,8 +99,8 @@ enum AdminLiveCard {
     }
 
     /// Whether the claim button shows: the admin's queue card while a conversation waits.
-    static func offersClaim(_ s: AdminLiveState, role: String) -> Bool {
-        role == "admin" && s.phase != "clear" && s.kind == AdminLiveMoment.queue && (s.support ?? 0) > 0
+    static func offersClaim(_ s: AdminLiveState, role: String, stale: Bool = false) -> Bool {
+        !stale && role == "admin" && s.phase != "clear" && s.kind == AdminLiveMoment.queue && (s.support ?? 0) > 0
     }
 
     /// Whether «إخفاء» shows: any card that is not already the closing «all clear» (that one leaves by itself).

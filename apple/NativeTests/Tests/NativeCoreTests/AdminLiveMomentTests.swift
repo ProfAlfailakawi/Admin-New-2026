@@ -166,6 +166,7 @@ final class AdminLiveMomentTests: XCTestCase {
     func testTheCardOffersNoPayAction() {
         // The only actions are claim (a conversation), hide, and open the WhatsApp page. Nothing is offered for a payment.
         XCTAssertTrue(AdminLiveCard.offersClaim(queue, role: "admin"))
+        XCTAssertFalse(AdminLiveCard.offersClaim(queue, role: "admin", stale: true), "refresh before claiming a conversation")
         XCTAssertFalse(AdminLiveCard.offersClaim(queue, role: "partner"))
         XCTAssertFalse(AdminLiveCard.offersClaim(carried(), role: "admin"), "the link card has no claim button")
         XCTAssertEqual(AdminLiveCard.destination(carried()), "whatsapp-support")
