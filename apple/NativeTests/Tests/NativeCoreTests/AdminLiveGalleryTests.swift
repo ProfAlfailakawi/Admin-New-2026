@@ -61,9 +61,9 @@ enum AdminGalleryChrome {
     }
 
     /// Looks only: the widget wraps these in `Button(intent:)` and `Link`; the age is a live timer there.
-    @MainActor static func accessory(_ s: AdminLiveState, role: String, english: Bool) -> some View {
+    @MainActor static func accessory(_ s: AdminLiveState, role: String, stale: Bool = false, english: Bool) -> some View {
         AdminLiveAccessory {
-            if let since = s.since, s.phase != "clear" {
+            if let since = s.since, s.phase != "clear", !stale {
                 let minutes = max(1, Int(AdminGalleryCatalog.now.timeIntervalSince(since) / 60))
                 HStack(spacing: 4) {
                     Image(systemName: "clock")
@@ -73,7 +73,7 @@ enum AdminGalleryChrome {
                 .font(.system(size: 11, weight: .semibold)).foregroundStyle(AdminPalette.mint).lineLimit(1)
             }
         } actions: {
-            if AdminLiveCard.offersClaim(s, role: role) {
+            if AdminLiveCard.offersClaim(s, role: role, stale: stale) {
                 AdminLiveButtonLook(title: AdminLiveWords.claim(english: english), symbol: "hand.raised.fill", prominent: true)
             } else if s.kind == AdminLiveMoment.bridge, s.phase != "clear" {
                 AdminLiveButtonLook(title: AdminLiveWords.openLink(english: english), symbol: "qrcode.viewfinder", prominent: true)
@@ -87,7 +87,7 @@ enum AdminGalleryChrome {
         let summary = AdminLiveCard.summary(e.state, role: e.role, stale: e.stale, now: AdminGalleryCatalog.now, english: english)
         let theme = AdminLiveTheme.theme(for: e.state.kind)
         return AnyView(LivePatternView(summary: summary, theme: theme, surface: surface, english: english) {
-            accessory(e.state, role: e.role, english: english)
+            accessory(e.state, role: e.role, stale: e.stale, english: english)
         })
     }
 
