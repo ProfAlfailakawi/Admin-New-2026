@@ -60,9 +60,16 @@ export function installNavGlassMotion() {
   sync();
   const viewport = window.visualViewport;
   if (viewport) {
+    let fullHeight = viewport.height;
+    let width = viewport.width;
     const keyboard = () => {
       const editing = document.activeElement?.matches('input, textarea, [contenteditable="true"]');
-      document.documentElement.toggleAttribute('data-nav-keyboard', Boolean(editing && window.innerHeight - viewport.height > 120));
+      if (Math.abs(viewport.width - width) > 80) {
+        width = viewport.width; fullHeight = viewport.height;
+      }
+      if (!editing) fullHeight = Math.max(fullHeight, viewport.height);
+      const reduced = Math.max(fullHeight - viewport.height, window.innerHeight - viewport.height);
+      document.documentElement.toggleAttribute('data-nav-keyboard', Boolean(editing && reduced > 120));
     };
     viewport.addEventListener('resize', keyboard);
     document.addEventListener('focusin', keyboard);
