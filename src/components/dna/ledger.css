@@ -76,6 +76,11 @@
 
   --r23-card-radius: 14px;
   --r23-card-shadow: 0 1px 0 rgba(11, 42, 49, .05), 0 10px 24px -20px rgba(11, 42, 49, .35);
+  --admin-nav-glass: rgb(7 29 34 / .88);
+  --admin-nav-line: rgb(219 232 230 / .2);
+  --admin-nav-lens: rgb(183 133 47 / .24);
+  --admin-nav-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --admin-grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%230b2a31' opacity='.045' filter='url(%23n)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
 }
 
 /* ---- ruler: the one signature motif (brass ticks, like a measuring rule) -- */
@@ -108,18 +113,20 @@ html body .admin-heritage-shell {
 }
 html body .admin-heritage-shell.bg-atmospheric {
   background-image:
-    linear-gradient(var(--lg-rule-soft) 1px, transparent 1px),
-    linear-gradient(90deg, var(--lg-rule-soft) 1px, transparent 1px) !important;
-  background-size: 40px 40px !important;
-  background-position: -1px -1px !important;
+    radial-gradient(ellipse at 50% 0%, rgb(255 255 255 / .65), transparent 65%),
+    var(--admin-grain) !important;
+  background-size: auto, 180px 180px !important;
 }
 html body .admin-heritage-shell > .fixed.inset-0.pointer-events-none { display: none; }
 
 /* ---- sidebar: petrol ink column ---------------------------------------- */
 html body .bp-sidebar {
-  background: var(--lg-night) !important;
+  background: var(--admin-nav-glass) !important;
   background-image: none !important;
-  border-inline-start: 1px solid rgba(255, 255, 255, .06) !important;
+  border: 1px solid var(--admin-nav-line) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 12px 32px -18px rgb(11 42 49 / .48);
 }
 html body .bp-sidebar > .absolute.inset-0,
 html body .bp-sidebar::after,
@@ -147,24 +154,50 @@ html body .bp-nav-group {
   transition: background-color .16s ease-out, color .16s ease-out;
 }
 html body .bp-nav-group::before {
-  content: ''; position: absolute; inset-block: 10px; inset-inline-start: 0;
-  width: 3px; border-radius: 0 3px 3px 0; background: var(--lg-brass);
-  opacity: .7;
+  content: none;
 }
 html body .bp-nav-group:hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
 html body .bp-sidebar nav { padding: 14px !important; }
+@media (min-width: 768px) {
+  html:not([data-device="duo"]):not([data-native-shell]) body .bp-sidebar {
+    margin: 12px; border-radius: 14px; overflow: hidden;
+  }
+  html:not([data-device="duo"]) body .bp-sidebar > nav[data-glass-lens]::before {
+    content: ''; position: absolute; pointer-events: none; z-index: 0;
+    left: var(--lens-x); top: var(--lens-y); width: var(--lens-w); height: var(--lens-h);
+    border-radius: 14px; background: var(--admin-nav-lens);
+    border: 1px solid rgb(241 213 138 / .3);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), 0 5px 14px -8px rgb(183 133 47 / .6);
+    transition: left .26s var(--admin-nav-spring), top .26s var(--admin-nav-spring),
+      width .26s var(--admin-nav-spring), height .26s var(--admin-nav-spring);
+  }
+  html:not([data-device="duo"]) body .bp-sidebar > nav[data-glass-lens] button:is(.text-amber-300, .bg-white.text-secondary) {
+    background: transparent !important; box-shadow: none !important; color: #f1d58a !important;
+  }
+  html:not([data-device="duo"]) body .bp-sidebar > nav[data-glass-lens] button {
+    position: relative; z-index: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .bp-sidebar > nav[data-glass-lens]::before { transition: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html body .bp-sidebar { background: var(--lg-night) !important; backdrop-filter: none !important; }
+  html body .admin-app-header { background: var(--lg-paper) !important; backdrop-filter: none !important; }
+}
 
 /* ---- top bar: paper strip, hairline, ruler edge ------------------------ */
 html body .admin-app-header {
-  background: var(--lg-paper) !important;
-  backdrop-filter: none !important;
+  background: rgb(248 250 249 / .86) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  backdrop-filter: blur(20px) saturate(140%);
   border-bottom: 1px solid var(--lg-rule) !important;
   box-shadow: none !important;
   position: relative;
 }
 html body .admin-app-header::after {
-  content: ''; position: absolute; inset-inline: 0; bottom: -1px; height: 4px;
-  background: var(--lg-ruler); opacity: .35; pointer-events: none;
+  content: none;
 }
 html body .admin-app-header .bg-slate-900 { background: var(--lg-ink) !important; border-radius: 10px !important; }
 html body .admin-app-header .glass-surface {
@@ -183,10 +216,7 @@ html body .admin-page-hero {
 }
 html body .admin-page-hero::after { display: none !important; }
 html body .admin-page-hero::before {
-  content: '' !important; display: block !important; position: absolute !important;
-  inset-block: 0 !important; inset-inline-start: 0 !important; inset-inline-end: auto !important;
-  width: 5px !important; height: auto !important; border-radius: 0 !important;
-  background: linear-gradient(var(--lg-ink) 0 70%, var(--lg-brass) 70%) !important;
+  content: none !important; display: none !important;
 }
 html body .admin-page-hero > * { background-image: none; }
 html body .admin-page-hero h1 {
@@ -258,6 +288,15 @@ html body :is(.dashboard-executive-shell, .dashboard-command-header, .dashboard-
   box-shadow: var(--r23-card-shadow) !important;
   backdrop-filter: none !important;
 }
+/* The existing command heading carries the ledger identity. */
+html body .dashboard-command-header {
+  background: radial-gradient(ellipse at 85% 0%, rgb(255 255 255 / .13), transparent 70%), var(--lg-ink) !important;
+  border-color: rgb(219 232 230 / .2) !important;
+  padding: 16px !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), var(--r23-card-shadow) !important;
+}
+html body .dashboard-command-header h1 { color: #f8faf9 !important; }
+html body .dashboard-command-header p { color: #f1d58a !important; }
 html body :is(.dashboard-executive-shell, .dashboard-content-shell)::before,
 html body :is(.dashboard-executive-shell, .dashboard-content-shell)::after { display: none !important; }
 html body .dashboard-command-icon,

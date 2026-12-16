@@ -15,7 +15,8 @@
 
 /* ---- 1. calm canvas: drop the 40px ruled grid -------------------------------- */
 html body:not(#x) .admin-heritage-shell.bg-atmospheric {
-  background-image: none !important;
+  background-image: radial-gradient(ellipse at 50% 0%, rgb(255 255 255 / .35), transparent 65%), var(--admin-grain) !important;
+  background-size: auto, 180px 180px !important;
 }
 
 /* default: phone-only pieces are hidden */
@@ -36,7 +37,7 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
   html:not([data-device="duo"]) .phone-tabbar {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 120;
     display: flex; justify-content: center;
-    padding: 0 max(12px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    padding: 0 max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
     pointer-events: none; /* only the glass takes presses; the page shows and scrolls beside it */
   }
   .phone-tabbar .lg-tab-bar[data-icons] {
@@ -49,21 +50,29 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
     --lg-fill: var(--d-green);
     --lg-foreground: var(--d-ink);
   }
-  /* The pill is effectively opaque: page numbers and lists must not read through it. */
+  /* Frosted capsule; keep the page clear of its safe area. */
   html:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
-    --lg-glass: rgb(248 250 249 / 0.97);
+    --lg-glass: rgb(248 250 249 / .88);
     background-color: var(--lg-glass) !important;
+    border: 1px solid rgb(203 214 211 / .8);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .8), 0 10px 28px -14px rgb(11 42 49 / .45);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
   }
   html[data-theme="dark"]:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
-    --lg-glass: rgb(26 36 54 / 0.97);
+    --lg-glass: rgb(26 36 54 / .92);
   }
+  .phone-tabbar .lg-tab:not([data-selected]) :is(.lg-tab-text, .lg-tab-label) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  html[data-nav-keyboard] .phone-tabbar { visibility: hidden; }
   /* glisse draws tab labels at 10px; the panel's floor is 12px */
   .phone-tabbar .lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) { font-size: 12px; font-weight: 700; }
   .phone-tabbar .lg-tab:focus-visible { outline: 2px solid var(--ap-green); outline-offset: 2px; }
 
   /* room for the tab bar */
   html:not([data-device="duo"]) body:not(#x) .admin-app-main {
-    padding-bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    padding-bottom: calc(var(--ap-tabbar-h) + env(safe-area-inset-bottom, 0px) + 20px) !important;
   }
 
   /* compact header: the screen title, then a few quiet icons */
@@ -121,6 +130,15 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
   }
   /* the drawer covers the tab bar while open */
   html:not([data-device="duo"]) body:has(.safe-area-drawer-overlay) .phone-tabbar { visibility: hidden; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
+    background-color: var(--lg-paper) !important; backdrop-filter: none !important;
+  }
+  html[data-theme="dark"]:not([data-device="duo"]) .phone-tabbar .lg-tab-bar[data-icons] {
+    background-color: var(--d-surface) !important;
+  }
 }
 
 /* ---- 3. appearance: «تلقائي» follows the device, or the user's «نهاري» / «ليلي».
