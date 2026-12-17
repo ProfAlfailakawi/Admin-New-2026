@@ -118,7 +118,8 @@ final class AdminCompanion {
         syncLive()
         AdminWatchLink.shared.inbox(onCard: onCard)
         let source = GlanceSource<AdminGlance>.admin
-        if var glance = source.saved?.reading, glance.isAdmin, glance.support != onCard {
+        if let saved = source.saved, saved.reading.isAdmin, saved.reading.support != onCard {
+            var glance = saved.reading
             glance.support = onCard
             // The waits of the conversations are only the server's; drop those that are gone.
             var chats = 0
@@ -127,7 +128,8 @@ final class AdminCompanion {
                 chats += 1
                 return chats <= onCard
             }
-            if source.store(glance) { WidgetCenter.shared.reloadAllTimelines() }
+            // Only the count moved: the rest is as old as it was.
+            if source.store(glance, now: saved.checkedAt) { WidgetCenter.shared.reloadAllTimelines() }
         }
         if var b = AdminShared.readBriefing(), b.needsSupport != needsSupport {
             b.needsSupport = needsSupport

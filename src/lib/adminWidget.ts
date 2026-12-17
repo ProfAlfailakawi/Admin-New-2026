@@ -94,7 +94,7 @@ export function adminWidgetReading(source: AdminWidgetSource, role: LiveRole, no
     today,
     ...(past ? { past, usual: median(past) } : {}),
     ...(link ? { link } : {}),
-    ...(source.lastAlertMs ? { alertAt: seconds(source.lastAlertMs) } : {}),
+    ...(role === 'admin' && source.lastAlertMs ? { alertAt: seconds(source.lastAlertMs) } : {}),
   };
 }
 

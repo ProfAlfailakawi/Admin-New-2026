@@ -14,6 +14,10 @@ Old after 45 minutes, expired after 2 hours. `GlanceKit` is a verbatim copy of O
 Server: `/api/widget/{enroll,snapshot,revoke}`; keys (hashes) live in `apnsAdminLiveTokens`, so `firestore.rules` is unchanged.
 Switches: `WIDGET_GLANCE=off` (reading and keys), `WIDGET_PUSH=off` (refresh pushes).
 
+Cost: the Lock Screen card and the widgets share one read of the stored orders and of the waiting conversations; the widgets run after the card, in their own runner. «Nobody holds a key» is remembered for half an hour (an enrolment on the same instance counts at once).
+
+Before the server deploy: the database is Enterprise edition and `firebase.json` does not deploy `firestore.indexes.json`, so create the `apnsAdminLiveTokens.owner` index (SPARSE_ANY) by hand with gcloud.
+
 Before release: the widget extension now has `aps-environment`, so its App ID needs Push Notifications and a new profile.
 Deploy the server first (admin traffic is pinned: tag, smoke-test, move traffic). Roll back by moving traffic back.
 

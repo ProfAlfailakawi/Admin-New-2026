@@ -58,3 +58,22 @@ export function spacedRunner(run: () => Promise<void>, minIntervalMs: number, no
     return current;
   })();
 }
+
+/**
+ * One read serving several askers: a result is reused while it is younger than the asker accepts. `drop()` says the data
+ * moved. A failed read is never kept, and `keep` can refuse a result that must be read again the next time.
+ */
+export function sharedRead<T>(load: () => Promise<T>, keep: (value: T) => boolean = () => true, now: () => number = Date.now) {
+  let entry: { at: number; value: Promise<T> } | null = null;
+  return {
+    read(maxAgeMs: number): Promise<T> {
+      if (entry && now() - entry.at < maxAgeMs) return entry.value;
+      const mine = { at: now(), value: load() };
+      entry = mine;
+      const forget = () => { if (entry === mine) entry = null; };
+      mine.value.then((value) => { if (!keep(value)) forget(); }, forget);
+      return mine.value;
+    },
+    drop() { entry = null; },
+  };
+}

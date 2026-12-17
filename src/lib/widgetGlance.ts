@@ -130,10 +130,11 @@ export function createGlance(options: GlanceOptions) {
   }
 
   /** Something this person's widgets may show has changed. Phones that already have the reading are left alone. */
-  async function changed(owner: string, { urgent = false } = {}): Promise<number> {
+  async function changed(owner: string, { urgent = false } = {}): Promise<number | 'deferred'> {
     if (!readingOn() || !pushOn()) return 0;
     let told = 0;
     let failed = 0;
+    let deferred = false;
     await Promise.all((await store.byOwner(owner)).map(async ({ id, record }) => {
       const at = now();
       if (at - record.updatedAt > GLANCE_TTL_MS) { await store.remove(id); return; }
@@ -142,7 +143,7 @@ export function createGlance(options: GlanceOptions) {
       if (reading === 'refused') { await store.remove(id); return; }
       const hash = reading ? glanceHash(reading) : 'empty';
       if (hash === record.seen || hash === record.told) return;
-      if (!urgent && at - Number(record.toldAt || 0) < GLANCE_MIN_GAP_MS) return;
+      if (!urgent && at - Number(record.toldAt || 0) < GLANCE_MIN_GAP_MS) { deferred = true; return; }
       const kind = record.push ? 'widgets' : 'background';
       const result = await options.send(kind, String(record.push || record.device));
       if (result.dead) await store.patch(id, record.push ? { push: null } : { device: null });
@@ -151,7 +152,8 @@ export function createGlance(options: GlanceOptions) {
     }));
     // The caller tries this person again later.
     if (failed) throw new Error('GLANCE_PUSH_FAILED');
-    return told;
+    // Somebody is owed a push that the gap held back: the next run must ask again.
+    return deferred ? 'deferred' : told;
   }
 
   return { enroll, snapshot, revoke, revokeOwner, changed };
@@ -179,7 +181,7 @@ export function createOwnerDispatch(options: { owners(): Promise<string[]>; chan
     for (const [owner, hash] of hashes(holders)) {
       if (last.get(owner) === hash) continue;
       try {
-        await options.changed(owner);
+        if ((await options.changed(owner)) === 'deferred') continue; // Not delivered: not remembered.
         last.set(owner, hash);
         tries.delete(owner);
       } catch (error) {

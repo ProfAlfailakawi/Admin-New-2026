@@ -781,6 +781,17 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "apnsAdminLiveTokens",
+      "queryScope": "COLLECTION",
+      "density": "SPARSE_ANY",
+      "fields": [
+        {
+          "fieldPath": "owner",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
