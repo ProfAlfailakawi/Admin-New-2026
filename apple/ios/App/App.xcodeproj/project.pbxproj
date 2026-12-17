@@ -16,6 +16,9 @@
 		0536EC9E85DAB7C190CE2310 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 0A2622DF8BBB002B6174AB9D /* Settings.bundle */; };
 		0DB4ED3BCBB48C42ECAC2446 /* ShellContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07217ADEE763D2937961006 /* ShellContinuity.swift */; };
 		110B5DC9FAB2BD4C4888D9B0 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
+		C4859DAB5BF17C7FDB9EF34C /* AdminGlanceFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10E91F550E9C4DA322C9D5FE /* AdminGlanceFaces.swift */; };
+		DDFC2AE3072D498838F04D95 /* AdminGlanceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FB8BA5F234A291C8968F23 /* AdminGlanceSource.swift */; };
+		DEAAFCB6DC8DCC2445E3CC95 /* AdminGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ABBD401B41B948693977626 /* AdminGlance.swift */; };
 		118F4E1EE2D00EBAEA19BDB9 /* AdminWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 19C0728D08979B8A0192B410 /* AdminWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		199948381591B6D62012F3DE /* KitMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94ACC52F4CAB44228AE55D7B /* KitMotion.swift */; };
 		22354E0BC76303E67A5805FF /* AdminNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C6A26679149E62E427803F /* AdminNative.swift */; };
@@ -25,6 +28,7 @@
 		3F9707C327D7A8A12A59F665 /* ShellNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D2D5942D552F31CDA78B35C /* ShellNotifications.swift */; };
 		412B965765CEE359ADA73B3D /* AdminLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */; };
 		44A13027C982D176566E243D /* AdminLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4E0E7764C95FE9C3E4DAEC /* AdminLogic.swift */; };
+		A0C74950A3D9E056D65C1285 /* AdminGlanceBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F4FD166466F348526CA52B /* AdminGlanceBuild.swift */; };
 		4994B0DD59A7E602BF3AE48E /* KitStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337251884543A19A095C2EE5 /* KitStates.swift */; };
 		4C944B6079654DA2977D786C /* NativeShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBEADE628714953B2BC8410 /* NativeShell.swift */; };
 		D00D00000000000000000004 /* DuoStand.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00D00000000000000000003 /* DuoStand.swift */; };
@@ -57,6 +61,8 @@
 		E82541222831DBDE48462563 /* AdminLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */; };
 		F1BE40811DCDE7FB84C6064E /* AdminComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8845E2BC81DFD4E499CE84A4 /* AdminComponents.swift */; };
 		F6C48B1D043ECF3EB20EBBC2 /* AdminShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA66D2DAD495FA4B2E07582E /* AdminShared.swift */; };
+		DB4BF9088E0AE03F904FC30D /* AdminGlanceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FB8BA5F234A291C8968F23 /* AdminGlanceSource.swift */; };
+		1569E78C9B7D5ADEE40CEDC1 /* AdminGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ABBD401B41B948693977626 /* AdminGlance.swift */; };
 		5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */; };
 		D6BF9CF86EFF6A01E661BF6B /* LiveKitSeasons.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB753C17E56CEA92D170B307 /* LiveKitSeasons.swift */; };
 		4B01B6A891DA15D5151D4B12 /* LiveKitCelebration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4A1F7D55045C83530857AE /* LiveKitCelebration.swift */; };
@@ -67,7 +73,13 @@
 		F01882345B492A6971C8D8C8 /* LiveKitCelebration.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4A1F7D55045C83530857AE /* LiveKitCelebration.swift */; };
 		080681D43DAC84B36F81EDD0 /* LiveKitCelebrationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEA4F77FC85F845599677E5B /* LiveKitCelebrationViews.swift */; };
 		64235C1A1CE8B6A05D23840F /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */; };
+		BD3BA3DC2C2D756CBE8CDE50 /* GlanceKitVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217E50EE19B12D9E52AC15E6 /* GlanceKitVault.swift */; };
+		891E5CACAC5A816BA44347C1 /* GlanceKitClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D7A63773C99433CEC1CACA /* GlanceKitClient.swift */; };
+		864D031E966EA8D7040E4339 /* GlanceKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E425AC910B6FD68A06C34DA /* GlanceKitCore.swift */; };
 		0BD0447B7696B8A8D67D2538 /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */; };
+		E8E0CFF41EE9FD69370C55DE /* GlanceKitVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = 217E50EE19B12D9E52AC15E6 /* GlanceKitVault.swift */; };
+		4CAC1102677C25556930BDED /* GlanceKitClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D7A63773C99433CEC1CACA /* GlanceKitClient.swift */; };
+		638275C6A6603A394A0D2646 /* GlanceKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E425AC910B6FD68A06C34DA /* GlanceKitCore.swift */; };
 		A48DB1398C6193509AEF1536 /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */; };
 		9EC197E43D05EB2BB08D861F /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */; };
 		923D1693B142A41CFE226F0C /* LiveKitOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */; };
@@ -225,6 +237,7 @@
 		A1B2C3D4E5F60718293A4B5C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		BA675BB0D4C7B427D088CDE8 /* AdminScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminScreens.swift; sourceTree = "<group>"; };
 		BB4E0E7764C95FE9C3E4DAEC /* AdminLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminLogic.swift; sourceTree = "<group>"; };
+		30F4FD166466F348526CA52B /* AdminGlanceBuild.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlanceBuild.swift; sourceTree = "<group>"; };
 		BBBEADE628714953B2BC8410 /* NativeShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShell.swift; sourceTree = "<group>"; };
 		D00D00000000000000000003 /* DuoStand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoStand.swift; sourceTree = "<group>"; };
 		D00D00000000000000000001 /* DuoLayoutRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuoLayoutRules.swift; sourceTree = "<group>"; };
@@ -235,6 +248,9 @@
 		CFCDDA58F07BD28491C89DDC /* KitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitStore.swift; sourceTree = "<group>"; };
 		D349E8164F6B83BC524E7817 /* KitContinuity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitContinuity.swift; sourceTree = "<group>"; };
 		DA66D2DAD495FA4B2E07582E /* AdminShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminShared.swift; sourceTree = "<group>"; };
+		10E91F550E9C4DA322C9D5FE /* AdminGlanceFaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlanceFaces.swift; sourceTree = "<group>"; };
+		F8FB8BA5F234A291C8968F23 /* AdminGlanceSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlanceSource.swift; sourceTree = "<group>"; };
+		7ABBD401B41B948693977626 /* AdminGlance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminGlance.swift; sourceTree = "<group>"; };
 		DCFD4DC1A81108CC5A7C5E46 /* KitAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitAPI.swift; sourceTree = "<group>"; };
 		78E0C47643D3EA9B16D75653 /* AppLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLock.swift; sourceTree = "<group>"; };
 		0A2622DF8BBB002B6174AB9D /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.plug-in"; path = Settings.bundle; sourceTree = "<group>"; };
@@ -244,6 +260,9 @@
 		F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AdminLive.swift; sourceTree = "<group>"; };
 		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCore.swift; sourceTree = "<group>"; };
+		217E50EE19B12D9E52AC15E6 /* GlanceKitVault.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GlanceKitVault.swift; path = ../../GlanceKit/Sources/GlanceKitVault.swift; sourceTree = "<group>"; };
+		94D7A63773C99433CEC1CACA /* GlanceKitClient.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GlanceKitClient.swift; path = ../../GlanceKit/Sources/GlanceKitClient.swift; sourceTree = "<group>"; };
+		5E425AC910B6FD68A06C34DA /* GlanceKitCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GlanceKitCore.swift; path = ../../GlanceKit/Sources/GlanceKitCore.swift; sourceTree = "<group>"; };
 		86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitViews.swift; sourceTree = "<group>"; };
 		DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitOutbox.swift; sourceTree = "<group>"; };
 		8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCoordinator.swift; sourceTree = "<group>"; };
@@ -331,6 +350,7 @@
 			isa = PBXGroup;
 			children = (
 				BB4E0E7764C95FE9C3E4DAEC /* AdminLogic.swift */,
+				30F4FD166466F348526CA52B /* AdminGlanceBuild.swift */,
 				AD7A7C000000000000000A71 /* AdminWatchBuild.swift */,
 			);
 			path = Logic;
@@ -428,6 +448,9 @@
 			children = (
 				A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */,
 				DA66D2DAD495FA4B2E07582E /* AdminShared.swift */,
+				10E91F550E9C4DA322C9D5FE /* AdminGlanceFaces.swift */,
+				F8FB8BA5F234A291C8968F23 /* AdminGlanceSource.swift */,
+				7ABBD401B41B948693977626 /* AdminGlance.swift */,
 				F92F3E5C6A23C32E91DA92E3 /* AdminLive.swift */,
 				5D9BA5C56F52B099761847C1 /* AdminLiveAttributes.swift */,
 				D7BE3717E22BC5BD0D826AA2 /* AdminClaimIntent.swift */,
@@ -456,6 +479,9 @@
 			isa = PBXGroup;
 			children = (
 				64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */,
+				217E50EE19B12D9E52AC15E6 /* GlanceKitVault.swift */,
+				94D7A63773C99433CEC1CACA /* GlanceKitClient.swift */,
+				5E425AC910B6FD68A06C34DA /* GlanceKitCore.swift */,
 				86F62AE973E2DCD90EB2C427 /* LiveKitViews.swift */,
 				DABF7D3C0205A65458992A8A /* LiveKitOutbox.swift */,
 				8EDAD239C8802C58257AB88B /* LiveKitCoordinator.swift */,
@@ -764,7 +790,10 @@
 				5519AFBC645EEF257111D294 /* WhatsAppInbox.swift in Sources */,
 				7E3319E883B90A66F728CEA1 /* AdminCompanion.swift in Sources */,
 				44A13027C982D176566E243D /* AdminLogic.swift in Sources */,
+				A0C74950A3D9E056D65C1285 /* AdminGlanceBuild.swift in Sources */,
 				F6C48B1D043ECF3EB20EBBC2 /* AdminShared.swift in Sources */,
+				DB4BF9088E0AE03F904FC30D /* AdminGlanceSource.swift in Sources */,
+				1569E78C9B7D5ADEE40CEDC1 /* AdminGlance.swift in Sources */,
 				2C2E9B0298F6E0B077DBDC72 /* AdminLive.swift in Sources */,
 				327C601C69BEFFBCBAEDF85C /* AdminLiveAttributes.swift in Sources */,
 				5DB61086B4054FA8B82C33EC /* AdminLiveController.swift in Sources */,
@@ -773,6 +802,9 @@
 				923D1693B142A41CFE226F0C /* LiveKitOutbox.swift in Sources */,
 				A48DB1398C6193509AEF1536 /* LiveKitViews.swift in Sources */,
 				64235C1A1CE8B6A05D23840F /* LiveKitCore.swift in Sources */,
+				BD3BA3DC2C2D756CBE8CDE50 /* GlanceKitVault.swift in Sources */,
+				891E5CACAC5A816BA44347C1 /* GlanceKitClient.swift in Sources */,
+				864D031E966EA8D7040E4339 /* GlanceKitCore.swift in Sources */,
 				779734AB9D25603A7EA0CF7E /* AdminHideIntent.swift in Sources */,
 				232F37FD7AEEB3F72F8395B3 /* AdminLiveSettings.swift in Sources */,
 				FC3316AE89D8E6E3E0E9C708 /* LiveKitCalm.swift in Sources */,
@@ -799,12 +831,18 @@
 				E4EB9FC5F59FC29BEE87275E /* AdminWidgetIntents.swift in Sources */,
 				C45D6C166591E337A9EC884A /* AdminWidgets.swift in Sources */,
 				110B5DC9FAB2BD4C4888D9B0 /* AdminShared.swift in Sources */,
+				C4859DAB5BF17C7FDB9EF34C /* AdminGlanceFaces.swift in Sources */,
+				DDFC2AE3072D498838F04D95 /* AdminGlanceSource.swift in Sources */,
+				DEAAFCB6DC8DCC2445E3CC95 /* AdminGlance.swift in Sources */,
 				E82541222831DBDE48462563 /* AdminLive.swift in Sources */,
 				412B965765CEE359ADA73B3D /* AdminLiveAttributes.swift in Sources */,
 				5A9D21DAD10B20644BA49D83 /* AdminLiveActivity.swift in Sources */,
 				E92015409E563BFF05EA4FAB /* AdminClaimIntent.swift in Sources */,
 				9EC197E43D05EB2BB08D861F /* LiveKitViews.swift in Sources */,
 				0BD0447B7696B8A8D67D2538 /* LiveKitCore.swift in Sources */,
+				E8E0CFF41EE9FD69370C55DE /* GlanceKitVault.swift in Sources */,
+				4CAC1102677C25556930BDED /* GlanceKitClient.swift in Sources */,
+				638275C6A6603A394A0D2646 /* GlanceKitCore.swift in Sources */,
 				1EFAB7955BD64260FCF26A1C /* AdminHideIntent.swift in Sources */,
 				2F3CEAB6C8C6ED5D567064CE /* AdminLiveCard.swift in Sources */,
 				3CCF095E893EF94A10268BF8 /* LiveKitCalm.swift in Sources */,

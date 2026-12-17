@@ -79,6 +79,47 @@ jobs:
           if native and not windows and activity_only and "ActivityKit-only" in reason and len(reason) >= 60:
               print("Documented ActivityKit-only product exception.")
               sys.exit(0)
+          # WidgetKit has no Windows equivalent either: a written exception, limited to exactly the files of the widget change.
+          widget_files = {
+              ".github/workflows/windows-parity.yml",
+              "apple/GlanceKit/.gitignore",
+              "apple/GlanceKit/MANIFEST.sha256",
+              "apple/GlanceKit/Package.swift",
+              "apple/GlanceKit/Sources/GlanceKitClient.swift",
+              "apple/GlanceKit/Sources/GlanceKitCore.swift",
+              "apple/GlanceKit/Sources/GlanceKitVault.swift",
+              "apple/GlanceKit/Tests/GlanceKitTests/GlanceKitTests.swift",
+              "apple/GlanceKit/verify.mjs",
+              "apple/NativeTests/Sources/AdminLogic/AdminGlance.swift",
+              "apple/NativeTests/Sources/AdminLogic/AdminGlanceBuild.swift",
+              "apple/NativeTests/Sources/AdminLogic/AdminGlanceFaces.swift",
+              "apple/NativeTests/Sources/AdminLogic/GlanceKitClient.swift",
+              "apple/NativeTests/Sources/AdminLogic/GlanceKitCore.swift",
+              "apple/NativeTests/Sources/AdminLogic/GlanceKitVault.swift",
+              "apple/NativeTests/Tests/NativeCoreTests/AdminGlanceTests.swift",
+              "apple/ios/App/AdminWidgets/AdminQueueWidget.swift",
+              "apple/ios/App/AdminWidgets/AdminWidgets.entitlements",
+              "apple/ios/App/AdminWidgets/AdminWidgets.swift",
+              "apple/ios/App/App.xcodeproj/project.pbxproj",
+              "apple/ios/App/App/AppDelegate.swift",
+              "apple/ios/App/App/Screens/AdminCompanion.swift",
+              "apple/ios/App/App/Screens/AdminNative.swift",
+              "apple/ios/App/App/Screens/Logic/AdminGlanceBuild.swift",
+              "apple/ios/App/Shared/AdminGlance.swift",
+              "apple/ios/App/Shared/AdminGlanceFaces.swift",
+              "apple/ios/App/Shared/AdminGlanceSource.swift",
+              "firestore.indexes.json",
+              "server.ts",
+              "src/lib/adminLiveService.ts",
+              "src/lib/adminWidget.ts",
+              "src/lib/liveTrigger.ts",
+              "src/lib/widgetGlance.ts",
+              "src/tests/widget-glance.test.ts",
+          }
+          widget_only = all(p in widget_files for p in changed if PurePosixPath(p).suffix.lower() not in docs)
+          if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
+              print("Documented WidgetKit-only product exception.")
+              sys.exit(0)
           if native and not windows:
               print("::error::تغيّر كود Apple/Google بلا تغيير مقابل في windows/. أضف تنفيذ Windows أو اشرح استثناء المنتج في وصف PR.")
               print("Native files changed:")

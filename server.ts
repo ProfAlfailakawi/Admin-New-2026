@@ -2,7 +2,7 @@ import { createAlertsRequireSecret } from './src/lib/auth-helpers.ts';
 import { createAdminLive, createLiveAdmission, liveAdmissionMiddleware, liveRateKey, markLiveVerified } from './src/lib/adminLiveService.ts';
 import { adminLiveFcmData } from './src/lib/adminLiveFcm.ts';
 import { assignedToAnother, claimRelease } from './src/lib/waClaim.ts';
-import { liveTriggerAuth, spacedRunner } from './src/lib/liveTrigger.ts';
+import { liveTriggerAuth, sharedRead, spacedRunner } from './src/lib/liveTrigger.ts';
 import { OAuth2Client } from 'google-auth-library';
 import { inheritPushRecipientEmail } from './src/lib/pushRecipientIdentity.ts';
 import { isCachedVersionStale, shouldApplyCachedVersion } from './src/lib/cacheFreshness.ts';
@@ -30,6 +30,9 @@ import { upaymentsHmacHeaders, upaymentsWebhookGate } from "./src/lib/upaymentsH
 import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaymentsThrottle";
 import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
 import { createHttpTask } from "./src/lib/cloudTasks";
+import { liveRoleFor, mergeSiteOrders } from './src/lib/adminLivePush';
+import { createGlance, createOwnerDispatch, firestoreGlanceStore, glanceApns, glanceBearer } from "./src/lib/widgetGlance";
+import { adminWidgetMoment, adminWidgetReading, type AdminWidgetSource } from "./src/lib/adminWidget";
 import { buildApnsAdminPayload, buildSmartAlertFcmData, sanitizeAdminPushText } from "./src/lib/pushPrivacy";
 let firebaseInitialized = false;
 let db: any = null;
@@ -6567,7 +6570,7 @@ app.post("/api/whatsapp/bridge/heartbeat", async (req, res) => {
         const storedFault = first && !needsAuthNow && db
           ? Number((await db.collection("adminLive").doc("queue").get().catch(() => null))?.data?.()?.bridgeSinceMs) > 0
           : false;
-        if (!first || needsAuthNow || storedFault) runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after the bridge changed:", error?.message || String(error)));
+        if (!first || needsAuthNow || storedFault) { const card = runAdminLive(); card.catch((error: any) => console.warn("[APNS LIVE] after the bridge changed:", error?.message || String(error))); void followAdminWidgets(card); }
       }
     }
 
@@ -8979,7 +8982,9 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     if (code === 200) {
       markLiveVerified(res);
       // A hidden event or a switched-off kind changes what the card must say now. The person does not wait on the run lease.
-      runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after prefs:", error?.message || error));
+      const card = runAdminLive();
+      card.catch((error: any) => console.warn("[APNS LIVE] after prefs:", error?.message || error));
+      void followAdminWidgets(card);
     }
     res.status(code).json({});
   });
@@ -8988,9 +8993,31 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
   liveRoute("/api/admin-live/unregister", async (req, res) => { await adminLive.unregisterCard(req.body); res.json({ success: true }); });
   liveRoute("/api/admin-live/start-token", async (req, res) => { const code = await adminLive.registerStart(req.body); if (code === 200) markLiveVerified(res); res.status(code).json({}); });
   liveRoute("/api/admin-live/start-token/remove", async (req, res) => { await adminLive.removeStart(req.body); res.json({ success: true }); });
+  // The widgets' own key: given to a signed-in person, opens the counts-only reading, withdrawn on sign-out.
+  const widgetAnswer = (res: any, answer: { status: number; body?: object }) => {
+    if (answer.status < 300) markLiveVerified(res);
+    return answer.body ? res.status(answer.status).json(answer.body) : res.status(answer.status).end();
+  };
+  liveRoute("/api/widget/enroll", async (req, res) => {
+    const who = await liveIdentity(req);
+    if (!who) return res.status(403).json({ error: "recipient not allowed" });
+    adminWidgetEnrolled = true;
+    adminWidgetPushes.add(who.uid);
+    return widgetAnswer(res, await adminGlance.enroll({ key: req.body?.key, owner: who.uid, scope: who.email, language: req.body?.language, deviceId: req.body?.deviceId, device: req.body?.device }));
+  });
+  liveRoute("/api/widget/snapshot", async (req, res) => {
+    const key = glanceBearer(req.headers.authorization);
+    if (!key) return res.status(401).end();
+    return widgetAnswer(res, await adminGlance.snapshot(key, { known: req.body?.known, push: req.body?.push }));
+  });
+  liveRoute("/api/widget/revoke", async (req, res) => widgetAnswer(res, await adminGlance.revoke(glanceBearer(req.headers.authorization))));
   liveRoute("/api/admin-live/claim", async (req, res) => {
     const outcome = await adminLive.claim(req.body);
-    if (outcome.claimed) await runAdminLive().catch((error: any) => console.warn("[APNS LIVE] after claim:", error?.message || error));
+    if (outcome.claimed) {
+      const card = runAdminLive();
+      void followAdminWidgets(card);
+      await card.catch((error: any) => console.warn("[APNS LIVE] after claim:", error?.message || error));
+    }
     if (outcome.status === 200) markLiveVerified(res);
     res.status(outcome.status).json({ claimed: outcome.claimed });
   });
@@ -9008,11 +9035,16 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
     verify: async (idToken) => (await adminLiveTokenVerifier.verifyIdToken({ idToken })).getPayload(),
   });
   app.post(["/api/admin-live/events", "/api/admin-live/heartbeat"], liveTriggerOnly, async (req, res) => {
-    if (!String(req.headers["ce-document"] || req.headers["ce-subject"] || "").includes("whatsappConversations/")) adminLive.touchOrders();
+    if (!String(req.headers["ce-document"] || req.headers["ce-subject"] || "").includes("whatsappConversations/")) touchAdminOrders();
+    const card = runAdminLive();
+    // Awaited before answering: Cloud Run gives CPU only while a request is open. The card does not wait for them.
+    const widgets = followAdminWidgets(card);
     try {
-      await runAdminLive();
+      await card;
+      await widgets;
       return res.status(204).end();
     } catch (error: any) {
+      await widgets;
       console.warn("[APNS LIVE] dispatch failed:", error?.message || error);
       // Cloud Tasks gives up after its few attempts. Pub/Sub would redeliver for a day: acknowledge the event and
       // book one later try instead.
@@ -9664,7 +9696,9 @@ async function bookAdminLiveWake(atMs: number) {
 
 const adminLive = createAdminLive({
   db: () => db,
-  loadOrders: loadSiteOrdersForLive,
+  loadOrders: () => adminSiteOrders.read(60_000),
+  // Read afresh by every card run; kept only for the widgets that follow it.
+  loadNeedsSupport: () => adminNeedsSupport.read(0),
   send: (token, payload, priority, platform = 'ios', role = 'admin') => platform === 'android'
     ? sendAdminLiveFcm(token, payload, priority, role)
     : sendApnsLiveActivity(token, payload, priority),
@@ -9685,13 +9719,129 @@ const adminLive = createAdminLive({
     return status?.reason === "needs_auth";
   },
 });
-const runAdminLive = spacedRunner(() => adminLive.dispatch(), 5_000);
+const runAdminLive = spacedRunner(async () => {
+  // Each card run reads these again; the widgets that follow it reuse what it loaded.
+  adminNeedsSupport.drop();
+  adminWidgetExtras.drop();
+  await adminLive.dispatch();
+}, 5_000);
+// The widgets follow the card, in their own runner: they start once it has sent, and their failure never reaches it.
+const runAdminWidgets = spacedRunner(() => dispatchAdminWidgets(), 5_000);
+function followAdminWidgets(card: Promise<void>): Promise<void> {
+  return card.catch(() => {}).then(runAdminWidgets).catch((error: any) => console.warn("[Widgets] refresh failed:", error?.message || error));
+}
+
+// ═══ Reads shared by the card and the widgets ═══
+// The stored orders are the large read: kept five minutes or until a write says they moved. An empty stored list is never
+// kept, so the card's «is it really empty?» second look stays a real read.
+const adminSiteOrders = sharedRead(loadSiteOrdersForLive, (source) => source.mirror.length > 0);
+const adminNeedsSupport = sharedRead<{ docs: any[] }>(() => db.collection("whatsappConversations").where("status", "==", "needs_support").limit(200).get());
+const adminWidgetExtras = sharedRead(async () => {
+  const [bridge, alerts] = await Promise.all([
+    waBridgeStatus(),
+    db.collection("pushEvents").orderBy("createdAt", "desc").limit(1).get().catch(() => null),
+  ]);
+  const last: any = alerts?.docs?.[0]?.data?.()?.createdAt;
+  return {
+    bridgeReason: String((bridge as any)?.reason || ""),
+    lastAlertMs: last ? (typeof last.toDate === "function" ? last.toDate().getTime() : new Date(last).getTime() || 0) : 0,
+  };
+});
+
+// ═══ Home Screen widgets (apple/GlanceKit, src/lib/adminWidget.ts) ═══
+// A widget's key opens one reading of counts and times. It is given to a signed-in, allow-listed person and re-checked on
+// every read. Kept in `apnsAdminLiveTokens` (closed to everyone but the admin by firestore.rules, which stays as it is);
+// its records have no `active` field, so the card never sees them. WIDGET_GLANCE=off and WIDGET_PUSH=off turn them off.
+async function sendGlancePush(kind: "widgets" | "background", token: string): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
+  const jwt = getApnsJwt();
+  if (!jwt || !token) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
+  const { headers, body } = glanceApns(kind, process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath.admin");
+  const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+  return new Promise((resolve) => {
+    let settled = false;
+    const client = nodeHttp2.connect(host);
+    const timer = setTimeout(() => finish({ sent: false, reason: "APNS_TIMEOUT" }), 15000);
+    const finish = (result: { sent: boolean; dead?: boolean; reason?: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { client.close(); } catch {}
+      if (!result.sent) console.warn("[Widgets] APNs refresh failed:", result.reason);
+      resolve(result);
+    };
+    client.on("error", (error) => finish({ sent: false, reason: `APNS_CONN ${error.message}` }));
+    const req = client.request({ ":method": "POST", ":path": `/3/device/${token}`, authorization: `bearer ${jwt}`, ...headers,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600), "content-type": "application/json" });
+    let status = 0;
+    let text = "";
+    req.on("response", (h) => { status = Number(h[":status"] || 0); });
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => { text += chunk; });
+    req.on("end", () => {
+      if (status === 200) return finish({ sent: true });
+      let reason = "";
+      try { reason = String(JSON.parse(text).reason || ""); } catch { reason = text.slice(0, 120); }
+      finish({ sent: false, dead: status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/i.test(reason), reason: `APNS_${status} ${reason}` });
+    });
+    req.on("error", (error) => finish({ sent: false, reason: `APNS_REQ ${error.message}` }));
+    req.end(body);
+  });
+}
+
+async function adminWidgetSource(): Promise<AdminWidgetSource> {
+  const [source, chats, extras] = await Promise.all([adminSiteOrders.read(5 * 60_000), adminNeedsSupport.read(30_000), adminWidgetExtras.read(30_000)]);
+  return {
+    orders: mergeSiteOrders(source.mirror, source.newest, source.cutoffMs),
+    conversations: chats.docs.map((d: any) => ({ id: d.id, ...(d.data() || {}) })),
+    ...extras,
+  };
+}
+
+const adminGlance = createGlance({
+  store: firestoreGlanceStore(() => db, "apnsAdminLiveTokens"),
+  // `owner` is the account's uid, `scope` its email; both came from a verified sign-in and the role is derived again here.
+  read: async (record) => {
+    const email = String(record.scope || "");
+    if (!ALLOWED_PUSH_RECIPIENT_EMAILS.has(email)) return "refused";
+    return adminWidgetReading(await adminWidgetSource(), liveRoleFor({ uid: record.owner, email }), Date.now());
+  },
+  send: sendGlancePush,
+  readingOn: () => process.env.WIDGET_GLANCE !== "off",
+  pushOn: () => process.env.WIDGET_PUSH !== "off",
+});
+let adminWidgetUrgent = true;
+let adminWidgetSeen: { link: string; keys: Set<string> } | null = null;
+const adminWidgetPushes = createOwnerDispatch({
+  owners: async () => db ? (await db.collection("apnsAdminLiveTokens").where("owner", ">", "").select("owner").get()).docs.map((d: any) => String(d.data().owner)) : [],
+  changed: (owner) => adminGlance.changed(owner, { urgent: adminWidgetUrgent }),
+});
+// «Does anybody hold a key?», remembered half an hour either way; an enrolment on this instance says yes at once.
+const adminWidgetHolders = sharedRead(async () => Boolean(db) && !(await db.collection("apnsAdminLiveTokens").where("owner", ">", "").limit(1).get()).empty);
+let adminWidgetEnrolled = false;
+async function dispatchAdminWidgets() {
+  if (!db || process.env.WIDGET_GLANCE === "off" || process.env.WIDGET_PUSH === "off" || !getApnsJwt()) return;
+  // Read only when somebody holds a key.
+  if (!(await adminWidgetHolders.read(30 * 60_000)) && !adminWidgetEnrolled) return;
+  const moment = adminWidgetMoment(await adminWidgetSource(), Date.now());
+  // Something new, or the link changed: now. Something handled: with the ordinary gap.
+  adminWidgetUrgent = !adminWidgetSeen || adminWidgetSeen.link !== moment.link || moment.keys.some((k) => !adminWidgetSeen!.keys.has(k));
+  adminWidgetSeen = { link: moment.link, keys: new Set(moment.keys) };
+  await adminWidgetPushes.run((wanted) => new Map([...wanted].map((owner) => [owner, moment.hash])));
+}
+
+/** The orders changed: the card and the widgets read them again. */
+function touchAdminOrders() {
+  adminLive.touchOrders();
+  adminSiteOrders.drop();
+}
 
 // After an alert: the card follows the same moment. The alert (a customer reply, a payment) never waits for it; the
 // Eventarc event of the same write also runs it, inside its own request.
 function pushAdminLiveActivities() {
-  adminLive.touchOrders();
-  runAdminLive().catch((error: any) => console.warn("[APNS LIVE] skipped:", error?.message || String(error)));
+  touchAdminOrders();
+  const card = runAdminLive();
+  card.catch((error: any) => console.warn("[APNS LIVE] skipped:", error?.message || String(error)));
+  void followAdminWidgets(card);
 }
 
 // One APNs delivery per (event, device): the smart-alert and new-order paths can both run for the same event.

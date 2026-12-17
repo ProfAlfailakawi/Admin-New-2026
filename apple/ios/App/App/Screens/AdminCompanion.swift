@@ -21,6 +21,8 @@ final class AdminCompanion {
     private var lastSince: Date?
     private var lastToday: Int?
     private var lastAccount: String?
+    private let widgetKey = GlanceEnrollment(source: GlanceSource<AdminGlance>.admin, prefix: "admin")
+    private static let widgetDeviceKey = "admin.glance.device"
 
     /// The quick actions: the screens the native shell has, first, then the rest in the page's order.
     nonisolated static func prioritized(_ list: [ShellNavItem]) -> [ShellNavItem] {
@@ -51,7 +53,52 @@ final class AdminCompanion {
         syncLive()
         // The Apple Watch gets its own reading of the same data (AdminWatchLink.swift); it follows every new reading.
         AdminWatchLink.shared.reading(s, role: role, now: now)
+        updateWidgets(s, role: role, account: account.uid, now: now)
         indexSpotlight(s)
+    }
+
+    // MARK: The widgets' own reading and key
+
+    /// The widgets' reading now, and a key so they can renew it while the app is closed.
+    private func updateWidgets(_ s: AdminSnapshot, role: AdminRole, account: String, now: Date) {
+        // The sample account of «جرّب النسخة التجريبية» is never enrolled and never drawn outside the app.
+        guard account != "demo" else { return }
+        let source = GlanceSource<AdminGlance>.admin
+        let reading = AdminGlance.make(from: s, role: role, needsSupport: role == .admin ? waOnCard : nil, now: now).keeping(source.saved?.reading)
+        if source.store(reading, now: now) { WidgetCenter.shared.reloadAllTimelines() }
+        let owner = "\(account)|\(role.rawValue)"
+        Task { await enrollWidgets(owner: owner) }
+    }
+
+    /// The server checks the signed-in person's own token; the page hands it over, and it is not kept.
+    private func enrollWidgets(owner: String) async {
+        guard let webView = ShellModel.shared.bridge.webView,
+              let token = (try? await webView.callAsyncJavaScript("const nd = window.__nativeData; return nd ? await nd.idToken() : '';",
+                                                                  arguments: [:], in: nil, contentWorld: .page)) as? String, !token.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        let device = defaults.string(forKey: Self.widgetDeviceKey) ?? UUID().uuidString
+        defaults.set(device, forKey: Self.widgetDeviceKey)
+        var proof = ["deviceId": device, "language": "ar"]
+        if let silent = GlanceSilent.deviceToken { proof["device"] = silent }
+        // The person may have signed out while the page was answering.
+        guard AdminNative.shared.role != nil else { return }
+        if await widgetKey.enroll(owner: owner, proof: proof, headers: ["Authorization": "Bearer \(token)"]) { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    /// Signed out, another person or another role: the last one's widgets are emptied at once and their key withdrawn.
+    func forgetWidgets() {
+        GlanceSource<AdminGlance>.admin.vault.set(.reading, nil)
+        AdminShared.clear()
+        lastSignature = ""
+        WidgetCenter.shared.reloadAllTimelines()
+        Task { await widgetKey.withdraw(); WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    /// The server's silent refresh (iOS 17 to 25).
+    func refreshWidgets() async -> Bool {
+        guard case .reading? = await GlanceSource<AdminGlance>.admin.refresh() else { return false }
+        WidgetCenter.shared.reloadAllTimelines()
+        return true
     }
 
     /// The Lock Screen's Live Activity: site orders waiting for payment and WhatsApp conversations that need a person (counts only).
@@ -70,6 +117,20 @@ final class AdminCompanion {
         waOnCard = onCard
         syncLive()
         AdminWatchLink.shared.inbox(onCard: onCard)
+        let source = GlanceSource<AdminGlance>.admin
+        if let saved = source.saved, saved.reading.isAdmin, saved.reading.support != onCard {
+            var glance = saved.reading
+            glance.support = onCard
+            // The waits of the conversations are only the server's; drop those that are gone.
+            var chats = 0
+            glance.waiting = glance.waiting.filter { wait in
+                guard wait.kind == "chat" else { return true }
+                chats += 1
+                return chats <= onCard
+            }
+            // Only the count moved: the rest is as old as it was.
+            if source.store(glance, now: saved.checkedAt) { WidgetCenter.shared.reloadAllTimelines() }
+        }
         if var b = AdminShared.readBriefing(), b.needsSupport != needsSupport {
             b.needsSupport = needsSupport
             AdminShared.writeBriefing(b)
@@ -92,8 +153,7 @@ final class AdminCompanion {
         AdminLive.shared.forget()
         AdminWatchLink.shared.signedOut()
         lastPending = nil; lastRole = nil; lastSince = nil; lastToday = nil; lastAccount = nil
-        AdminShared.clear()
-        lastSignature = ""
+        forgetWidgets()
         waNeedsSupport = nil
         waOnCard = nil
         WidgetCenter.shared.reloadAllTimelines()

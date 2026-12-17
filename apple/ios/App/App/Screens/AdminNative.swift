@@ -184,6 +184,11 @@ final class AdminNative: ObservableObject {
     }
 
     func applyWho(role: AdminRole?, account: AdminAccount?) {
+        // Another account, or the same one with another role: the widgets drop what they had before anything new is read.
+        let next = account?.uid ?? ""
+        if !next.isEmpty, (session.identity != nil && session.identity != next) || (self.role != nil && role != self.role) {
+            AdminCompanion.shared.forgetWidgets()
+        }
         if role != self.role { self.role = role }
         if account != self.account { self.account = account }
         let key = (account?.uid.isEmpty ?? true) ? nil : account?.uid

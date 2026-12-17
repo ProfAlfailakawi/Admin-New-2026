@@ -27,6 +27,8 @@ export interface AdminLiveDeps {
   db: () => any;
   /** The stored mirror's orders, the newest `orders` documents and the mirror's authoritative-write time. */
   loadOrders: () => Promise<{ mirror: any[]; newest: any[]; cutoffMs: number }>;
+  /** The conversations waiting for a person, when the caller shares that read; the query below otherwise. */
+  loadNeedsSupport?(): Promise<{ docs: any[] }>;
   send: (token: string, payload: unknown, priority: 5 | 10, platform?: 'ios' | 'android', role?: LiveRole) => Promise<ApnsResult>;
   /** Whether pushes can be sent at all (APNs configured). */
   canSend: () => boolean;
@@ -340,7 +342,9 @@ export function createAdminLive(deps: AdminLiveDeps) {
       const source = await deps.loadOrders();
       orders = { at: t, mirrorEmpty: source.mirror.length === 0, value: readSiteOrders(mergeSiteOrders(source.mirror, source.newest, source.cutoffMs), t) };
     }
-    const snap = await deps.db().collection('whatsappConversations').where('status', '==', 'needs_support').limit(200).get();
+    const snap = await (deps.loadNeedsSupport
+      ? deps.loadNeedsSupport()
+      : deps.db().collection('whatsappConversations').where('status', '==', 'needs_support').limit(200).get());
     return {
       orders: orders.value.waiting,
       ordersToday: orders.value.today,
