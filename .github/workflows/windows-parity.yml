@@ -79,7 +79,7 @@ jobs:
           if native and not windows and activity_only and "ActivityKit-only" in reason and len(reason) >= 60:
               print("Documented ActivityKit-only product exception.")
               sys.exit(0)
-          # WidgetKit has no Windows equivalent either: a written exception, limited to exactly the files of the widget change.
+          # Home-screen widgets have no Windows equivalent: a written exception, limited to exactly the files of the widget change.
           widget_files = {
               ".github/workflows/windows-parity.yml",
               "apple/GlanceKit/.gitignore",
@@ -116,6 +116,83 @@ jobs:
               "src/lib/widgetGlance.ts",
               "src/tests/widget-glance.test.ts",
           }
+          widget_only = all(p in widget_files for p in changed if PurePosixPath(p).suffix.lower() not in docs)
+          if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
+              print("Documented WidgetKit-only product exception.")
+              sys.exit(0)
+          # Home-screen widgets have no Windows equivalent: a written exception, limited to exactly the files of the widget change.
+          widget_files = {
+              ".github/workflows/windows-parity.yml",
+              "google/android/GlanceKit/MANIFEST.sha256",
+              "google/android/GlanceKit/build.gradle",
+              "google/android/GlanceKit/consumer-rules.pro",
+              "google/android/GlanceKit/src/main/AndroidManifest.xml",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceAlarmReceiver.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceAnswer.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceApp.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceHttp.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceJobService.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceKit.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceLimits.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceNudge.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlancePlugin.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceSession.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceState.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceStorage.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceVault.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceWidgetProvider.java",
+              "google/android/GlanceKit/src/test/java/kw/edu/glancekit/GlanceSessionTest.java",
+              "google/android/GlanceKit/verify.mjs",
+              "google/android/app/build.gradle",
+              "google/android/app/src/main/AndroidManifest.xml",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminGlance.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminGlanceApp.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminHealthWidget.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminInk.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminLiveFcmService.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminQueueWidget.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/AdminTodayWidget.java",
+              "google/android/app/src/main/java/kw/edu/alturath/admin/MainActivity.java",
+              "google/android/app/src/main/res/drawable/gw_ledger.xml",
+              "google/android/app/src/main/res/drawable/gw_ruler.xml",
+              "google/android/app/src/main/res/layout/widget_admin_calm.xml",
+              "google/android/app/src/main/res/layout/widget_admin_health.xml",
+              "google/android/app/src/main/res/layout/widget_admin_health_old.xml",
+              "google/android/app/src/main/res/layout/widget_admin_health_preview.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_old.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_preview.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_tall.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_tall_old.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_wide.xml",
+              "google/android/app/src/main/res/layout/widget_admin_queue_wide_old.xml",
+              "google/android/app/src/main/res/layout/widget_admin_today.xml",
+              "google/android/app/src/main/res/layout/widget_admin_today_old.xml",
+              "google/android/app/src/main/res/layout/widget_admin_today_preview.xml",
+              "google/android/app/src/main/res/layout/widget_admin_today_wide.xml",
+              "google/android/app/src/main/res/layout/widget_admin_today_wide_old.xml",
+              "google/android/app/src/main/res/values-night/glance_colors.xml",
+              "google/android/app/src/main/res/values/glance_colors.xml",
+              "google/android/app/src/main/res/values/glance_strings.xml",
+              "google/android/app/src/main/res/xml-v36/widget_admin_health_info.xml",
+              "google/android/app/src/main/res/xml-v36/widget_admin_queue_info.xml",
+              "google/android/app/src/main/res/xml-v36/widget_admin_today_info.xml",
+              "google/android/app/src/main/res/xml/widget_admin_health_info.xml",
+              "google/android/app/src/main/res/xml/widget_admin_queue_info.xml",
+              "google/android/app/src/main/res/xml/widget_admin_today_info.xml",
+              "google/android/app/src/test/java/kw/edu/alturath/admin/AdminGlanceTest.java",
+              "google/android/settings.gradle",
+              "server.ts",
+              "src/App.tsx",
+              "src/lib/widgetGlance.ts",
+              "src/native/glance.ts",
+              "src/tests/fixtures/admin-glance-reading.json",
+              "src/tests/glanceBridge.test.ts",
+              "src/tests/widget-glance-fcm.test.ts",
+          }
+          import re
+          section = re.search(r"(?im)^## Windows exception\s*\n([^#]+)", os.environ.get("PR_BODY", ""))
+          reason = section.group(1).strip() if section else ""
           widget_only = all(p in widget_files for p in changed if PurePosixPath(p).suffix.lower() not in docs)
           if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
               print("Documented WidgetKit-only product exception.")
