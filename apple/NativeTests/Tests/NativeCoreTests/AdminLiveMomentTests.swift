@@ -181,4 +181,28 @@ final class AdminLiveMomentTests: XCTestCase {
         XCTAssertFalse(m.record(.shown, kind: "queue-1234", allowed: AdminLiveMoment.kinds))
         XCTAssertEqual(m.export().kinds.map(\.kind), ["bridge", "queue"])
     }
+
+    func testMainSwitchOffShowsNothingAndTellsTheServerEveryKind() {
+        let queue = AdminLiveBuild.plan(pending: 2, support: 1, role: "admin")
+        var settings = LiveCalmSettings()
+        settings.setCard("bridge", on: false)
+        settings.allOff = true
+        XCTAssertNil(AdminLiveBuild.resolve(queue: queue, carried: nil, role: "admin", hide: LiveHideMemory(), settings: settings))
+        XCTAssertEqual(AdminLiveBuild.serverOff(settings), AdminLiveMoment.kinds)
+        // It stays off after a relaunch, and switching on brings back the choices underneath.
+        let data = try! JSONEncoder().encode(settings)
+        var loaded = try! JSONDecoder().decode(LiveCalmSettings.self, from: data)
+        XCTAssertTrue(loaded.allOff)
+        loaded.allOff = false
+        XCTAssertEqual(AdminLiveBuild.serverOff(loaded), ["bridge"])
+    }
+
+    func testEveryKindOffBecomesTheMainSwitchOff() {
+        var settings = LiveCalmSettings()
+        settings.setCard("queue", on: false)
+        let partner = AdminLiveBuild.normalised(settings, kinds: ["queue"])
+        XCTAssertTrue(partner.allOff)
+        XCTAssertTrue(partner.disabledCards.isEmpty)
+        XCTAssertFalse(AdminLiveBuild.normalised(settings, kinds: ["bridge", "queue"]).allOff)
+    }
 }

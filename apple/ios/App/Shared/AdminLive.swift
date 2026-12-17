@@ -107,6 +107,21 @@ enum AdminLiveBuild {
         return state
     }
 
+    /// Every kind off one by one is the same as the main switch off: say it that way, and keep nothing switched off behind
+    /// it, so switching on again brings the cards back.
+    static func normalised(_ settings: LiveCalmSettings, kinds: [String]) -> LiveCalmSettings {
+        guard !settings.allOff, !kinds.isEmpty, kinds.allSatisfy({ settings.disabledCards.contains($0) }) else { return settings }
+        var out = settings
+        out.disabledCards.subtract(kinds)
+        out.allOff = true
+        return out
+    }
+
+    /// The kinds the server must neither start nor update.
+    static func serverOff(_ settings: LiveCalmSettings) -> Set<String> {
+        settings.allOff ? AdminLiveMoment.kinds : settings.disabledCards
+    }
+
     /// The queues emptied: say so for a few minutes, then let it go.
     static func clear(role: String?) -> AdminLiveState? {
         guard let role, role == "admin" || role == "partner" else { return nil }

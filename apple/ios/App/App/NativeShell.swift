@@ -64,8 +64,8 @@ final class ShellModel: ObservableObject {
     /// which then show the side bar's top capsule (ShellRailButtons) as the native screens did.
     @Published var tabsOnSide = false
 
-    /// «بطاقات القفل» (the Live Activity's settings) is open as a sheet, from «المزيد» or the sidebar.
-    @Published var liveSettingsOpen = false
+    /// «شاشة القفل» is the page on screen (pushed in «المزيد», or in the sidebar's detail column), so folding keeps it.
+    @Published var lockPageOpen = false
 
     /// Every destination of the teacher's dock, in the web's order, «الرئيسية» first.
     @Published private(set) var destinations: [ShellNavItem] = []
@@ -627,7 +627,7 @@ enum ShellSymbols {
         case ShellScript.searchID: return "magnifyingglass"
         case ShellScript.moreID: return "ellipsis.circle"
         case ShellScript.accountID: return "person.crop.circle"
-        case ShellScript.liveID: return "lock.circle"
+        case ShellScript.liveID: return "lock.iphone"
         default: return ShellModel.shared.destinations.first { $0.id == id }?.symbol ?? "square.grid.2x2"
         }
     }
@@ -662,7 +662,6 @@ struct ShellRoot: View {
         }
         .duoTabLoading()
         .duoTypeCap()
-        .sheet(isPresented: $model.liveSettingsOpen) { AdminLiveSettingsView() }
         .onChange(of: sizeClass) { _ in WebSlotController.settle() }
         .onReceive(model.$pageReady) { ready in if ready { lift(after: 0.35) } }
         .onAppear { lift(after: 15) }   // never hold the page hostage
@@ -719,10 +718,20 @@ struct TabsShell: View {
                 .tag(ShellScript.moreID)
                 .badge(model.moreItems.reduce(0) { $0 + $1.badge })
         }
-        .onAppear { if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active) }
+        .onAppear {
+            // Folded while «شاشة القفل» was on screen: it stays on screen.
+            if model.lockPageOpen {
+                selection = ShellScript.moreID
+                morePath = NavigationPath([ShellScript.liveID])
+                return
+            }
+            if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active)
+        }
+        .onChange(of: morePath.count) { if $0 == 0 { model.lockPageOpen = false } }
         .onReceive(model.$active) { follow($0) }
         .onReceive(model.$request) { r in
             guard let r else { return }
+            model.lockPageOpen = false
             if model.tabs.contains(where: { $0.id == r.id }) {
                 if selection == r.id { model.openDestination(r.id) } else { choose(r.id) }
             } else {
@@ -738,6 +747,7 @@ struct TabsShell: View {
             return
         }
         selection = new
+        model.lockPageOpen = false
         selectionHaptic()
         if new == ShellScript.moreID { morePath = NavigationPath() } else { model.openDestination(new) }
     }
@@ -790,13 +800,12 @@ struct MoreView: View {
                     }
                 }
                 Section { ShellThemePicker() }
-                Section {
-                    Button { model.liveSettingsOpen = true } label: {
-                        ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "بطاقات القفل", badge: 0), neutral: true)
+                if AdminNative.shared.role != nil {
+                    Section {
+                        NavigationLink(value: ShellScript.liveID) {
+                            ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "شاشة القفل", badge: 0), neutral: true)
+                        }
                     }
-                    .foregroundStyle(.primary)
-                } footer: {
-                    Text("ما يظهر على شاشة القفل وما يُصدر صوتًا.")
                 }
                 Section {
                     NavigationLink(value: ShellScript.accountID) {
@@ -821,6 +830,12 @@ struct MoreView: View {
             .onAppear { AppQuickAccessTipRow.markSeen() }
             .onDisappear { AppQuickAccessTipRow.done() }
             .navigationDestination(for: String.self) { id in
+                if id == ShellScript.liveID {
+                    AdminLiveSettingsView()
+                        // The same top capsule as every page opened from here (Duo closed).
+                        .toolbar { ToolbarItemGroup(placement: .primaryAction) { ShellRailButtons() } }
+                        .onAppear { model.lockPageOpen = true }
+                } else {
                 AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     // The web slot's own colour is the dark launch navy: behind the see-through bar it hid the
                     // title in the light appearance. The strip under the bar follows the appearance instead.
@@ -841,6 +856,7 @@ struct MoreView: View {
                     }
                     // A new screen asked for while another is pushed is a new view, so it opens too.
                     .id(id)
+                }
             }
         }
     }
@@ -883,7 +899,7 @@ struct SplitShell: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
-            List(selection: Binding(get: { model.active }, set: choose)) {
+            List(selection: Binding(get: { model.lockPageOpen ? ShellScript.liveID : model.active }, set: choose)) {
                 ForEach(model.grouped(model.destinations), id: \.title) { g in
                     Section(g.title) {
                         ForEach(g.items) { item in ShellRow(item: item).tag(Optional(item.id)) }
@@ -892,10 +908,10 @@ struct SplitShell: View {
                 Section {
                     ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
                         .tag(Optional(ShellScript.accountID))
-                    Button { model.liveSettingsOpen = true } label: {
-                        ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "بطاقات القفل", badge: 0), neutral: true)
+                    if AdminNative.shared.role != nil {
+                        ShellRow(item: ShellNavItem(id: ShellScript.liveID, label: "شاشة القفل", badge: 0), neutral: true)
+                            .tag(Optional(ShellScript.liveID))
                     }
-                    .foregroundStyle(.primary)
                 }
             }
             .navigationTitle(ShellBrand.name)
@@ -911,12 +927,18 @@ struct SplitShell: View {
         } detail: {
             // Top and bottom, plus a thin screen-edge side: the sidebar reports itself as a wide side
             // safe area, so the page still stops at it rather than run underneath (SplitDetailEdges).
-            GeometryReader { g in
-                AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
+            Group {
+                if model.lockPageOpen {
+                    NavigationStack { AdminLiveSettingsView() }
+                } else {
+                    GeometryReader { g in
+                        AdminContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
+                    }
+                }
             }
                 .toolbar(.hidden, for: .navigationBar)
                 // Never floating over the page: a title bar above it while the sidebar is away.
-                .duoMenuBar(shown: visibility == .detailOnly, title: model.label(for: model.active ?? "")) {
+                .duoMenuBar(shown: visibility == .detailOnly, title: model.lockPageOpen ? "شاشة القفل" : model.label(for: model.active ?? "")) {
                     selectionHaptic()
                     withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .all }
                 }
@@ -943,8 +965,10 @@ struct SplitShell: View {
         })
         .onReceive(model.$request) { r in
             guard let r else { return }
+            model.lockPageOpen = false
             choose(r.id)
         }
+        .onChange(of: model.active) { _ in model.lockPageOpen = false }
         // The sidebar on screen owns search: the page's top bar and a native screen's toolbar drop theirs.
         .onAppear { model.splitSidebar = visibility != .detailOnly }
         .onChange(of: visibility) { v in model.splitSidebar = v != .detailOnly }
@@ -953,7 +977,15 @@ struct SplitShell: View {
 
     private func choose(_ id: String?) {
         guard let id else { return }
-        if id != ShellScript.accountID && id == model.active { return }
+        if id == ShellScript.liveID {
+            selectionHaptic()
+            model.lockPageOpen = true
+            if overlaysPage { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+            return
+        }
+        let wasLockPage = model.lockPageOpen
+        model.lockPageOpen = false
+        if !wasLockPage && id != ShellScript.accountID && id == model.active { return }
         selectionHaptic()
         model.openDestination(id)
         if overlaysPage { withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { visibility = .detailOnly } }
