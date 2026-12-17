@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gw_queue_name">ما ينتظرك</string>
+    <string name="gw_queue_description">طلبات الموقع التي تنتظر الدفع ومحادثات واتساب التي تحتاج رداً، ومنذ متى.</string>
+    <string name="gw_today_name">طلبات اليوم</string>
+    <string name="gw_today_description">طلبات الموقع اليوم مقابل المعتاد لنفس اليوم.</string>
+    <string name="gw_health_name">صحة النظام</string>
+    <string name="gw_health_description">ربط واتساب وآخر تنبيه.</string>
+    <string name="gw_open">افتح إدارة التراث</string>
+    <string name="gw_orders_wait">طلبات تنتظر الدفع</string>
+    <string name="gw_chats_wait">محادثات تحتاج رداً</string>
+    <string name="gw_sample_queue">الأقدم 4:12 م</string>
+    <string name="gw_sample_today">فوق المعتاد</string>
+    <string name="gw_sample_health">سليم</string>
+</resources>

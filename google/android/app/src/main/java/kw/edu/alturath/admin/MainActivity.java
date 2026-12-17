@@ -15,6 +15,8 @@ import com.getcapacitor.BridgeActivity;
 import com.google.firebase.messaging.FirebaseMessaging;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
+import kw.edu.glancekit.GlanceKit;
+import kw.edu.glancekit.GlancePlugin;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -28,6 +30,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NavShortcutsPlugin.class);
+        registerPlugin(GlancePlugin.class);
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
     }
@@ -38,6 +41,7 @@ public class MainActivity extends BridgeActivity {
         super.onResume();
         resumed = true;
         refreshAdminNotice();
+        GlanceKit.requestRefresh(this);
     }
 
     @Override
