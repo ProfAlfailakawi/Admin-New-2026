@@ -3115,7 +3115,9 @@ const MainApp: React.FC = () => {
           setUserRole(isAuthorized ? 'admin' : 'partner');
           setIsAuthenticated(true);
           localStorage.setItem('isAuthenticated', 'true');
-          setCurrentPage(getInitialPageFromDeepLink());
+          // No page reset here: restoring a saved session must not undo a destination already chosen
+          // (Home Screen quick action, Spotlight, record search, a tap). Signed out, the page is already
+          // pinned to its initial one by the effect on isAuthenticated.
 
           setAuthError(null);
           setAuthLoading(false);
