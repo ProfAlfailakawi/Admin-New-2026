@@ -4,9 +4,10 @@ import SwiftUI
 @main
 struct AdminWidgetsBundle: WidgetBundle {
     var body: some Widget {
-        if #available(iOS 17.0, *) { AdminQuickAccessWidget() }
-        AdminTodayWidget()
         AdminQueueWidget()
+        AdminTodayWidget()
+        if #available(iOS 17.0, *) { AdminQuickAccessWidget() }
+        if #available(iOS 17.0, *) { AdminQueuePickWidget() }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) { AdminLiveActivity() }
         #endif
@@ -29,60 +30,148 @@ struct AdminAlertsControl: ControlWidget {
     }
 }
 
-// MARK: - Timeline
+// MARK: - Timeline (one reading for every widget)
 
 struct AdminEntry: TimelineEntry {
     let date: Date
-    let briefing: AdminBriefing?
+    let state: AdminGlanceState
+    var choice: AdminQueuePickChoice = .auto
+    var relevance: TimelineEntryRelevance? {
+        guard let g = state.shown, !state.old else { return TimelineEntryRelevance(score: 0) }
+        let q = g.queue(choice)
+        if AdminHealth.of(g) == .needsYou { return TimelineEntryRelevance(score: 100) }
+        switch AdminHeat.of(count: q.total, since: q.oldest, now: date) {
+        case .clear: return TimelineEntryRelevance(score: 0)
+        case .new: return TimelineEntryRelevance(score: 30)
+        case .long: return TimelineEntryRelevance(score: 60)
+        case .late: return TimelineEntryRelevance(score: 90)
+        }
+    }
+}
+
+enum AdminTimeline {
+    static func saved(now: Date) -> (AdminGlance?, Date) {
+        let source = GlanceSource<AdminGlance>.admin
+        if let s = source.saved { return (s.reading, s.checkedAt) }
+        // Before the first key only: what an older version of the app left.
+        guard source.vault.text(.key) == nil, let b = AdminShared.readBriefing() else { return (nil, now) }
+        return (AdminGlance(briefing: b, now: now), b.updatedAt)
+    }
+
+    static func entry(_ choice: AdminQueuePickChoice = .auto, preview: Bool = false) -> AdminEntry {
+        let now = Date(), (glance, checkedAt) = saved(now: now)
+        if glance == nil, preview { return sample }
+        return AdminEntry(date: now, state: .of(glance, checkedAt: checkedAt, now: now), choice: choice)
+    }
+
+    static func timeline(_ choice: AdminQueuePickChoice = .auto) async -> Timeline<AdminEntry> {
+        let answer = await GlanceSource<AdminGlance>.admin.refresh()
+        let now = Date(), (glance, checkedAt) = saved(now: now)
+        let dates = GlanceSchedule.dates(now: now, updatedAt: glance == nil ? nil : checkedAt, limits: AdminGlance.limits,
+                                         moments: glance?.moments(now: now) ?? [])
+        let active = (glance?.queue().total ?? 0) > 0 || glance.map { AdminHealth.of($0) == .needsYou } == true
+        return Timeline(entries: dates.map { AdminEntry(date: $0, state: .of(glance, checkedAt: checkedAt, now: $0), choice: choice) },
+                        policy: .after(GlanceSchedule.reload(now: now, active: active, failed: answer == .failed)))
+    }
+
+    static var sample: AdminEntry {
+        let now = Date(), t = Int(now.timeIntervalSince1970)
+        let g = AdminGlance(role: "admin", day: AdminGlance.kuwaitDay(now), pending: 3, support: 2,
+                            waiting: [AdminWait(kind: "order", since: t - 2400), AdminWait(kind: "chat", since: t - 900), AdminWait(kind: "order", since: t - 500),
+                                      AdminWait(kind: "order", since: t - 200), AdminWait(kind: "chat", since: t - 100)],
+                            today: 8, past: [5, 7, 4, 6], usual: 6, link: "ok", alertAt: t - 300)
+        return AdminEntry(date: now, state: .reading(g, age: .fresh, checkedAt: nil))
+    }
 }
 
 struct AdminProvider: TimelineProvider {
-    func placeholder(in context: Context) -> AdminEntry { AdminEntry(date: Date(), briefing: .sample) }
-    func getSnapshot(in context: Context, completion: @escaping (AdminEntry) -> Void) {
-        completion(AdminEntry(date: Date(), briefing: AdminShared.readBriefing() ?? (context.isPreview ? .sample : nil)))
-    }
+    func placeholder(in context: Context) -> AdminEntry { AdminTimeline.sample }
+    func getSnapshot(in context: Context, completion: @escaping (AdminEntry) -> Void) { completion(AdminTimeline.entry(preview: context.isPreview)) }
     func getTimeline(in context: Context, completion: @escaping (Timeline<AdminEntry>) -> Void) {
-        let now = Date()
-        // A reading from an earlier Kuwait day is not shown as today's (AdminBriefing.isCurrent); the 30 minutes re-check that.
-        // The app rewrites the reading and reloads the timelines whenever it has a fresher one.
-        completion(Timeline(entries: [AdminEntry(date: now, briefing: AdminShared.readBriefing())], policy: .after(now.addingTimeInterval(30 * 60))))
+        Task { completion(await AdminTimeline.timeline()) }
     }
 }
 
-// MARK: - Widget
-
-struct AdminTodayWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AdminToday", provider: AdminProvider()) { entry in
-            AdminTodayView(entry: entry)
-                .widgetURL(AdminShared.url(entry.briefing == nil ? "dashboard" : "invoices-list"))
-        }
-        .configurationDisplayName("إدارة التراث")
-        .description("فواتير اليوم والطلبات التي تنتظر.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline, .accessoryCircular])
-        .accountCarPlayPolicy()
-        .noContentMargins()
+/// iOS 26 and later: the system hands the widgets their own push token; the next reading carries it to the server.
+@available(iOS 26.0, *)
+struct AdminWidgetPush: WidgetPushHandler {
+    func pushTokenDidChange(_ pushInfo: WidgetPushInfo, widgets: [WidgetInfo]) {
+        GlancePush.changed(pushInfo, source: GlanceSource<AdminGlance>.admin)
     }
 }
 
-private extension WidgetConfiguration {
-    /// الواجهات تضع حشوتها بنفسها (14)، فنلغي هوامش iOS 17 كي لا تتضاعف.
+extension WidgetConfiguration {
+    func adminPush() -> some WidgetConfiguration {
+        if #available(iOS 26.0, *) { return pushHandler(AdminWidgetPush.self) }
+        return self
+    }
+
+    /// The faces set their own padding, so the system's margins are not added to it.
     func noContentMargins() -> some WidgetConfiguration {
         if #available(iOS 17.0, *) { return self.contentMarginsDisabled() } else { return self }
     }
 }
 
-private extension View {
-    /// iOS 17+: خلفية الودجت عبر containerBackground (المطلوبة وإلا تظهر «Please adopt containerBackground API»).
-    /// أحجام شاشة القفل تأخذ خلفية شفافة (النظام يرسم الخلفية). iOS 16: خلفية عادية للأحجام الرئيسية فقط.
-    @ViewBuilder func fieldBackground(_ family: WidgetFamily) -> some View {
-        let isAccessory = family == .accessoryRectangular || family == .accessoryInline || family == .accessoryCircular
+// MARK: - Shared dress
+
+/// The ledger page behind a Home Screen face, following the phone's appearance and the system's tinted rendering.
+struct AdminLedger<Content: View>: View {
+    @ViewBuilder var content: (LedgerInk) -> Content
+    @Environment(\.colorScheme) private var scheme
+
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        let dark = scheme == .dark
+        let ink = LedgerInk(dark: dark, plain: mode != .fullColor)
+        let face = content(ink).environment(\.layoutDirection, .rightToLeft).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         if #available(iOS 17.0, *) {
-            if isAccessory { self.containerBackground(for: .widget) { Color.clear } }
-            else { self.containerBackground(for: .widget) { AdminPalette.field } }
+            face.padding(.init(top: 13, leading: 16, bottom: 12, trailing: 14))
+                .containerBackground(for: .widget) { LedgerPaper(dark: dark) }
         } else {
-            if isAccessory { self } else { self.background(AdminPalette.field) }
+            face.padding(.init(top: 13, leading: 16, bottom: 12, trailing: 14)).background(LedgerPaper(dark: dark))
         }
+    }
+}
+
+private extension View {
+    @ViewBuilder func accessoryBackground() -> some View {
+        if #available(iOS 17.0, *) { self.containerBackground(for: .widget) { Color.clear } } else { self }
+    }
+}
+
+/// A Lock Screen or Home Screen button that opens one of the app's screens. It creates and changes nothing.
+struct LedgerButton: View {
+    let title: String
+    let symbol: String
+    let destination: String
+    let ink: LedgerInk
+    var body: some View {
+        let face = Label(title, systemImage: symbol).font(.caption.weight(.bold)).lineLimit(1).foregroundStyle(ink.ink)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .overlay(Capsule().strokeBorder(ink.brass.opacity(0.7), lineWidth: 1))
+        if #available(iOS 17.0, *) {
+            Button(intent: OpenAdminDestinationIntent(destination)) { face }.buttonStyle(.plain)
+        } else {
+            Link(destination: AdminShared.url(destination)) { face }
+        }
+    }
+}
+
+// MARK: - «كيف يمشي اليوم؟»
+
+struct AdminTodayWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "AdminToday", provider: AdminProvider()) { entry in
+            AdminTodayView(entry: entry)
+                .widgetURL(AdminShared.url(entry.state.shown == nil ? "dashboard" : "orders"))
+        }
+        .configurationDisplayName("طلبات اليوم")
+        .description("طلبات الموقع اليوم مقابل المعتاد لنفس اليوم.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline, .accessoryCircular])
+        .accountCarPlayPolicy()
+        .adminPush()
+        .noContentMargins()
     }
 }
 
@@ -90,217 +179,76 @@ struct AdminTodayView: View {
     let entry: AdminEntry
     @Environment(\.widgetFamily) private var family
 
-    private var b: AdminBriefing? { entry.briefing.flatMap { $0.isCurrent(now: entry.date) ? $0 : nil } }
-
-    private static func money(_ v: Double) -> String {
-        let f = NumberFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
-        f.minimumFractionDigits = 3; f.maximumFractionDigits = 3
-        return (f.string(from: NSNumber(value: v)) ?? "0.000") + " د.ك"
-    }
+    private var today: Int? { entry.state.old ? nil : entry.state.shown?.todayCount(now: entry.date) }
+    private var usual: Int? { entry.state.shown?.usual }
 
     var body: some View {
-        Group {
-            switch family {
-            case .accessoryInline: inline
-            case .accessoryCircular: circular
-            case .accessoryRectangular: rectangular
-            case .systemMedium: medium
-            default: small
-            }
-        }
-        .environment(\.layoutDirection, .rightToLeft)
-        .fieldBackground(family)
-    }
-
-    private var signedOut: some View { Text("افتح إدارة التراث").font(.footnote.weight(.semibold)).foregroundStyle(.white) }
-
-    private var inline: some View {
-        // The day's counts stay off a locked Lock Screen (the person's setting for sensitive widget content).
-        Group {
-            if let b { Text("اليوم \(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر").privacySensitive() } else { Text("إدارة التراث") }
-        }
-    }
-
-    private var circular: some View {
-        ZStack {
-            AccessoryWidgetBackground()
-            VStack(spacing: 0) {
-                Text("\(b?.pendingOrders ?? 0)").font(.title3.weight(.bold).monospacedDigit()).privacySensitive()
-                Image(systemName: "bag").font(.caption2)
-            }
-        }
-    }
-
-    private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let b {
-                Text("اليوم").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                // The day's takings and counts stay off a locked Lock Screen.
-                Text(Self.money(b.todayPaidTotal)).font(.headline.monospacedDigit()).lineLimit(1).privacySensitive()
-                Text("\(b.todayCount) فاتورة · \(b.pendingOrders) طلب ينتظر").font(.caption).lineLimit(1).privacySensitive()
-            } else { Text("إدارة التراث").font(.headline) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var small: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("إدارة التراث", systemImage: "fork.knife").font(.caption.weight(.semibold)).foregroundStyle(AdminPalette.mint)
-            Spacer(minLength: 0)
-            if let b {
-                Text("مدفوع اليوم").font(.caption).foregroundStyle(.white.opacity(0.7))
-                Text(Self.money(b.todayPaidTotal)).font(.headline.monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                if b.pendingOrders > 0 {
-                    Text("\(b.pendingOrders) طلب ينتظر").font(.caption2.weight(.semibold)).foregroundStyle(AdminPalette.amber)
+        switch family {
+        case .accessoryInline:
+            Label(today.map { "طلبات اليوم \($0)" } ?? "إدارة التراث", systemImage: "calendar")
+                .environment(\.layoutDirection, .rightToLeft).privacySensitive(today != nil).accessoryBackground()
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: "calendar").font(.caption2)
+                    Text(verbatim: today.map(String.init) ?? "—").font(.title3.weight(.semibold).monospacedDigit()).privacySensitive()
                 }
-            } else { signedOut }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(14)
-    }
-
-    private var medium: some View {
-        HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("إدارة التراث", systemImage: "fork.knife").font(.caption.weight(.semibold)).foregroundStyle(AdminPalette.mint)
-                Spacer(minLength: 0)
-                if let b {
-                    Text("مدفوع اليوم").font(.caption).foregroundStyle(.white.opacity(0.7))
-                    Text(Self.money(b.todayPaidTotal)).font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
-                    ForEach(b.latest.prefix(2)) { i in
-                        Text("\(i.title) · \(i.detail)").font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                    }
-                } else { signedOut }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(today.map { "طلبات اليوم \($0)" } ?? "افتح إدارة التراث")
+            .accessoryBackground()
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Label("طلبات اليوم", systemImage: "calendar").font(.headline).widgetAccentable()
+                if let today {
+                    Text(verbatim: "\(today)" + (usual.map { " · المعتاد \($0)" } ?? "")).font(.title3.monospacedDigit()).privacySensitive()
+                } else { Text("افتح التطبيق لقراءة جديدة").font(.caption) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let b {
-                VStack(alignment: .leading, spacing: 10) {
-                    stat(b.todayCount, "فواتير اليوم")
-                    stat(b.pendingOrders, "طلبات تنتظر")
-                    if let n = b.needsSupport { stat(n, "واتساب يحتاج دعم") }
-                }
-                .frame(width: 112, alignment: .leading)
+            .environment(\.layoutDirection, .rightToLeft).accessoryBackground()
+        default:
+            AdminLedger { ink in
+                AdminTodayFace(state: entry.state, now: entry.date, size: family == .systemSmall ? .small : .medium, ink: ink,
+                               action: family == .systemMedium && entry.state.shown != nil
+                                   ? AnyView(LedgerButton(title: "فاتورة جديدة", symbol: "doc.badge.plus", destination: "new-invoice", ink: ink)) : nil)
+                    .privacySensitive(entry.state != .empty)
             }
-        }
-        .padding(14)
-    }
-
-    private func stat(_ n: Int, _ label: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text("\(n)").font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(n > 0 ? AdminPalette.amber : .white)
-            Text(label).font(.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
         }
     }
 }
 
+// MARK: - «هل النظام سليم؟» (the kind stays, so a widget already on a Home Screen stays too)
 
-// Home Screen reading of the app's existing, role-scoped briefing.
 @available(iOS 17.0, *)
 struct AdminQuickAccessWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AdminQuickAccess", provider: AdminProvider()) { entry in
-            QuickPanel(title: "إدارة التراث", tint: Color(red: 0.1490, green: 0.2392, blue: 0.3176),
-                first: ("لوحة الإدارة", "square.grid.2x2", AdminShared.url("dashboard")),
-                second: ("الطلبات", "bag", AdminShared.url("orders")), reading: reading(entry), symbol: "square.grid.2x2")
+            AdminHealthView(entry: entry).widgetURL(AdminShared.url("dashboard"))
         }
-        .configurationDisplayName("إدارة التراث · نظرة موجزة")
-        .description("نظرة على المعلومات المتاحة في التطبيق.")
-        .supportedFamilies([.systemMedium, .systemLarge])
+        .configurationDisplayName("صحة النظام")
+        .description("ربط واتساب وآخر تنبيه.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .accountCarPlayPolicy()
-    }
-
-    private func reading(_ entry: AdminEntry) -> QuickReading? {
-        guard let b = entry.briefing, !b.account.isEmpty else { return nil }
-        var metrics = [("طلبات بانتظار الدفع", b.pendingOrders), ("فواتير اليوم", b.todayCount)]
-        if b.role == "admin", let n = b.needsSupport { metrics.append(("تحتاج متابعة", n)) }
-        return QuickReading(headline: b.role == "admin" ? "لوحة الإدارة" : "لوحة الشريك",
-            detail: b.latest.first?.title ?? "", metrics: metrics, url: AdminShared.url("dashboard"), date: b.updatedAt)
+        .adminPush()
+        .noContentMargins()
     }
 }
 
 @available(iOS 17.0, *)
-private struct QuickReading {
-    var headline: String
-    var detail: String
-    var metrics: [(String, Int)]
-    var url: URL
-    var date: Date?
-    var english = false
-    var progress: Double? = nil
-}
-
-@available(iOS 17.0, *)
-private struct QuickPanel: View {
-    let title: String
-    let tint: Color
-    let first: (String, String, URL)
-    let second: (String, String, URL)
-    let reading: QuickReading?
-    let symbol: String
+struct AdminHealthView: View {
+    let entry: AdminEntry
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.caption.weight(.semibold))
-                    .padding(6).background(.white.opacity(0.17), in: Circle())
-                Text(title).font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
-                if let date = reading?.date {
-                    Text(date, style: .relative).font(.caption2).foregroundStyle(.white.opacity(0.8))
-                }
-            }
-            if let reading {
-                Link(destination: reading.url) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(reading.headline).font(.headline.weight(.semibold)).lineLimit(family == .systemLarge ? 4 : 2)
-                        if !reading.detail.isEmpty {
-                            Text(reading.detail).font(.caption).foregroundStyle(.white.opacity(0.84)).lineLimit(2)
-                        }
-                        if let progress = reading.progress {
-                            ProgressView(value: progress).tint(.white)
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }.privacySensitive()
-                if !reading.metrics.isEmpty {
-                    HStack(spacing: 6) {
-                        ForEach(Array(reading.metrics.prefix(2).enumerated()), id: \.offset) { _, metric in
-                            HStack(spacing: 5) {
-                                Text("\(metric.1)").font(.subheadline.monospacedDigit().weight(.bold))
-                                Text(metric.0).font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5)
-                            .background(.white.opacity(0.15), in: RoundedRectangle(cornerRadius: 9))
-                        }
-                    }.privacySensitive()
-                }
-            }
-            if family == .systemLarge || reading == nil {
-                Spacer(minLength: 0)
-                HStack(spacing: 8) {
-                    shortcut(first)
-                    shortcut(second)
-                }
-            }
-        }
-        .foregroundStyle(.white)
-        .environment(\.layoutDirection, reading?.english == true ? .leftToRight : .rightToLeft)
-        .containerBackground(for: .widget) {
-            ZStack(alignment: .topTrailing) {
-                LinearGradient(colors: [tint, tint.opacity(0.85), Color(white: 0.09)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Circle().stroke(.white.opacity(0.08), lineWidth: 20).frame(width: 120, height: 120).offset(x: 35, y: -65)
-            }.clipped()
-        }
-    }
-
-    private func shortcut(_ item: (String, String, URL)) -> some View {
-        Link(destination: item.2) {
-            HStack(spacing: 6) {
-                Image(systemName: item.1).font(.caption.weight(.semibold))
-                Text(item.0).font(.caption.weight(.semibold)).lineLimit(2)
-                Spacer(minLength: 0)
-            }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
+        AdminLedger { ink in
+            AdminHealthFace(state: entry.state, now: entry.date,
+                            size: family == .systemSmall ? .small : family == .systemLarge ? .large : .medium, ink: ink,
+                            actions: family == .systemLarge ? AnyView(HStack(spacing: 8) {
+                                LedgerButton(title: "اللوحة", symbol: "square.grid.2x2", destination: "dashboard", ink: ink)
+                                if entry.state.shown?.isAdmin == true { LedgerButton(title: "واتساب", symbol: "bubble.left.and.bubble.right", destination: "whatsapp-support", ink: ink) }
+                            }) : nil)
+                .privacySensitive(entry.state != .empty)
         }
     }
 }
