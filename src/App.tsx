@@ -192,6 +192,7 @@ import { restoreBootInlineAssets } from './lib/bootAssetTransport';
 import { isDuoScreen } from './lib/duoMarkers';
 import { publishNativeNav, type NativeNavItem } from './native/nativeNav';
 import { publishNativeData, notifyNativeData } from './native/nativeData';
+import { startGlanceBridge } from './native/glance';
 import { ThemeHeaderButton, ThemeSegmented, useThemePref } from './components/ui/ThemeSwitcher';
 
 // ── Cloud-only data policy ───────────────────────────────────────────────────
@@ -3133,6 +3134,9 @@ const MainApp: React.FC = () => {
     });
     return unsubscribe;
   }, []);
+
+  // Android Home Screen widgets: a key on sign-in, wiped on sign-out and account switch.
+  useEffect(() => (IS_DEMO_MODE ? undefined : startGlanceBridge(auth)), []);
 
   // Data Sync with Firebase
   useEffect(() => {

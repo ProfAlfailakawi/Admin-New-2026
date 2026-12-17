@@ -1,0 +1,30 @@
+{
+ "role": "admin",
+ "day": "2026-12-17",
+ "pending": 2,
+ "support": 1,
+ "waiting": [
+  {
+   "kind": "order",
+   "since": 1797495300
+  },
+  {
+   "kind": "chat",
+   "since": 1797496800
+  },
+  {
+   "kind": "order",
+   "since": 1797497700
+  }
+ ],
+ "today": 3,
+ "past": [
+  0,
+  0,
+  0,
+  1
+ ],
+ "usual": 0,
+ "link": "scan",
+ "alertAt": 1797497940
+}

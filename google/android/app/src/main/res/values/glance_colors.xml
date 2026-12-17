@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gw_paper">#F8FAF9</color>
+    <color name="gw_mist">#EAEEEC</color>
+    <color name="gw_ink">#0B2A31</color>
+    <color name="gw_soft">#46595E</color>
+    <color name="gw_dim">#6B7F84</color>
+    <color name="gw_rule">#1A0B2A31</color>
+    <color name="gw_brass">#8A6118</color>
+    <color name="gw_margin">#738A6118</color>
+    <color name="gw_ok">#1F6B4F</color>
+    <color name="gw_long">#875C10</color>
+    <color name="gw_late">#9C3A34</color>
+</resources>

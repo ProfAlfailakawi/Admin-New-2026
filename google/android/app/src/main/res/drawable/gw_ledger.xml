@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+<item><shape><gradient android:angle="270" android:startColor="@color/gw_paper" android:endColor="@color/gw_mist"/><corners android:radius="20dp"/></shape></item>
+<item android:top="38dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="60dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="82dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="104dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="126dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="148dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="170dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="192dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="214dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="236dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="258dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="280dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="302dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="324dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="346dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="368dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:top="390dp" android:height="1dp" android:gravity="top|fill_horizontal"><shape><solid android:color="@color/gw_rule"/></shape></item>
+<item android:right="8dp" android:width="1dp" android:gravity="right|fill_vertical"><shape><solid android:color="@color/gw_margin"/></shape></item>
+<item android:right="5dp" android:width="1dp" android:gravity="right|fill_vertical"><shape><solid android:color="@color/gw_margin"/></shape></item>
+</layer-list>

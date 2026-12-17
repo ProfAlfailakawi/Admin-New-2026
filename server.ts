@@ -31,7 +31,7 @@ import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaym
 import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
 import { createHttpTask } from "./src/lib/cloudTasks";
 import { liveRoleFor, mergeSiteOrders } from './src/lib/adminLivePush';
-import { createGlance, createOwnerDispatch, firestoreGlanceStore, glanceApns, glanceBearer } from "./src/lib/widgetGlance";
+import { createGlance, createOwnerDispatch, firestoreGlanceStore, glanceApns, glanceBearer, glanceFcmSender } from "./src/lib/widgetGlance";
 import { adminWidgetMoment, adminWidgetReading, type AdminWidgetSource } from "./src/lib/adminWidget";
 import { buildApnsAdminPayload, buildSmartAlertFcmData, sanitizeAdminPushText } from "./src/lib/pushPrivacy";
 let firebaseInitialized = false;
@@ -9008,7 +9008,7 @@ app.post("/api/push/test-smart-alert", async (req, res) => {
   liveRoute("/api/widget/snapshot", async (req, res) => {
     const key = glanceBearer(req.headers.authorization);
     if (!key) return res.status(401).end();
-    return widgetAnswer(res, await adminGlance.snapshot(key, { known: req.body?.known, push: req.body?.push }));
+    return widgetAnswer(res, await adminGlance.snapshot(key, { known: req.body?.known, push: req.body?.push, fcm: req.body?.fcm }));
   });
   liveRoute("/api/widget/revoke", async (req, res) => widgetAnswer(res, await adminGlance.revoke(glanceBearer(req.headers.authorization))));
   liveRoute("/api/admin-live/claim", async (req, res) => {
@@ -9748,7 +9748,7 @@ const adminWidgetExtras = sharedRead(async () => {
   };
 });
 
-// ═══ Home Screen widgets (apple/GlanceKit, src/lib/adminWidget.ts) ═══
+// ═══ Home Screen widgets (apple/GlanceKit, google/android/GlanceKit, src/lib/adminWidget.ts) ═══
 // A widget's key opens one reading of counts and times. It is given to a signed-in, allow-listed person and re-checked on
 // every read. Kept in `apnsAdminLiveTokens` (closed to everyone but the admin by firestore.rules, which stays as it is);
 // its records have no `active` field, so the card never sees them. WIDGET_GLANCE=off and WIDGET_PUSH=off turn them off.
@@ -9806,6 +9806,7 @@ const adminGlance = createGlance({
     return adminWidgetReading(await adminWidgetSource(), liveRoleFor({ uid: record.owner, email }), Date.now());
   },
   send: sendGlancePush,
+  sendFcm: glanceFcmSender(() => (admin.apps.length ? admin.messaging() : null)),
   readingOn: () => process.env.WIDGET_GLANCE !== "off",
   pushOn: () => process.env.WIDGET_PUSH !== "off",
 });
@@ -9819,7 +9820,7 @@ const adminWidgetPushes = createOwnerDispatch({
 const adminWidgetHolders = sharedRead(async () => Boolean(db) && !(await db.collection("apnsAdminLiveTokens").where("owner", ">", "").limit(1).get()).empty);
 let adminWidgetEnrolled = false;
 async function dispatchAdminWidgets() {
-  if (!db || process.env.WIDGET_GLANCE === "off" || process.env.WIDGET_PUSH === "off" || !getApnsJwt()) return;
+  if (!db || process.env.WIDGET_GLANCE === "off" || process.env.WIDGET_PUSH === "off") return;
   // Read only when somebody holds a key.
   if (!(await adminWidgetHolders.read(30 * 60_000)) && !adminWidgetEnrolled) return;
   const moment = adminWidgetMoment(await adminWidgetSource(), Date.now());

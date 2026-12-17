@@ -63,6 +63,27 @@
             android:name=".AdminLiveHideReceiver"
             android:exported="false" />
 
+        <!-- Home Screen widgets (GlanceKit). -->
+        <meta-data android:name="kw.edu.glancekit.app" android:value="kw.edu.alturath.admin.AdminGlanceApp" />
+        <receiver android:name=".AdminQueueWidget" android:exported="false" android:label="@string/gw_queue_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_admin_queue_info" />
+        </receiver>
+        <receiver android:name=".AdminTodayWidget" android:exported="false" android:label="@string/gw_today_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_admin_today_info" />
+        </receiver>
+        <receiver android:name=".AdminHealthWidget" android:exported="false" android:label="@string/gw_health_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_admin_health_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
