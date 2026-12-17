@@ -55,10 +55,11 @@ Only the first is shown; the other is the chip «و1 غيرها». A partner has
 (`LiveHideMemory`: a queue hide ends the card like a swipe; a bridge hide is also sent to the server as `bridge:<event>`, so the next
 push does not bring it back). The third hide of a kind asks once whether to stop that kind.
 
-Settings «بطاقات القفل» (sheet from «المزيد» and the sidebar, so the same on every Duo posture): cards on or off per kind, the one
-sound per kind, quiet hours. They are sent to `POST /api/admin-live/prefs` (the phone's own key; kinds are whitelisted, minutes and zone are
+Settings «شاشة القفل» (the kit's `LiveScreenPage`: one row in «المزيد» and the sidebar, pushed or in the detail column): the real card as a
+preview, one main switch (`LiveCalmSettings.allOff`: ends every card, removes the push-to-start token, sends every kind as off) and, for the
+manager, one switch per kind. No sound or quiet-hours controls: no push carries a sound. They are sent to `POST /api/admin-live/prefs` (the phone's own key; kinds are whitelisted, minutes and zone are
 integers in range, the hidden list is capped at 20 and expires after 7 days) and the server honours them: an off kind is never started or
-updated; a muted kind or quiet hours start the card with the same generic `alert` words but no `sound`, priority 5. It is UNVERIFIED on a device whether APNs accepts a push-to-start without `alert`, so the alert stays: at worst a silent banner, never no card. A fault that clears must hold 3 minutes before the card ends (flapping mints no new event id), and a stored fault is forgotten when no moments phone has a live token.
+updated; a muted kind or quiet hours (from an earlier build) start the card at priority 5. It is UNVERIFIED on a device whether APNs accepts a push-to-start without `alert`, so the alert stays: at worst a silent banner, never no card. A fault that clears must hold 3 minutes before the card ends (flapping mints no new event id), and a stored fault is forgotten when no moments phone has a live token.
 
 No regression: a phone enrolled by an older build has no `moments` flag on its device document, so it gets exactly the Phase 1 queue card. The
 app re-enrols once to set the flag. A failed status read starts nothing and ends nothing. The queue reading, the admission limiter, the run

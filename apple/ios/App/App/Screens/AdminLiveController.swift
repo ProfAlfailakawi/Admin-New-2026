@@ -53,6 +53,8 @@ final class AdminLive {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
         host.kit.start()
+        // Switched off stays off: nothing of an earlier run stays up, and no push-to-start token is left at the server.
+        if currentSettings.allOff { host.kit.endAll(); host.kit.removeStartRegistration() }
         #if DEBUG
         startDemo()
         #endif
@@ -193,7 +195,14 @@ final class AdminLive {
         calm.save(settings, "settings")
         pushPrefs()
         let kit = host.kit
-        for card in kit.activities where card.activityState == .active && !settings.cardAllowed(kind: card.content.state.kind) { kit.end(card) }
+        if settings.allOff {
+            // Off means off: every card goes (lingering ones too) and the server may not start another here.
+            kit.endAll()
+            kit.removeStartRegistration()
+        } else {
+            for card in kit.activities where card.activityState == .active && !settings.cardAllowed(kind: card.content.state.kind) { kit.end(card) }
+            kit.refreshStartRegistration()
+        }
         #endif
     }
 
@@ -205,7 +214,7 @@ final class AdminLive {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *), let device = enrolledDevice else { return }
         let s = calm.load("settings", default: LiveCalmSettings())
-        let body = AdminLiveBodies.prefs(id: device.id, key: device.key, off: s.disabledCards, muted: s.mutedAlerts, quiet: s.quiet,
+        let body = AdminLiveBodies.prefs(id: device.id, key: device.key, off: AdminLiveBuild.serverOff(s), muted: s.mutedAlerts, quiet: s.quiet,
                                          tzMinutes: TimeZone.current.secondsFromGMT() / 60)
         let kit = host.kit
         Task { await kit.outbox.enqueue("/api/admin-live/prefs", body); await kit.outbox.flush() }
@@ -220,7 +229,7 @@ final class AdminLive {
         var presenter = top
         while let next = presenter.presentedViewController { presenter = next }
         let what = kind == AdminLiveMoment.bridge ? "بطاقة «واتساب يحتاج ربطًا»" : "بطاقة «ما ينتظر»"
-        let alert = UIAlertController(title: "أخفيت \(what) 3 مرات", message: "هل تريد إيقاف هذه البطاقة؟ تستطيع إعادتها من «المزيد ‹ بطاقات القفل».", preferredStyle: .alert)
+        let alert = UIAlertController(title: "أخفيت \(what) 3 مرات", message: "هل تريد إيقاف هذه البطاقة؟ تستطيع إعادتها من «المزيد ‹ شاشة القفل».", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "أوقفها", style: .destructive) { [weak self] _ in self?.answerStop(kind: kind, stop: true) })
         alert.addAction(UIAlertAction(title: "أبقِها", style: .cancel) { [weak self] _ in self?.answerStop(kind: kind, stop: false) })
         presenter.present(alert, animated: true)
@@ -363,11 +372,17 @@ final class AdminLiveHost: LiveHost {
     func liveKey(_ attributes: AdminLiveAttributes) -> String { attributes.identity.role }
 
     func registration(_ activity: Activity<AdminLiveAttributes>, token: String) -> [String: String]? {
-        AdminLive.shared.enrolledDevice.map { AdminLiveBodies.card(id: $0.id, key: $0.key, activityID: activity.id, token: token) }
+        // A card the server started just before its kind was switched off: it goes, and its token is not registered.
+        guard AdminLive.shared.currentSettings.cardAllowed(kind: activity.content.state.kind) else {
+            Task { @MainActor in self.kit.end(activity) }
+            return nil
+        }
+        return AdminLive.shared.enrolledDevice.map { AdminLiveBodies.card(id: $0.id, key: $0.key, activityID: activity.id, token: token) }
     }
 
     func startRegistration(token: String) -> [String: String]? {
-        AdminLive.shared.enrolledDevice.map { AdminLiveBodies.start(id: $0.id, key: $0.key, token: token) }
+        guard !AdminLive.shared.currentSettings.allOff else { return nil }
+        return AdminLive.shared.enrolledDevice.map { AdminLiveBodies.start(id: $0.id, key: $0.key, token: token) }
     }
 
     func dismissedByPerson(key: String) { AdminLive.shared.swiped() }

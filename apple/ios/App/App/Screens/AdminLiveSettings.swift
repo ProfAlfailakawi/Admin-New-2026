@@ -1,59 +1,70 @@
 import SwiftUI
 
-/// «بطاقات القفل»: which Lock Screen cards, which may make their one sound, and quiet hours (charter rule 7). One page, opened from
-/// «المزيد» (and the sidebar) as a sheet, so it is the same on every iPhone Duo posture. It has no search, help or bell of its own.
-/// The page binds the kit's `LiveControlCenterModel` but draws only what the server honours: cards on or off, the one sound per
-/// kind, quiet hours. The kit page's «ordinary notification» switch is left out: nothing sends a fallback notification here.
+/// «شاشة القفل»: the shared page (`LiveScreenPage`) with the app's own card on it, one main switch, and the kinds this role
+/// receives. Reached from one row in «المزيد» (pushed, so the Duo rail stays) and the sidebar (in the detail column). No sound
+/// or quiet-hours controls: neither the server's push nor the app's card carries a sound, so there is nothing to switch.
 /// Nothing on this page touches an order, a message or a payment, and there is no logo.
 struct AdminLiveSettingsView: View {
     @StateObject private var model: LiveControlCenterModel
-    @Environment(\.dismiss) private var dismiss
+    private let role: String
 
     init() {
         let isAdmin = AdminNative.shared.role == .admin
+        role = isAdmin ? "admin" : "partner"
         var kinds = [LiveControlKind(kind: AdminLiveMoment.queue, title: "ما ينتظر",
-                                     detail: "طلبات تنتظر الدفع ومحادثات تحتاج موظفًا، بأعداد فقط", symbol: "tray.full")]
+                                     detail: "طلبات تنتظر الدفع ومحادثات تحتاج موظفًا", symbol: "tray.full", hasAlert: false)]
         if isAdmin {
             kinds.insert(LiveControlKind(kind: AdminLiveMoment.bridge, title: "واتساب يحتاج ربطًا",
-                                         detail: "البوت متوقف عن الرد حتى تمسح الرمز", symbol: "qrcode.viewfinder"), at: 0)
+                                         detail: "حين يتوقف الرد الآلي", symbol: "qrcode.viewfinder", hasAlert: false), at: 0)
         }
-        _model = StateObject(wrappedValue: LiveControlCenterModel(kinds: kinds, settings: AdminLive.shared.currentSettings, english: false,
+        let settings = AdminLiveBuild.normalised(AdminLive.shared.currentSettings, kinds: kinds.map(\.kind))
+        if settings != AdminLive.shared.currentSettings { AdminLive.shared.applySettings(settings) }
+        _model = StateObject(wrappedValue: LiveControlCenterModel(kinds: kinds, settings: settings, english: false,
                                                                  onChange: { AdminLive.shared.applySettings($0) }))
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    ForEach(model.kinds) { kind in toggle(kind, model.cardBinding(kind.kind)) }
-                } header: { Text(verbatim: model.strings.cardsHeader) } footer: { Text(verbatim: model.strings.cardsFooter) }
-
-                Section {
-                    ForEach(model.kinds) { kind in toggle(kind, model.alertBinding(kind.kind)) }
-                } header: { Text(verbatim: model.strings.alertsHeader) } footer: { Text(verbatim: model.strings.alertsFooter) }
-
-                Section {
-                    Toggle(isOn: model.quietEnabled) { Text(verbatim: model.strings.quietToggle) }
-                    if model.settings.quiet.enabled {
-                        DatePicker(selection: model.quietStart, displayedComponents: .hourAndMinute) { Text(verbatim: model.strings.quietFrom) }
-                        DatePicker(selection: model.quietEnd, displayedComponents: .hourAndMinute) { Text(verbatim: model.strings.quietTo) }
-                    }
-                } header: { Text(verbatim: model.strings.quietHeader) } footer: { Text(verbatim: model.strings.quietFooter) }
-            }
-            .navigationTitle("بطاقات القفل")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } } }
+        LiveScreenPage(tint: Color("ShellAccent"), summary: summary,
+                       privacy: "لا أسماء ولا أرقام هواتف ولا مبالغ على الشاشة.", model: model) {
+            AdminLivePreview(role: role)
         }
-        .environment(\.layoutDirection, .rightToLeft)
-        .environment(\.locale, Locale(identifier: "ar-u-nu-latn"))
+        // Switching off the last kind is switching the page off, so the main switch never says «on» for nothing.
+        .onChange(of: model.settings) { settings in
+            let tidy = AdminLiveBuild.normalised(settings, kinds: model.kinds.map(\.kind))
+            if tidy != settings { model.settings = tidy }
+        }
     }
 
-    private func toggle(_ kind: LiveControlKind, _ isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Label { Text(verbatim: kind.title) } icon: { Image(systemName: kind.symbol ?? "circle") }
-                if let detail = kind.detail { Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary) }
+    private var summary: String {
+        role == "admin" ? "تظهر بطاقة حين ينتظرك طلب أو محادثة أو يتوقف واتساب، وتختفي حين ينتهي الانتظار."
+            : "تظهر بطاقة حين ينتظر طلب الدفع، وتختفي حين ينتهي الانتظار."
+    }
+}
+
+/// The real card (`LivePatternView` with the widget's theme and controls) with made-up counts. The buttons are pictures here.
+private struct AdminLivePreview: View {
+    let role: String
+
+    var body: some View {
+        let state = AdminLiveBuild.plan(pending: 3, support: role == "admin" ? 1 : nil, role: role,
+                                        since: Date().addingTimeInterval(-14 * 60), today: nil)
+        if let state {
+            LivePatternView(summary: AdminLiveCard.summary(state, role: role, stale: false, now: Date(), english: false),
+                            theme: AdminLiveTheme.theme(for: state.kind), surface: .lockScreen, english: false) {
+                AdminLiveAccessory {
+                    Label { Text(verbatim: "أقدم انتظار 14 د") } icon: { Image(systemName: "clock") }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AdminPalette.amber)
+                        .lineLimit(1)
+                } actions: {
+                    if AdminLiveCard.offersClaim(state, role: role) {
+                        AdminLiveButtonLook(title: AdminLiveWords.claim(english: false), symbol: "hand.raised.fill", prominent: true)
+                    }
+                    AdminLiveButtonLook(title: AdminLiveWords.hide(english: false), symbol: "eye.slash")
+                }
             }
+            .background(AdminLiveTheme.ground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .liveCardLanguage(english: false)
         }
     }
 }

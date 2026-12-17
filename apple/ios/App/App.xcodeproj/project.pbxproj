@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7C10C50000000000000000A1 /* LiveKitScreenPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C10C50000000000000000F1 /* LiveKitScreenPage.swift */; };
+		7C10C50000000000000000A2 /* AdminLiveCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39DDBE97F85A6F5404021B9A /* AdminLiveCard.swift */; };
 		A10F2B00B1159E7202DCDD37 /* AdminQueueWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D11E215516B93B870B2D35C /* AdminQueueWidget.swift */; };
 		E4EB9FC5F59FC29BEE87275E /* AdminWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */; };
 		A0A4AC0ADB5D10452D758BF2 /* AdminWidgetIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */; };
@@ -203,6 +205,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7C10C50000000000000000F1 /* LiveKitScreenPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveKitScreenPage.swift; sourceTree = "<group>"; };
 		0D11E215516B93B870B2D35C /* AdminQueueWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminQueueWidget.swift; sourceTree = "<group>"; };
 		A8E6F109345A9CE47500A7D2 /* AdminWidgetIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminWidgetIntents.swift; sourceTree = "<group>"; };
 		C35C501284EEC3E41A7A91FF /* InvoiceDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvoiceDocument.swift; sourceTree = "<group>"; };
@@ -478,6 +481,7 @@
 		374F99C8801FEBEAADC0E515 /* LiveActivityKit */ = {
 			isa = PBXGroup;
 			children = (
+				7C10C50000000000000000F1 /* LiveKitScreenPage.swift */,
 				64FB14E25A2368FAE52FC892 /* LiveKitCore.swift */,
 				217E50EE19B12D9E52AC15E6 /* GlanceKitVault.swift */,
 				94D7A63773C99433CEC1CACA /* GlanceKitClient.swift */,
@@ -761,6 +765,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7C10C50000000000000000A1 /* LiveKitScreenPage.swift in Sources */,
+				7C10C50000000000000000A2 /* AdminLiveCard.swift in Sources */,
 				A0A4AC0ADB5D10452D758BF2 /* AdminWidgetIntents.swift in Sources */,
 				F822C7C5AAAD5114CEBDED49 /* InvoiceDocument.swift in Sources */,
 				6F7AE2571DA738C52CF7A4E9 /* AdminIntents.swift in Sources */,
