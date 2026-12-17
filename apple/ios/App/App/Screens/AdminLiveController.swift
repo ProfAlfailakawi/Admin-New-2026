@@ -53,6 +53,15 @@ final class AdminLive {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
         host.kit.start()
+        // These cards have no sound and no page control for it: a mute or quiet window kept from the earlier page goes, here
+        // and at the server (it lowers the priority of its pushes).
+        var kept = currentSettings
+        if !kept.mutedAlerts.isEmpty || kept.quiet.enabled {
+            kept.mutedAlerts = []
+            kept.quiet = LiveQuietHours()
+            calm.save(kept, "settings")
+            pushPrefs()
+        }
         // Switched off stays off: nothing of an earlier run stays up, and no push-to-start token is left at the server.
         if currentSettings.allOff { host.kit.endAll(); host.kit.removeStartRegistration() }
         #if DEBUG
@@ -208,13 +217,13 @@ final class AdminLive {
 
     var currentSettings: LiveCalmSettings { calm.load("settings", default: LiveCalmSettings()) }
 
-    /// The switches the server needs: which cards are off, which kinds may not sound, the quiet hours (minutes since midnight, in
-    /// the phone's own zone: `tz` is its offset from UTC in minutes).
+    /// The switches the server needs: which cards are off. Nothing here makes a sound and the page offers no mute or quiet hours,
+    /// so both are always sent empty, which clears what an earlier build stored.
     private func pushPrefs() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *), let device = enrolledDevice else { return }
         let s = calm.load("settings", default: LiveCalmSettings())
-        let body = AdminLiveBodies.prefs(id: device.id, key: device.key, off: AdminLiveBuild.serverOff(s), muted: s.mutedAlerts, quiet: s.quiet,
+        let body = AdminLiveBodies.prefs(id: device.id, key: device.key, off: AdminLiveBuild.serverOff(s), muted: [], quiet: LiveQuietHours(),
                                          tzMinutes: TimeZone.current.secondsFromGMT() / 60)
         let kit = host.kit
         Task { await kit.outbox.enqueue("/api/admin-live/prefs", body); await kit.outbox.flush() }
