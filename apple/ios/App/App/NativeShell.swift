@@ -836,9 +836,14 @@ struct MoreView: View {
                         .toolbar { ToolbarItemGroup(placement: .primaryAction) { ShellRailButtons() } }
                         .onAppear { model.lockPageOpen = true }
                 } else {
-                AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
-                    // The web slot's own colour is the dark launch navy: behind the see-through bar it hid the
-                    // title in the light appearance. The strip under the bar follows the appearance instead.
+                // A web page pushed here starts BELOW the navigation bar. It used to run under it (the default
+                // ignored edges include the top), so the web slot's opaque launch navy and the page itself sat
+                // behind the bar's title and hid it (dark title on navy in the light appearance); the strip
+                // painted below it never showed. Native screens keep their own edges.
+                AdminContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true,
+                             ignoredEdges: AdminScreen.screen(for: id, role: AdminNative.shared.role) == nil ? [.bottom] : [.top, .bottom],
+                             embedded: true)
+                    // Under the bar the strip follows the appearance, so the title is always read on the system background.
                     .background(Color(.systemBackground).ignoresSafeArea(edges: .top))
                     .navigationTitle(model.label(for: id))
                     .navigationBarTitleDisplayMode(.inline)
