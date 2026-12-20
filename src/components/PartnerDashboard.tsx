@@ -20,6 +20,7 @@ import { FutureForecast } from './FutureForecast';
 import { CommandBrief } from './CommandBrief';
 import { registerPushNotifications, getPushSupportStatus } from '../lib/pushNotifications';
 import { toast } from 'sonner';
+import { isNativePushAvailable, readNativePushPermission } from '../native-push';
 
 interface PartnerDashboardProps {
  data: AppState;
@@ -235,6 +236,27 @@ const PartnerDashboard: React.FC<PartnerDashboardProps> = ({ data, onNavigate, o
 
  useEffect(() => {
    const checkPush = async () => {
+     // داخل تطبيق الآيفون لا يوجد Service Worker، فنقرأ إذن النظام مباشرة.
+     if (isNativePushAvailable()) {
+       setIsPushSupported(true);
+       const nativePermission = await readNativePushPermission();
+       if (nativePermission === 'granted') {
+         setPushDenied(false);
+         setPushEnabled(true);
+         localStorage.setItem("push_notifications_enabled", "true");
+         // تجديد صامت للتوكن بدور الشريك (لا يُظهر أي نافذة لأن الإذن ممنوح).
+         registerPushNotifications({ userId: data.settings?.companyName || 'partner', restaurantId: 'default', userRole: 'partner' }).catch(() => {});
+       } else if (nativePermission === 'denied') {
+         setPushDenied(true);
+         setPushEnabled(false);
+       } else if (nativePermission === 'default') {
+         setPushDenied(false);
+         setPushEnabled(false);
+       } else {
+         setIsPushSupported(false);
+       }
+       return;
+     }
      if (typeof window !== 'undefined' && 'navigator' in window && 'serviceWorker' in navigator && 'PushManager' in window) {
        setIsPushSupported(true);
        
