@@ -55,7 +55,8 @@ import { Store,
   BadgeCheck,
   Gauge,
   Clock,
-  Command
+  Command,
+  UserRound
 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion, MotionConfig } from 'motion/react';
 import { heritageMotion } from './lib/heritageMotion';
@@ -5012,13 +5013,7 @@ const MainApp: React.FC = () => {
                 <div className="text-[11px] sm:text-xs font-bold truncate text-slate-800">{user?.displayName || (IS_DEMO_MODE ? 'مدير النظام (نسخة تجريبية)' : 'د. أحمد الفيلكاوي')}</div>
                 <div className="text-[11px] text-slate-500 truncate">{user?.email || (IS_DEMO_MODE ? 'demo@example.com' : 'volcanokw@gmail.com')}</div>
               </div>
-              {user?.photoURL ? (
-                <img src={user.photoURL} alt="المستخدم" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-250 shrink-0 shadow-sm" referrerPolicy="no-referrer" />
-              ) : (
-                <div className="w-8 h-8 sm:w-9 sm:h-9 bg-primary/10 rounded-full border-2 border-primary/20 flex items-center justify-center font-bold text-primary text-xs shrink-0 shadow-sm">
-                  {user?.displayName?.charAt(0) || 'أ'}
-                </div>
-              )}
+              <HeaderAvatar photoURL={user?.photoURL} name={user?.displayName} />
             </div>
 
           <button 
@@ -5339,6 +5334,19 @@ const SubNavItem: React.FC<{ label: string; icon: React.ReactNode; active?: bool
   </button>
 );
 
+
+function HeaderAvatar({ photoURL, name }: { photoURL?: string | null; name?: string | null }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [photoURL]);
+  if (photoURL && !failed) {
+    return <img src={photoURL} alt="" onError={() => setFailed(true)} className="w-8 h-8 sm:w-9 sm:h-9 rounded-full border border-slate-250 shrink-0 shadow-sm object-cover" referrerPolicy="no-referrer" />;
+  }
+  return (
+    <div className="w-8 h-8 sm:w-9 sm:h-9 bg-primary/10 rounded-full border-2 border-primary/20 flex items-center justify-center font-bold text-primary text-xs shrink-0 shadow-sm">
+      <UserRound size={17} strokeWidth={2.2} aria-hidden="true" />
+    </div>
+  );
+}
 
 const App: React.FC = () => {
    useEffect(() => {

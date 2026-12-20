@@ -45,7 +45,7 @@
 
 /* ---- 3. Page heading: a slim, calm strip on wide-but-short windows, so the work area starts
    at ~35% of the height instead of ~55% ---- */
-@media (min-width:600px) and (max-width:1180px){
+@media (min-width:600px){
   html body .admin-page-hero{
     padding:10px 18px!important;margin-bottom:10px!important;border-radius:20px!important;
     min-height:0!important;
@@ -62,7 +62,7 @@
 }
 
 /* ---- 4. Header: ten controls shared 951px. Keep the actions, drop the decoration. ---- */
-@media (min-width:600px) and (max-width:1180px){
+@media (min-width:600px){
   .admin-app-header{height:calc(64px + env(safe-area-inset-top,0px))!important}
   .admin-app-header .text-right.md\:flex{display:none!important}
   .admin-app-header [title="متصل بالسحابة"]{display:none!important}
@@ -74,7 +74,7 @@
 }
 
 /* ---- 5. Wide-canvas rhythm: tighter gutters so cards use the opened Duo's width ---- */
-@media (min-width:600px) and (max-width:1180px){
+@media (min-width:600px){
   .admin-app-main{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px))!important}
   .admin-experience-stack{gap:10px}
 }
@@ -205,7 +205,7 @@ html body .ai-executive-console:has(.ai-executive-messages > .ai-chat-row:first-
 .dna-spark.w-full{height:auto!important;max-height:none!important}
 
 /* ---- D. Dead space between the page heading and the first block ---- */
-@media (min-width:600px) and (max-width:1180px){
+@media (min-width:600px){
   .admin-content-polish{padding:0!important}
   .admin-content-polish > * > .grid:first-child{padding-top:0!important}
   .smart-studio-shell{padding-top:2px!important}
