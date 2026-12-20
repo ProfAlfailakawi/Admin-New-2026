@@ -34,6 +34,7 @@ struct RecordsScreen: View {
     @State private var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    @ObservedObject private var shell = ShellModel.shared
     private var wide: Bool { width >= 700 }
 
     var body: some View {
@@ -47,6 +48,8 @@ struct RecordsScreen: View {
             .navigationTitle(mode.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { AdminToolbar(refresh: { Task { await native.refresh() } }) }
+            // iPhone Duo open: the app's own rail holds search and alerts and there is no title bar (pull to refresh stays).
+            .toolbar(shell.customRail && !embedded ? .hidden : .automatic, for: .navigationBar)
         }
         .task { await native.refresh(force: false) }
     }
