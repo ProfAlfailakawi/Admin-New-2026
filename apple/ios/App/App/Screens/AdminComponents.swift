@@ -162,7 +162,16 @@ struct AdminContent: View {
     /// screens, so going web-first keeps the rail. Elsewhere the navigation bar stays hidden: one header only.
     @ViewBuilder private var webPage: some View {
         #if canImport(UIKit)
-        if placement == .tabs {
+        if placement == .tabs && model.customRail {
+            // iPhone Duo open: the app's own rail (DuoRailShell) already holds the capsules, so no navigation bar
+            // here. A mark means the same as with the system bar: the page sits below the top and drops its
+            // own top gap and the buttons the rail draws.
+            let mark = ShellRailButtons.railMark()
+            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
+                .ignoresSafeArea(edges: mark.isEmpty ? ignoredEdges : ignoredEdges.subtracting(.top))
+                .task(id: mark) { model.showRail(railOwner, mark: mark) }
+                .onDisappear { model.hideRail(railOwner) }
+        } else if placement == .tabs {
             let railUp = ShellTabRail.showsBar(tabsOnSide: model.tabsOnSide, drawn: ShellRailButtons.drawnCount())
             NavigationStack {
                 // While the rail bar is up the page starts below it (a clear bar still takes taps across its frame).
