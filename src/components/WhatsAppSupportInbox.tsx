@@ -1500,7 +1500,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
       <div className="dna wa-command-deck" style={{ display: 'grid', gap: 16, marginBottom: 16 }}>
         <div className="wa-hub-wrap">
           <DnaHubMap
-            minHeight={400}
+            minHeight={240}
             ariaLabel="غرفة عمليات واتساب — مراقبة حية حسب الغضب والدفع والتوصيل والانتظار"
             animate={false}
             pulse={urgentRose}
