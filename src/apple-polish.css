@@ -144,7 +144,7 @@ html body:not(#x) .admin-heritage-shell.bg-atmospheric {
 /* ---- 3. appearance: «تلقائي» follows the device, or the user's «نهاري» / «ليلي».
    index.html sets html[data-theme] before first paint; the dark palette lives in
    src/design/theme-dark.css. */
-:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="light"] { color-scheme: only light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 
 /* ---- 4. cart-add toast never blocks the next tap ------------------------------ */

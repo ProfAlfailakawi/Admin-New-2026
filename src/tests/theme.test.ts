@@ -36,6 +36,8 @@ describe('appearance (auto / light / dark)', () => {
     expect(t.setThemePref('light')).toBe('light');
     expect(localStorage.getItem(t.THEME_STORAGE_KEY)).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');
+    // بلا «only» يعيد Safari (Adaptive Dark Mode) تلوين النهاري على جهاز ليلي.
+    expect(document.documentElement.style.colorScheme).toBe('only light');
     expect(t.setThemePref('dark')).toBe('dark');
     expect(t.getThemePref()).toBe('dark');
     t.setThemePref('auto');
