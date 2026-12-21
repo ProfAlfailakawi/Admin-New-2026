@@ -277,10 +277,18 @@
         #preboot-splash .pb-logo { grid-row: 1 / span 3; margin: 0 6px; }
         #preboot-splash .pb-badge { justify-self: start; }
       }
-      /* Opened inner screen (book spread): the card sits on the right-hand page, clear of
-         the spine. Keep in sync with section 5d of src/duo-adaptive.css. */
+      .pb-copy { display: contents; }
       @media screen and (min-width:721px) and (max-width:1000px) and (min-height:520px) and (max-height:960px) and (orientation:landscape) {
-        #preboot-splash { padding-left: calc(50% + 36px); }
+        #preboot-splash { padding: 24px; }
+        #preboot-splash .pb-card {
+          display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+          column-gap: 64px; align-items: center; width: 100%; max-width: 960px;
+          background: none; border: 0; box-shadow: none; padding: 0;
+        }
+        #preboot-splash .pb-top { display: none; }
+        #preboot-splash .pb-logo { justify-self: center; margin: 0; }
+        #preboot-splash .pb-copy { display: block; min-width: 0; text-align: center; }
+        #preboot-splash .pb-badge { display: inline-flex; }
       }
     </style>
 
@@ -379,12 +387,14 @@
           <div class="pb-logo">
             <img src="/logo.png" alt="" width="80" height="80" />
           </div>
+          <div class="pb-copy">
           <div class="pb-badge">
             <span class="pb-dot"></span>
             مركز القيادة يتجهز الآن
           </div>
           <h1 class="pb-title">شركة مطبخ التراث الكويتي</h1>
           <div class="pb-rail"><span></span></div>
+          </div>
         </div>
       </div>
     </div>
