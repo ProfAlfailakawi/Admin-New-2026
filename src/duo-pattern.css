@@ -653,3 +653,23 @@ html[data-device="duo"] body:has(.fixed.top-0.bottom-0.right-0.w-full.max-w-sm) 
 @media (max-width:767px){
   html[data-device="duo"] body:not(#x):not(#duo):not(#row):not(#one) :is(.wand-phone-fab,.proactive-fab).fixed[data-floating='secondary']{display:none!important}
 }
+
+/* ---- Book spread inside the app: the wide-screen placement (left edge, 11rem up) is written with more ids than the
+   Duo row above, so the alerts button floated over the cards and the wand's desktop tab came back beside its phone copy.
+   Both keep the row; the wand shows once. ---- */
+@media screen and (orientation:landscape) and (min-width:800px) and (max-width:1000px) and (min-height:521px){
+  html[data-device="duo"][data-shell="app"] body:not(#x):not(#y):not(#z):not(#duo):not(#row) .fixed.bottom-44.right-6[data-floating="secondary"]{
+    bottom:var(--row-b)!important;left:calc(var(--duo-right-x,calc(50vw + var(--duo-gap) / 2)) + 108px)!important;right:auto!important;
+  }
+  html[data-device="duo"][data-shell="app"] body:not(#x):not(#y):not(#z):not(#duo):not(#row):has(.wand-phone-fab) .fixed.left-0.bottom-12[data-floating="secondary"]{display:none!important}
+}
+
+/* ---- Order cards and urgent WhatsApp replies on a Duo page: two narrow cards side by side. The status pill and the
+   «who / why» line wrap under the name instead of leaving the card's edge. ---- */
+html[data-device="duo"] body:not(#x):not(#duo) .order-card-hl .justify-between.items-start.mb-3{flex-wrap:wrap;gap:6px}
+html[data-device="duo"] body:not(#x):not(#duo) .order-card-hl .status-badge-fit{white-space:normal;text-align:center}
+html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-list>*{min-width:0}
+html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-item{grid-template-columns:minmax(0,1fr)}
+html[data-device="duo"] body:not(#x):not(#duo) :is(.wa-urgent-top,.wa-urgent-foot){flex-wrap:wrap;gap:4px 8px;min-width:0}
+html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-top>*{min-width:0}
+html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-item{min-width:0;width:100%}
