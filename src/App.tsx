@@ -1115,6 +1115,7 @@ const AdminBootShell: React.FC<{
         <div className="ktk-boot-logo">
           <img src="/logo.png" alt="" width={80} height={80} />
         </div>
+        <div className="ktk-boot-copy">
         <div className="ktk-boot-badge">
           <span className="ktk-boot-dot" />
           مركز القيادة يتجهز الآن
@@ -1132,6 +1133,7 @@ const AdminBootShell: React.FC<{
             المزامنة تأخذ وقتاً أطول من المعتاد. دخولك سليم والاتصال شغال — لا حاجة لإعادة تسجيل الدخول.
           </p>
         )}
+        </div>
       </div>
     </div>
   );
