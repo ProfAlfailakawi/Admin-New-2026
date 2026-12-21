@@ -41,7 +41,8 @@ export function applyTheme(pref: ThemePref = getThemePref()): ResolvedTheme {
   const root = document.documentElement;
   root.setAttribute('data-theme', resolved);
   root.setAttribute('data-theme-pref', pref);
-  root.style.colorScheme = resolved;
+  // «only»: بلا هذه الكلمة يعيد Safari (Adaptive Dark Mode) تلوين النهاري على جهاز ليلي.
+  root.style.colorScheme = resolved === 'dark' ? 'dark' : 'only light';
   const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
   metas.forEach((m) => {
     // the media-scoped pair stays as authored (it already covers auto); the plain one follows the choice
