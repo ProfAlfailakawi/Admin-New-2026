@@ -29,8 +29,8 @@ export function ReportsInsights({ invoiceCount, paidCount, salesTotal, profitTot
           <span className="text-[11px] font-bold text-slate-500">فواتير مدفوعة</span>
         </div>
         <div className="flex flex-col items-center gap-2 text-center">
-          <DnaRing value={marginPct} size={72} stroke={6} tone="amber" playKey="reports:ring:margin" drawDelay={150} ariaLabel={marginPct == null ? 'هامش الربح غير متوفر' : `هامش الربح ${Math.round(marginPct)}%`} />
-          <span className="text-[11px] font-bold text-slate-500">هامش الربح</span>
+          <DnaRing value={marginPct} size={72} stroke={6} tone="amber" playKey="reports:ring:margin" drawDelay={150} ariaLabel={marginPct == null ? 'هامش الربح غير متوفر' : `هامش الربح قبل المصاريف ${Math.round(marginPct)}%`} />
+          <span className="text-[11px] font-bold text-slate-500">هامش الربح<br />قبل المصاريف</span>
         </div>
       </div>
 

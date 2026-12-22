@@ -1873,3 +1873,10 @@ html[data-theme="dark"] body:not(#x) .text-blue-600 {
     color: hsl(40 75% 76.0%) !important
 }
 }
+
+/* تنبيه «بانتظار الدفع»: ألوانه مكتوبة للنهار داخل style، فكان النص الداكن يختفي على الليلي. */
+:root[data-theme="dark"] body .bp-payment-toast[data-sonner-toast] {
+  background: var(--d-raised-3) !important;
+  color: var(--d-ink) !important;
+  border-color: rgba(94, 234, 212, .4) !important;
+}

@@ -7,6 +7,7 @@ import { cn } from '../lib/utils';
 import type { AppState, Customer, Product } from '../types';
 import { isPaidStatus } from '../lib/status-utils';
 import { auth } from '../firebase';
+import { humanMinutes } from '../lib/waitText';
 import { latestConversationStamp, mergeConversationDelta } from '../utils/whatsappConversationsDelta';
 
 // The WhatsApp console endpoints are protected server-side: customer phone numbers,
@@ -1143,7 +1144,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
     const info = urgentReplyInfo[item.kind as UrgentReplyKind];
     const conversation = item.conversation as Conversation;
     const customer = conversation.customerName || conversation.phone || 'عميل واتساب';
-    const waitText = item.waitingMinutes > 0 ? `ينتظر ${item.waitingMinutes} دقيقة` : 'وصل الآن';
+    const waitText = item.waitingMinutes > 0 ? `ينتظر ${humanMinutes(item.waitingMinutes)}` : 'وصل الآن';
     return {
       item,
       info,
@@ -1187,7 +1188,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
   // Bridge health drawn as one path: device -> bridge -> queue -> bot (presentation only).
   const bridgeHealthSteps: DnaStep[] = (() => {
     const reason = bridge?.reason;
-    const seenText = bridge ? `آخر نبضة قبل ${bridge.minutesSinceSeen} دقيقة` : 'لا توجد بيانات';
+    const seenText = bridge ? `آخر نبضة قبل ${humanMinutes(bridge.minutesSinceSeen)}` : 'لا توجد بيانات';
     const pending = recovery?.queue?.pending;
     const stuck = Number(recovery?.queue?.stuckProcessing || 0);
     const bot = recovery?.bot;
@@ -1205,7 +1206,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
       : Number(bot.testsPassed) >= Number(bot.testsTotal) ? 'done' : 'returned';
     return [
       { key: 'device', label: 'الجهاز', state: deviceState, icon: <Smartphone />, title: reason === 'needs_auth' ? 'يحتاج مسح رمز QR' : reason === 'never_seen' ? 'ما وصلت أي نبضة' : seenText },
-      { key: 'bridge', label: 'الجسر', state: bridgeState, icon: <RadioTower />, title: seenText, badge: bridge && !bridge.connected ? `${bridge.minutesSinceSeen} د` : undefined },
+      { key: 'bridge', label: 'الجسر', state: bridgeState, icon: <RadioTower />, title: seenText, badge: bridge && !bridge.connected ? humanMinutes(bridge.minutesSinceSeen) : undefined },
       { key: 'queue', label: 'الطابور', state: queueState, icon: <ListOrdered />, title: `بانتظار الإرسال ${pending ?? '—'} · عالق ${recovery?.queue?.stuckProcessing ?? '—'} · فشل ${bridge?.pollFailures ?? 0}`, badge: pending ? pending : undefined },
       { key: 'bot', label: 'البوت', state: botState, icon: <Bot />, title: bot ? `اختبار المخ ${bot.testsPassed}/${bot.testsTotal}` : 'اختبار المخ —', badge: bot ? `${bot.testsPassed}/${bot.testsTotal}` : undefined },
     ];
@@ -1504,7 +1505,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
             ariaLabel="غرفة عمليات واتساب — مراقبة حية حسب الغضب والدفع والتوصيل والانتظار"
             animate={false}
             pulse={urgentRose}
-            center={{ icon: <Headphones />, label: whatsappCommandPulse.health, ariaLabel: `${whatsappCommandPulse.health} · عاجل ${whatsappCommandPulse.urgentTotal} · أعلى انتظار ${whatsappCommandPulse.maxWait} د · المسار الساخن ${whatsappCommandPulse.laneLabel}` }}
+            center={{ icon: <Headphones />, label: whatsappCommandPulse.health, ariaLabel: `${whatsappCommandPulse.health} · عاجل ${whatsappCommandPulse.urgentTotal} · أعلى انتظار ${humanMinutes(whatsappCommandPulse.maxWait)} · المسار الساخن ${whatsappCommandPulse.laneLabel}` }}
             live={{ on: counts.support > 0, label: `تحتاج دعم ${counts.support}` }}
             count={{ value: counts.unread, icon: <MessageCircle />, label: 'غير مقروء' }}
             overline={`غرفة عمليات واتساب · ${counts.all} محادثة`}
@@ -1512,12 +1513,12 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
             nodes={(['anger', 'payment', 'delivery', 'waiting'] as UrgentReplyKind[]).map((kind) => {
               const info = urgentReplyInfo[kind];
               const stat = operationLane[kind];
-              const meta = stat.maxWait > 0 ? `${stat.maxWait} د انتظار` : 'هادئ الآن';
+              const meta = stat.maxWait > 0 ? `ينتظر ${humanMinutes(stat.maxWait)}` : 'هادئ الآن';
               return {
                 key: kind,
                 icon: ({ anger: <Flame />, payment: <CreditCard />, delivery: <Truck />, waiting: <Clock /> } as Record<UrgentReplyKind, React.ReactNode>)[kind],
                 tone: ({ anger: 'coral', payment: 'mint', delivery: 'sky', waiting: 'amber' } as const)[kind],
-                label: stat.maxWait > 0 ? `${info.label} · ${stat.maxWait} د` : info.label,
+                label: stat.maxWait > 0 ? `${info.label} · ${humanMinutes(stat.maxWait)}` : info.label,
                 value: stat.count,
                 state: stat.count > 0 ? (kind === 'anger' ? 'attention' : 'ok') : 'off',
                 onClick: () => setFilter(kind === 'waiting' ? 'unread' : 'all'),
@@ -1565,7 +1566,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
                         </span>
                         <span className="wa-urgent-text line-clamp-2">{c.lastInboundText || c.lastMessageText || 'محادثة تحتاج متابعة'}</span>
                         <span className="wa-urgent-foot">
-                          <small>{item.waitingMinutes > 0 ? `ينتظر ${item.waitingMinutes} د` : 'الآن'}</small>
+                          <small>{item.waitingMinutes > 0 ? `ينتظر ${humanMinutes(item.waitingMinutes)}` : 'الآن'}</small>
                           <span>رد جاهز</span>
                         </span>
                       </button>
@@ -1599,7 +1600,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
                     ? `فشل قراءة الطابور ${bridge.pollFailures} مرات متتالية.`
                     : bridge.reason === 'starting'
                       ? 'وصلت نبضة، لكن الجهاز لم يبلّغ بأنه جاهز للرد.'
-                      : `آخر نبضة قبل ${bridge.minutesSinceSeen} دقيقة.`}
+                      : `آخر نبضة قبل ${humanMinutes(bridge.minutesSinceSeen)}.`}
                 {' '}الردود تتجمّع في الطابور ولا تصل الزبائن.</>}
           divider="dashed"
           actions={<>
@@ -1973,7 +1974,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
           <div className="mb-4 rounded-2xl border border-sky-200 bg-sky-50 p-3 text-[11px] font-black text-sky-800">
             <Hourglass size={14} className="inline-block align-[-2px]" aria-hidden="true" /> طلب الإصلاح محفوظ وينتظر الجهاز
             {recovery.control.restartRequestedMinutesAgo !== null
-              ? ` منذ ${recovery.control.restartRequestedMinutesAgo} دقيقة`
+              ? ` منذ ${humanMinutes(recovery.control.restartRequestedMinutesAgo)}`
               : ''}.
             {' '}عند أول نبضة يستلمه الجهاز ويعيد تشغيل نفسه.
           </div>
@@ -2078,7 +2079,7 @@ export default function WhatsAppSupportInbox({ data = null }: WhatsAppSupportInb
           <DnaStepper size="md" ariaLabel="صحة الجسر: الجهاز ثم الجسر ثم الطابور ثم البوت" steps={bridgeHealthSteps} reveal playKey={`${bridgePlayKey}:b`} />
           <p className="wa-bridge-meta">
             {[
-              { label: 'آخر نبضة', value: bridge ? `${bridge.minutesSinceSeen} د` : '—' },
+              { label: 'آخر نبضة', value: bridge ? humanMinutes(bridge.minutesSinceSeen) : '—' },
               { label: 'آخر سحب ناجح', value: bridge?.lastPollOkAt ? formatTime(bridge.lastPollOkAt) : '—' },
               { label: 'الرقم', value: bridge?.account || '—' },
               { label: 'فشل الطابور', value: String(bridge?.pollFailures ?? 0) },

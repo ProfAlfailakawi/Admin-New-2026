@@ -141,6 +141,8 @@ export function upaymentsWebhookGate(opts: { enforce?: boolean } = {}) {
       console.warn(`[UPAYMENTS_HMAC] webhook rejected (${result}) path=${path}`);
       return res.status(401).json({ error: "invalid webhook signature" });
     }
+    // The handler may then act on this notice without asking UPayments again.
+    req.upaymentsSigned = result === "valid";
     if (result === "valid") console.log(`[UPAYMENTS_HMAC] webhook signature valid path=${path}`);
     if (result === "missing") console.warn("[UPAYMENTS_HMAC] webhook arrived without signature headers (not enforced)");
     if (result === "invalid") {

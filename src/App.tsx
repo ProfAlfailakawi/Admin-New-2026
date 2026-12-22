@@ -5285,7 +5285,7 @@ const MainApp: React.FC = () => {
         </nav>
       )}
       {IS_DEMO_MODE && <DemoBanner placement="floating" />}
-      <Toaster richColors theme={themeResolved} position={isMobile ? 'top-center' : 'bottom-right'} closeButton />
+      <Toaster richColors theme={themeResolved} position={isMobile ? 'top-center' : 'bottom-right'} mobileOffset={{ top: 'calc(env(safe-area-inset-top, 0px) + 62px)' }} closeButton />
       {renderBeautifulOfflineModal()}
       
 
