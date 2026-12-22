@@ -137,9 +137,7 @@ export default function InstallPrompt() {
             <div className="w-12 h-1.5 bg-[#d4af37]/50 rounded-full mx-auto mb-6 md:hidden" />
             
             <div className="flex items-start gap-4 mb-8">
-              <div className="flex-shrink-0 w-[72px] h-[72px] bg-[#0f3d1f] rounded-[20px] flex items-center justify-center text-[#d4af37] shadow-xl border border-[#d4af37]/50">
-                <span className="text-4xl font-bold mb-1">ت</span>
-              </div>
+              <img src="/apple-touch-icon-v8.png" alt="" aria-hidden="true" width={72} height={72} className="flex-shrink-0 w-[72px] h-[72px] rounded-[20px] shadow-xl border border-[#d4af37]/50" />
               <div className="flex-1 mt-1.5">
                 <h3 className="text-[22px] font-bold text-[#0f3d1f] mb-1.5 tracking-tight">{installStoreUrl() ? 'حمّل تطبيق التراث' : 'ثبّت تطبيق التراث'}</h3>
                 <p className="text-[#55625a] text-[15px] font-bold leading-relaxed w-[90%]">
