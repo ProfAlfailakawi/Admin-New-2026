@@ -214,6 +214,9 @@ final class AdminCompanion: ObservableObject {
     /// Signed out: nothing of the last person stays on the Dock or in the menu bar.
     func forget() { pendingOrders = 0; needsSupport = 0; role = nil; updatedAt = nil; publish() }
 
+    /// Another person or another role (AdminNative.applyWho): the Mac has no widgets, so the Dock badge and the menu bar drop the last one's counts.
+    func forgetWidgets() { forget() }
+
     var total: Int { MacMenuBarLogic.total(pending: pendingOrders, support: needsSupport, role: role?.rawValue) }
 
     private func publish() {
