@@ -7017,7 +7017,7 @@ aside.bg-slate-950 :is(.text-\[8px\],.text-\[9px\],.text-\[10px\],.text-\[11px\]
   html body:not(#x):not(#y):not(#z) table.customers-table.mobile-card-table tbody>tr.customer-row[data-open] .cc-toggle>svg{transform:rotate(180deg)}
   /* one line each for the name and the last order, so every card stays about 115px */
   table.customers-table tr.customer-row td.cc-name>div>div:last-child{min-width:0}
-  table.customers-table tr.customer-row td.cc-name>div>div:last-child>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5}
+  table.customers-table tr.customer-row td.cc-name>div>div:last-child>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.5;padding-top:4px;margin-top:-4px}
   html body:not(#x):not(#y) table.customers-table tr.customer-row td.cc-name>div>div:last-child>div:first-child{font-size:14.5px!important}
   html body:not(#x):not(#y) table.customers-table tr.customer-row td.cc-name>div>div:last-child>div+div{letter-spacing:0;font-size:12px!important}
   table.customers-table tr.customer-row td.cc-name>div>div:first-child{width:34px;height:34px;border-radius:12px}
@@ -7056,3 +7056,9 @@ html body .demo-chip .demo-chip__exit{position:relative;min-width:0!important;mi
 :root[data-theme="dark"] body .demo-chip .demo-chip__exit{background:#e2c264;color:#1d1604}
 /* a demo visitor is not installing: keep the install chip off the demo screen */
 html:not([data-device="duo"]) body:not(#x):not(#y):has([data-testid="demo-chip"]) .ktk-install-sheet.is-chip{display:none!important}
+
+/* النص المختصر (overflow:hidden) كان يقصّ ما يعلو الحرف: الشدّة في «دقّوس» والألف الخنجرية في «عبدالله».
+   أربع نقاط فوقه يقابلها هامش سالب، فلا يتغيّر مكان شيء. في طبقة base كي تبقى أصناف الهوامش غالبة. */
+@layer base {
+  :where(html[lang="ar"]) :where(.truncate, .sm\:truncate, [class*="line-clamp-"]) { padding-top: 4px; margin-top: -4px; }
+}
