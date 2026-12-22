@@ -673,3 +673,8 @@ html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-item{grid-template-col
 html[data-device="duo"] body:not(#x):not(#duo) :is(.wa-urgent-top,.wa-urgent-foot){flex-wrap:wrap;gap:4px 8px;min-width:0}
 html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-top>*{min-width:0}
 html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-item{min-width:0;width:100%}
+
+/* المتصفح والشاشة الخارجية طولاً: تسعة أزرار بـ44 نقطة، فكان زر الخروج يخرج 7 نقاط عن الشاشة؛ المسافة بينها أضيق والأزرار كما هي. */
+@media (max-width:480px){
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-app-header>div{gap:1.5px!important}
+}
