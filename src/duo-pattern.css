@@ -679,4 +679,6 @@ html[data-device="duo"] body:not(#x):not(#duo) .wa-urgent-item{min-width:0;width
   html[data-device="duo"] body:not(#x):not(#duo) .admin-app-header>div{gap:1.5px!important}
   /* زر البحث زر عاشر لا مكان له هنا فكان يركب على زر الرئيسية؛ زر الأوامر العائم يفتح البحث نفسه. */
   html[data-device="duo"] body:not(#x):not(#duo) .admin-app-header .hdr-search{display:none!important}
+  /* الرئيسية وحدها فيها زر عاشر آخر (ملهم الانستغرام)؛ النقطة الخضراء بجانبه تقول حالة الاتصال نفسها. */
+  html[data-device="duo"] body:not(#x):not(#duo) .admin-app-header:has([aria-label="ملهم الانستغرام"]) [class*="w-[33px]"]{display:none!important}
 }
