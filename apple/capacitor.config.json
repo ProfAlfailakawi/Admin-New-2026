@@ -8,8 +8,8 @@
     "allowNavigation": [
       "admin.alturathkw.shop",
       "alturath-admin-0200723670.web.app",
-      "*.firebaseapp.com",
-      "*.googleapis.com"
+      "gen-lang-client-0200723670.firebaseapp.com",
+      "alturath-admin-0200723670.firebaseapp.com"
     ]
   },
   "ios": {
