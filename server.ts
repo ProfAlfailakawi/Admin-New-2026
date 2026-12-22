@@ -30,6 +30,7 @@ import { upaymentsHmacHeaders, upaymentsWebhookGate } from "./src/lib/upaymentsH
 import { isUPaymentsRateLimited, upaymentsStatusThrottle } from "./src/lib/upaymentsThrottle";
 import { alertEventTarget, alertTimerTaskId, pendingAlertWakeTimes, readSignedAlertTimer, signAlertTimer, type AlertItemKind, type AlertTimerKind } from "./src/lib/alertTimers";
 import { createHttpTask } from "./src/lib/cloudTasks";
+import { CLAIM_MAX_AGE_MS, CLAIM_RECHECK_DELAYS_MS, createPaidClaimConfirmer, gatewayAmountOf, businessIdFromReference, merchantReferenceOf, sameId } from "./src/lib/paymentClaims";
 import { liveRoleFor, mergeSiteOrders } from './src/lib/adminLivePush';
 import { createGlance, createOwnerDispatch, firestoreGlanceStore, glanceApns, glanceBearer, glanceFcmSender } from "./src/lib/widgetGlance";
 import { adminWidgetMoment, adminWidgetReading, type AdminWidgetSource } from "./src/lib/adminWidget";
@@ -1255,6 +1256,11 @@ async function announcePaidPaymentInstantly(identifiers: PaymentSyncIdentifiers,
       }
       const n = Number(paymentItem?.totalAmount ?? paymentItem?.total ?? paymentItem?.amount ?? 0);
       if (Number.isFinite(n) && n > 0) amountText = ` — القيمة ${n.toFixed(3)} د.ك`;
+      const collected = Number(syncMeta?.gatewayAmount ?? NaN);
+      if (Number.isFinite(collected) && n > 0 && Math.abs(collected - n) > 0.005) {
+        amountText += ` (المدفوع ${collected.toFixed(3)} د.ك)`;
+        console.warn("[PAYMENT_AMOUNT_DIFFERS]", JSON.stringify({ businessId, invoice: n, collected }));
+      }
     } catch { /* the alert is worth sending without the amount */ }
 
     const eventId = (isInvoice
@@ -1503,6 +1509,8 @@ async function collectPaymentContextForTarget(invoiceId: any, provided: any = {}
   return identifiers;
 }
 
+const UPAYMENTS_LOOKUP_TIMEOUT_MS = 6_000;
+
 async function fetchUPaymentsStatusByCandidate(candidateId: string, apiKey: string) {
   const baseUrl = "https://apiv2api.upayments.com/api/v1";
   const cleanId = normalizePaymentIdentifier(candidateId);
@@ -1515,11 +1523,11 @@ async function fetchUPaymentsStatusByCandidate(candidateId: string, apiKey: stri
   const statusUrl = `${baseUrl}/get-payment-status/${encodeURIComponent(cleanId)}`;
   const chargeUrl = `${baseUrl}/charge/${encodeURIComponent(cleanId)}`;
 
-  let response = await fetch(statusUrl, { method: "GET", headers: { ...baseHeaders, ...upaymentsHmacHeaders("GET", statusUrl) } });
+  let response = await fetch(statusUrl, { method: "GET", headers: { ...baseHeaders, ...upaymentsHmacHeaders("GET", statusUrl) }, signal: AbortSignal.timeout(UPAYMENTS_LOOKUP_TIMEOUT_MS) });
   let endpoint = "get-payment-status";
 
   if (response.status === 404 || response.status === 400) {
-    response = await fetch(chargeUrl, { method: "GET", headers: { ...baseHeaders, ...upaymentsHmacHeaders("GET", chargeUrl) } });
+    response = await fetch(chargeUrl, { method: "GET", headers: { ...baseHeaders, ...upaymentsHmacHeaders("GET", chargeUrl) }, signal: AbortSignal.timeout(UPAYMENTS_LOOKUP_TIMEOUT_MS) });
     endpoint = "charge";
   }
 
@@ -1555,9 +1563,132 @@ function buildUPaymentsLookupCandidates(identifiers: PaymentSyncIdentifiers, pro
   ].map(normalizePaymentIdentifier)).filter(Boolean).slice(0, 20);
 }
 
+// The ids of the invoice/order a payment link was created for, from this server's own record
+// of that link (written by create-payment).
+async function ownersFromPaymentLinkRecord(gatewayId: string): Promise<string[]> {
+  const docId = safePaymentSessionDocId(gatewayId);
+  if (!db || !docId || isBusinessIdLike(docId)) return [];
+  const snap = await db.collection("paymentSessions").doc(docId).get();
+  if (!snap.exists) return [];
+  const session = snap.data() || {};
+  return uniqueCleanStrings([session.invoiceId, session.orderId, session.invoiceNo].map(normalizeBusinessId)).filter(Boolean);
+}
+
+// Asks UPayments about a "paid" notice before it is written anywhere.
+const confirmPaidClaim = createPaidClaimConfirmer({
+  lookup: (id) => fetchUPaymentsStatusByCandidate(id, getUPaymentsApiKey()),
+  read: (data) => extractUPaymentsStatusMeta(data),
+  ownersFromLinkRecord: ownersFromPaymentLinkRecord,
+  cooldownRemainingMs: () => upaymentsStatusThrottle.cooldownRemainingMs(),
+  noteRateLimited: () => {
+    const ms = upaymentsStatusThrottle.noteRateLimited();
+    console.warn(`[UPAYMENTS_THROTTLE] rate-limited while confirming a paid notice; pausing lookups ${Math.round(ms / 1000)}s`);
+  },
+});
+
+// Gateway ids to ask about for a paid notice: the one it carries, then the one stored with
+// the link this server created for the same invoice.
+async function gatewayIdsForPaidClaim(payload: any, targetIds: string[]) {
+  const own = uniqueCleanStrings(collectGatewayKeyValues(payload, new Set(["trackid"])).map(normalizePaymentIdentifier))
+    .filter((value) => value && !isBusinessIdLike(value)).slice(0, 1);
+  const stored: string[] = [];
+  for (const id of targetIds.filter(isBusinessIdLike).slice(0, 2)) {
+    const snap = await db.collection("paymentSessions").doc(safePaymentSessionDocId(id)).get().catch(() => null);
+    const session = snap?.exists ? snap.data() || {} : {};
+    stored.push(...[session.paymentTrackId, session.trackId, session.paymentId].map(normalizePaymentIdentifier).filter(Boolean));
+  }
+  const paymentIds = uniqueCleanStrings(collectGatewayKeyValues(payload, new Set(["paymentid"])).map(normalizePaymentIdentifier))
+    .filter((value) => value && !isBusinessIdLike(value)).slice(0, 1);
+  return uniqueCleanStrings([...own, ...stored, ...paymentIds]);
+}
+
+// A paid notice the gateway could not confirm yet: the invoice stays as it is, and the notice
+// is remembered with the invoice's payment link so it is asked about again shortly (Cloud
+// Tasks), on every alerts pass, and by the dashboard's own checks.
+async function keepPaidClaimForRecheck(targetIds: string[], gatewayIds: string[], reason: string) {
+  for (const id of uniqueCleanStrings(targetIds.map(normalizeBusinessId)).filter(isBusinessIdLike).slice(0, 2)) {
+    const kind: AlertItemKind = /^ORD-/i.test(id) ? "order" : "invoice";
+    const snap = await db.collection(kind === "order" ? "orders" : "invoices").doc(id).get();
+    const session = await db.collection("paymentSessions").doc(safePaymentSessionDocId(id)).get();
+    if (!snap.exists && !session.exists) continue;
+    if (snap.exists && paymentItemAlreadyPaid(snap.data() || {})) continue;
+    const waiting = session.exists ? session.data() || {} : {};
+    const waitingSince = waiting.awaitingConfirmation === true ? String(waiting.awaitingConfirmationSince || "") : "";
+    await session.ref.set({
+      awaitingConfirmation: true,
+      awaitingConfirmationSince: waitingSince || new Date().toISOString(),
+      awaitingConfirmationReason: reason,
+      claimedGatewayIds: uniqueCleanStrings([...gatewayIds, ...(Array.isArray(waiting.claimedGatewayIds) ? waiting.claimedGatewayIds : [])]).slice(0, 6),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    }, { merge: true });
+    console.warn("[PAYMENT_AWAITING_CONFIRMATION]", JSON.stringify({ id, reason }));
+    if (!waitingSince) for (const delay of CLAIM_RECHECK_DELAYS_MS) await alertsBookWakeUp(kind, id, Date.now() + delay);
+  }
+}
+
+// Asks again about one remembered notice. Paid is recorded and announced exactly as the
+// webhook does it; anything else leaves the invoice alone until the next time.
+async function recheckPaidClaim(id: string) {
+  const ref = db.collection("paymentSessions").doc(safePaymentSessionDocId(id));
+  const snap = await ref.get();
+  const session = snap.exists ? snap.data() || {} : {};
+  if (session.awaitingConfirmation !== true) return "none" as const;
+  const age = Date.now() - Date.parse(String(session.awaitingConfirmationSince || ""));
+  const apiKey = getUPaymentsApiKey();
+  if (!apiKey) return "waiting" as const;
+  const claimed = Array.isArray(session.claimedGatewayIds) ? session.claimedGatewayIds : [];
+  const verdict = await confirmPaidClaim([session.paymentTrackId, session.trackId, ...claimed]);
+  if (verdict.state === "paid" && verdict.ownerIds.some((owner) => sameId(owner, id))) {
+    await settleConfirmedPayment(verdict, "payment-recheck");
+    await ref.set({ awaitingConfirmation: false }, { merge: true });
+    console.log("[PAYMENT_CONFIRMED_LATE]", id);
+    return "paid" as const;
+  }
+  if (!(age < CLAIM_MAX_AGE_MS)) {
+    await ref.set({ awaitingConfirmation: false, awaitingConfirmationReason: "expired" }, { merge: true });
+    console.error("[PAYMENT_NEVER_CONFIRMED]", id);
+    return "expired" as const;
+  }
+  return "waiting" as const;
+}
+
+async function recheckPaidClaims(limit = 5) {
+  if (!db) return;
+  try {
+    const waiting = await db.collection("paymentSessions").where("awaitingConfirmation", "==", true).limit(limit).get();
+    for (const docSnap of waiting.docs) await recheckPaidClaim(docSnap.id);
+  } catch (error: any) {
+    console.warn("[PAYMENT_SYNC] could not recheck waiting payments:", error?.message || error);
+  }
+}
+
+// Writes a payment the gateway confirmed: the invoice it names, its linked order, the shared
+// mirror and the paid alert.
+async function settleConfirmedPayment(confirmed: { ownerIds: string[]; merchantRef: string; trackId: string; paymentId: string; amount: number | null; rawResult: string }, source: string) {
+  const resolved = await resolvePaymentSessionTargets({
+    targetIds: confirmed.ownerIds,
+    paymentIds: uniqueCleanStrings([confirmed.paymentId, confirmed.trackId]).filter((value) => !isBusinessIdLike(value)),
+    gatewayOrderIds: uniqueCleanStrings([confirmed.merchantRef]),
+  });
+  return syncPaymentStatusEverywhere({ ...resolved, targetIds: uniqueCleanStrings([...confirmed.ownerIds, ...resolved.targetIds]) }, "paid", {
+    source,
+    gatewayResult: confirmed.rawResult || "paid",
+    paymentId: confirmed.paymentId,
+    trackId: confirmed.trackId,
+    paymentTrackId: confirmed.trackId,
+    gatewayOrderId: confirmed.merchantRef,
+    gatewayAmount: confirmed.amount ?? undefined,
+    identifiersAlreadyResolved: true,
+  });
+}
+
 async function verifyAndSyncUPaymentsInvoice(invoiceId: any, provided: any, apiKey: string) {
-  let identifiers = await collectPaymentContextForTarget(invoiceId, provided);
+  // What this server knows about the invoice says which payments are its own. Ids sent with the
+  // request only add places to look.
+  let identifiers = await collectPaymentContextForTarget(invoiceId);
   const candidates = buildUPaymentsLookupCandidates(identifiers, provided);
+  const ownGatewayIds = new Set([...identifiers.paymentIds, ...identifiers.gatewayOrderIds]);
+  const ownTargetIds = uniqueCleanStrings([invoiceId, ...identifiers.targetIds].map(normalizeBusinessId)).filter(Boolean);
   const attempts: any[] = [];
   let firstFailed: any = null;
 
@@ -1577,6 +1708,12 @@ async function verifyAndSyncUPaymentsInvoice(invoiceId: any, provided: any, apiK
       if (!attempt.ok || !attempt.data || typeof attempt.data === "string") continue;
 
       const meta = extractUPaymentsStatusMeta(attempt.data, String(invoiceId || ""));
+      const owner = businessIdFromReference(merchantReferenceOf(meta.tx));
+      const belongsHere = owner ? ownTargetIds.some((id) => sameId(id, owner)) : ownGatewayIds.has(candidateId);
+      if (!belongsHere) {
+        attempts.push({ candidateId, skipped: owner ? "another-invoice" : "names-no-invoice" });
+        continue;
+      }
       identifiers = await resolvePaymentSessionTargets(mergePaymentIdentifiers(identifiers, meta.identifiers));
       const state = meta.state;
 
@@ -1590,6 +1727,7 @@ async function verifyAndSyncUPaymentsInvoice(invoiceId: any, provided: any, apiK
           paymentTrackId: meta.trackId || candidateId,
           gatewayOrderId: meta.gatewayOrderId || identifiers.gatewayOrderIds[0] || "",
           verificationEndpoint: attempt.endpoint,
+          gatewayAmount: gatewayAmountOf(meta.tx) ?? undefined,
           identifiersAlreadyResolved: true,
         });
         await rememberPaymentSession({
@@ -1744,7 +1882,13 @@ app.use((req, res, next) => {
     },
   }));
 
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({
+  extended: true,
+  // UPayments posts its webhooks as key=value text and signs those exact bytes.
+  verify: (req: any, _res, buf) => {
+    if (/^\/api\/(webhook\/upayments|payment-webhook)/.test(String(req.originalUrl || req.url || ""))) req.rawBody = buf;
+  },
+}));
 
 const FULL_APPDATA_SHARD_KEYS = [
   "orders",
@@ -7303,7 +7447,10 @@ app.get("/api/admin-dashboard-data", async (req, res) => {
 
   // Webhook for payment gateway
   // It synchronizes payment results to the database even if the user doesn't return to the app.
-  const handlePaymentUpdate = async (params: any) => {
+  // "Paid" is written only for a payment UPayments confirms (its signature on the webhook, or
+  // its own answer about the payment). Without a clear answer nothing is refused or failed:
+  // the notice is kept and asked about again.
+  const handlePaymentUpdate = async (params: any, notice: { signed?: boolean } = {}): Promise<"paid" | "failed" | "awaiting" | undefined> => {
     if (!db) return;
     console.log("handlePaymentUpdate called with:", JSON.stringify(params));
 
@@ -7422,7 +7569,21 @@ app.get("/api/admin-dashboard-data", async (req, res) => {
       return;
     }
 
-    if (isPaid || isFailed) {
+    if (isPaid && !notice.signed) {
+      const gatewayIds = await gatewayIdsForPaidClaim(gatewayPayload, identifiers.targetIds);
+      const confirmed = getUPaymentsApiKey()
+        ? await confirmPaidClaim(gatewayIds)
+        : { state: "unknown" as const, reason: "no-gateway-key" };
+      if (confirmed.state !== "paid") {
+        await keepPaidClaimForRecheck(identifiers.targetIds, gatewayIds, confirmed.reason);
+        return "awaiting";
+      }
+      const syncResult = await settleConfirmedPayment(confirmed, "payment-webhook");
+      identifiers = syncResult.identifiers;
+      orderId = confirmed.ownerIds[0];
+      paymentId = confirmed.paymentId;
+      console.log("[PAYMENT_SYNC] status sync result:", JSON.stringify(syncResult));
+    } else if (isPaid || isFailed) {
       const syncResult = await syncPaymentStatusEverywhere(identifiers, isPaid ? "paid" : "failed", {
         source: "payment-webhook",
         gatewayResult: rawResult || classifiedState,
@@ -7552,12 +7713,13 @@ app.get("/api/admin-dashboard-data", async (req, res) => {
     } catch (e) {
         console.error("Webhook processing error:", e);
     }
+    return isPaid ? "paid" : "failed";
   };
 
   // A stuck Firestore call must not hold a paid webhook until Cloud Run kills it.
   // Nothing is saved in that case, so report it instead of answering OK.
-  const respondToPaymentWebhook = async (res: any, params: any) => {
-    const outcome = await runWithDeadlineAndRetry(() => handlePaymentUpdate(params), {
+  const respondToPaymentWebhook = async (res: any, params: any, notice: { signed?: boolean } = {}) => {
+    const outcome = await runWithDeadlineAndRetry(() => handlePaymentUpdate(params, notice), {
       onAttemptFailed: (attempt, error) =>
         console.warn(`[PAYMENT_WEBHOOK] attempt ${attempt} failed: ${error}`),
     });
@@ -7575,12 +7737,12 @@ app.get("/api/admin-dashboard-data", async (req, res) => {
   app.post("/api/webhook/upayments", upaymentsWebhookGate(), async (req, res) => {
     console.log("UPayments Webhook Received (POST):", JSON.stringify(req.body));
     const mergedParams = { ...req.body, ...req.params, ...req.query };
-    await respondToPaymentWebhook(res, mergedParams);
+    await respondToPaymentWebhook(res, mergedParams, { signed: (req as any).upaymentsSigned === true });
   });
   app.post("/api/payment-webhook/:orderId", upaymentsWebhookGate(), async (req, res) => {
     console.log("UPayments Webhook Received (POST):", JSON.stringify(req.body));
     const mergedParams = { ...req.body, ...req.params, ...req.query };
-    await respondToPaymentWebhook(res, mergedParams);
+    await respondToPaymentWebhook(res, mergedParams, { signed: (req as any).upaymentsSigned === true });
   });
 
   app.get("/api/webhook/upayments", async (req, res) => {
@@ -10570,11 +10732,18 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
         track_id: trackId || q.track_id,
       };
 
+      if (status === "paid") {
+        const outcome = await handlePaymentUpdate(returnPayload);
+        return res.redirect(
+          `/?payment=${outcome === "paid" ? "paid" : "pending"}&invoice=${encodeURIComponent(invoiceNo)}&result=${encodeURIComponent(result)}`
+        );
+      }
+
       await syncPaymentStatusEverywhere({
         targetIds: uniqueCleanStrings([invoiceNo, invoiceId].map(normalizeBusinessId)).filter(Boolean),
         paymentIds: uniqueCleanStrings([paymentId, tranId, trackId].map(normalizePaymentIdentifier)).filter((value) => value && !isBusinessIdLike(value)),
         gatewayOrderIds: uniqueCleanStrings([invoiceNo, invoiceId].map(normalizePaymentIdentifier)).filter(Boolean),
-      }, status === "paid" ? "paid" : "failed", {
+      }, "failed", {
         source: "payment-return-fast",
         gatewayResult: result || status,
         paymentId: normalizePaymentIdentifier(paymentId || tranId || trackId || ""),
@@ -10621,11 +10790,15 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
           orderId: invoiceNo,
           requested_order_id: invoiceNo,
         };
+        if (status === "paid") {
+          const outcome = await handlePaymentUpdate(returnPayload);
+          return res.redirect(`/?payment=${outcome === "paid" ? "paid" : "pending"}&invoice=${encodeURIComponent(invoiceNo)}&result=${encodeURIComponent(result)}`);
+        }
         await syncPaymentStatusEverywhere({
           targetIds: uniqueCleanStrings([invoiceNo].map(normalizeBusinessId)).filter(Boolean),
           paymentIds: uniqueCleanStrings([q.payment_id, q.paymentId, q.track_id, q.trackId, q.tran_id].map(normalizePaymentIdentifier)).filter((value) => value && !isBusinessIdLike(value)),
           gatewayOrderIds: uniqueCleanStrings([invoiceNo, q.requested_order_id, q.order_id].map(normalizePaymentIdentifier)).filter(Boolean),
-        }, status === "paid" ? "paid" : "failed", {
+        }, "failed", {
           source: "payment-return-fast",
           gatewayResult: result || status,
           paymentId: normalizePaymentIdentifier(q.payment_id || q.paymentId || q.track_id || q.trackId || q.tran_id || ""),
@@ -11859,6 +12032,7 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
     alertsTickLastSource = userAgent.includes("Google-Cloud-Scheduler") ? "cloud-scheduler" : userAgent.startsWith("curl/") ? "curl" : "other";
     try {
       waMaybeSendDailySummary().catch(() => {});
+      await recheckPaidClaims();
       const { meta } = await alertsReconcile({ dryRun: false });
       return res.json({ ok: true, ran: true, sent: Number(meta?.sent || 0) });
     } catch (error: any) {
@@ -11907,6 +12081,9 @@ app.get("/api/push/alerts-debug", alertsRequireSecret, async (_req, res) => {
     }
     if (!firebaseInitialized || !db) return res.status(503).json({ ok: false });
     try {
+      // First, so a payment confirmed just now is announced as paid and not as still waiting.
+      await recheckPaidClaim(timer.id).catch((error: any) =>
+        console.warn("[PAYMENT_SYNC] waiting payment not rechecked:", timer.id, error?.message || error));
       const outcome = await alertsCheckDocument(timer.kind, timer.id);
       if (outcome.status !== "missing") return res.json({ ok: true, ...outcome });
       const { meta } = await alertsReconcile({ dryRun: false });
