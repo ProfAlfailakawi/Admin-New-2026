@@ -7,8 +7,8 @@
   "url": "https://admin.alturathkw.shop",
   "allowNavigation": [
     "alturath-admin-0200723670.web.app",
-    "*.firebaseapp.com",
-    "*.googleapis.com"
+    "gen-lang-client-0200723670.firebaseapp.com",
+    "alturath-admin-0200723670.firebaseapp.com"
   ],
   "icon": "public/ios-icon-512-v8.png",
   "background": "#0F172A",
