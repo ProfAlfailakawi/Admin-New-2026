@@ -161,7 +161,7 @@ export function ExecutivePulseHero(props: Props) {
 
       <div className="ph-grid">
         <div className="ph-card ph-glass ph-hero">
-          <div className="ph-lab">هامش الربح · {periodLabel}</div>
+          <div className="ph-lab">هامش الربح بعد المصاريف · {periodLabel}</div>
           <div className="ph-gauge">
             <Gauge value={margin} />
             <div className="ph-gv">
