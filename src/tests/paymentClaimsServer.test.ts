@@ -69,7 +69,7 @@ const gateway = { payments: new Map<string, Tx>(), mode: 'ok' as 'ok' | 'down' |
 
 vi.stubGlobal('fetch', vi.fn(async (input: any) => {
   const url = String(input);
-  if (!url.includes('upayments.com')) throw new Error('no network in tests');
+  if (!/(^|\.)upayments\.com$/.test(new URL(url).hostname)) throw new Error('no network in tests');
   gateway.calls.push(url);
   if (gateway.mode === 'down') throw new Error('timeout');
   const json = (status: number, body: any) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
