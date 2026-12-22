@@ -106,6 +106,11 @@
 /* ---- accents that stay bright on purpose ------------------------------------ */
 /* the selected period on the dark pulse hero keeps its cream pill */
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .ph-seg button.on { background: #f3ead2 !important; color: #0d2418 !important; }
+/* the main buttons are near-black by day; on a dark card they rise one step and get an edge, so they read as buttons */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) button:is(.bg-slate-900, .bg-slate-950) {
+  background: var(--d-raised-3) !important; color: #fff !important; box-shadow: inset 0 0 0 1px var(--d-line-strong) !important;
+}
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) button:is(.bg-slate-900, .bg-slate-950):hover { background: color-mix(in srgb, var(--d-raised-3) 86%, #fff) !important; }
 /* demo notice */
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m):not(#_x) .demo-banner { background: #3a2c0c !important; color: #f6e7b0 !important; border-color: rgba(226, 194, 100, .35) !important; }
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m):not(#_x) .demo-banner :is(.demo-banner__text, .demo-banner__long, .demo-banner__short) { color: #f6e7b0 !important; }
