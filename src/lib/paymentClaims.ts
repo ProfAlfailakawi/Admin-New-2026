@@ -50,17 +50,17 @@ export function businessIdFromReference(value: unknown): string {
  */
 export function merchantReferenceOf(tx: any): string {
   if (!tx || typeof tx !== "object") return "";
-  for (const value of [
+  const merchantRefs = [
     tx.merchant_requested_order_id, tx.merchantRequestedOrderId, tx.requested_order_id,
     tx.requestedOrderId, tx.merchant_order_id, tx.merchantOrderId,
-  ]) {
-    if (text(value)) return text(value);
-  }
-  for (const value of [tx.reference?.id, tx.reference, tx.order?.reference, tx.order?.id, tx.order_id, tx.orderId]) {
-    const ref = text(value);
-    if (ref && (BUSINESS_ID.test(ref) || GATEWAY_SUFFIX.test(ref))) return ref;
-  }
-  return "";
+  ].map(text).filter(Boolean);
+  const sharedRefs = [tx.reference?.id, tx.reference, tx.order?.reference, tx.order?.id, tx.order_id, tx.orderId].map(text);
+  // The customer site's links carry a random "O-..." order id and put the invoice number in
+  // `reference`, so a field that names one of our invoices or orders comes first.
+  return [...merchantRefs, ...sharedRefs].find((ref) => BUSINESS_ID.test(ref))
+    || merchantRefs[0]
+    || sharedRefs.find((ref) => GATEWAY_SUFFIX.test(ref))
+    || "";
 }
 
 /** The amount the gateway collected, or null when it does not say. */

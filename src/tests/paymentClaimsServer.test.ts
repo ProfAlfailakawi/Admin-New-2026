@@ -176,6 +176,21 @@ describe('a real payment', () => {
     expect(invoice('INV-7004').paymentStatus).toBe('paid');
   });
 
+  it('is recorded for a link made by the customer site, whose order id is "O-..." and invoice is in reference', async () => {
+    seed('INV-7020', 'trk7020old');
+    gateway.payments.set('trk7020new', gatewayTx('trk7020new', 'INV-7020', { merchant_requested_order_id: 'O-0e0lfco7pu', reference: 'INV-7020' }));
+    const res = await call('POST', '/api/invoice/confirm', JSON.stringify({ invoiceId: 'INV-7020', trackId: 'trk7020new' }), { 'content-type': 'application/json' });
+    expect(JSON.stringify(res)).not.toContain('another-invoice');
+    expect(invoice('INV-7020').paymentStatus).toBe('paid');
+  });
+
+  it('is still refused for one invoice when the customer site\'s link names another', async () => {
+    seed('INV-7021', 'trk7021');
+    gateway.payments.set('trk7022', gatewayTx('trk7022', 'INV-7022', { merchant_requested_order_id: 'O-1abc', reference: 'INV-7022' }));
+    await call('POST', '/api/invoice/confirm', JSON.stringify({ invoiceId: 'INV-7021', trackId: 'trk7022' }), { 'content-type': 'application/json' });
+    expect(invoice('INV-7021').paymentStatus).not.toBe('paid');
+  });
+
   it('is recorded on the spot when the webhook carries a valid gateway signature, even with the gateway down', async () => {
     seed('INV-7005', 'trk7005a');
     gateway.mode = 'down';
