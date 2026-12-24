@@ -6,12 +6,11 @@ steps:
 
   - name: 'node:20'
     entrypoint: 'bash'
-    secretEnv: ['GEMINI_API_KEY']
     args:
       - '-c'
       - |
         # BUILD_SHA lets scripts/build-stamp.mjs put the commit in the build id (read by deploy-watchdog.yml)
-        BUILD_SHA="$COMMIT_SHA" GEMINI_API_KEY="$$GEMINI_API_KEY" npm run build
+        BUILD_SHA="$COMMIT_SHA" npm run build
 
   - name: 'node:20'
     entrypoint: 'bash'
@@ -48,7 +47,7 @@ steps:
       - '-c'
       - |
         set -euo pipefail
-        OLD_REVISION="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --format='value(status.traffic[2].revisionName)')"
+        OLD_REVISION="$$(gcloud run services describe service --project="$PROJECT_ID" --region=europe-west3 --flatten='status.traffic[]' --format='csv[no-heading](status.traffic.percent,status.traffic.revisionName)' | sed -n 's/^100,//p')"
         if [ -z "$$OLD_REVISION" ]; then
           echo 'Could not identify the 100% production revision to preserve for rollback.' >&2
           exit 1
@@ -234,11 +233,6 @@ steps:
         exit 0
 
 timeout: '1800s'
-
-availableSecrets:
-  secretManager:
-    - versionName: projects/gen-lang-client-0200723670/secrets/GEMINI_API_KEY/versions/latest
-      env: GEMINI_API_KEY
 
 options:
   logging: CLOUD_LOGGING_ONLY
