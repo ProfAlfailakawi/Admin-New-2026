@@ -7149,12 +7149,11 @@ app.get("/api/cloud-health", async (_req, res) => {
     const timeout = new Promise<never>((_, reject) => {
       setTimeout(() => reject(new Error("FIRESTORE_HEALTH_TIMEOUT")), 8_000);
     });
-    // Field-masked read: a real Firestore server round-trip that confirms the company
-    // document exists without downloading it. A plain .get() pulled the whole (large)
-    // company document every few seconds and timed out under load, which flashed the
-    // offline gate while the cloud was actually fine.
+    // A real Firestore server round-trip on a tiny document of the same company data. A field
+    // mask on the company document itself keeps the download small but is still billed for the
+    // whole document (measured 2026-12-24: about 110 read units each, every 5 s per open page).
     const [snap]: any = await Promise.race([
-      db.getAll(db.collection("appData").doc("shared_company_data"), { fieldMask: [] }),
+      db.getAll(db.collection("appData").doc("shared_company_data").collection("shards").doc("campaigns"), { fieldMask: [] }),
       timeout,
     ]);
 
