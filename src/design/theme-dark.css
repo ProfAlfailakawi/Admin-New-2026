@@ -79,6 +79,13 @@
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(input, textarea)::placeholder { color: var(--d-ink-4) !important; opacity: 1; }
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .text-primary,
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .text-secondary { color: var(--d-green) !important; }
+/* the see-through and hard-coded inks: their day colour stayed dark on the dark cards, so the words vanished */
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is(.text-primary\/30, .text-primary\/40) { color: color-mix(in srgb, var(--d-green) 82%, transparent) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is([class*="text-[#8c7b68]"], [class*="text-[#4a3f35]"]) { color: var(--d-ink-2) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [class*="text-[#b33a3a]"] { color: #f0a39d !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) :is([class*="text-[#2d7a54]"], [class*="text-[#1f6b4f]"]) { color: var(--d-green) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [class*="bg-[#fcedce]"] { background-color: var(--d-gold-soft) !important; color: var(--d-gold) !important; }
+:root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) [class*="bg-[#d5e0eb]"] { background-color: rgba(95, 197, 154, .14) !important; color: var(--d-green) !important; }
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .bg-primary\/5,
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .bg-primary\/10 { background-color: rgba(95, 197, 154, .1) !important; }
 :root[data-theme="dark"] body:not(#_d):not(#_t):not(#_m) .border-primary\/10,

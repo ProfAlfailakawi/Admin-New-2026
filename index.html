@@ -160,6 +160,10 @@
         box-shadow: 0 18px 55px rgba(245, 184, 74, 0.22);
         animation: pb-pop 0.78s ease-out 0.08s both;
       }
+      html[data-theme="dark"] #preboot-splash .pb-logo {
+        border-color: hsl(34 42% 45% / 0.113);
+        background: linear-gradient(to bottom right, hsl(43 30% 13.9%), hsl(43 30% 14.9%) 45%, #cfb36e);
+      }
       #preboot-splash .pb-logo::after {
         content: "";
         position: absolute;
@@ -168,7 +172,7 @@
         border: 1px solid rgba(212, 175, 55, 0.34);
         animation: pb-ring 1.8s ease-in-out infinite;
       }
-      #preboot-splash .pb-logo img {
+      #preboot-splash .pb-logo svg {
         position: relative;
         z-index: 1;
         height: 80px;
@@ -261,7 +265,7 @@
         #preboot-splash .pb-card { padding: 20px 24px; border-radius: 1.8rem; }
         #preboot-splash .pb-logo { height: 76px; width: 76px; margin-bottom: 16px; border-radius: 1.4rem; }
         #preboot-splash .pb-logo::after { inset: -10px; border-radius: 1.9rem; }
-        #preboot-splash .pb-logo img { height: 52px; width: 52px; }
+        #preboot-splash .pb-logo svg { height: 52px; width: 52px; }
         #preboot-splash .pb-title { margin-top: 10px; font-size: 24px; }
         #preboot-splash .pb-rail { margin-top: 16px; }
       }
@@ -385,7 +389,7 @@
         <div class="pb-card">
           <div class="pb-top"></div>
           <div class="pb-logo">
-            <img src="/logo.png" alt="" width="80" height="80" />
+            <svg viewBox="0 0 789 973" width="80" height="80"><path d="M189 11.5L389.5 165L389 200L189 345Z" fill="#d60e2a"/><path d="M588 11.5L388.5 165L389 200L588 345Z" fill="#d60e2a"/><path d="M189 958.5L394 806L389 770L189 630Z" fill="#d60e2a"/><path d="M588 958.5L394 806L389 770L588 630Z" fill="#d60e2a"/><path d="M24 213L189 335L189 400L24 480Z" fill="#d60e2a"/><path d="M753 213L588 335L588 400L753 480Z" fill="#d60e2a"/><path d="M24 763L189 642L189 580L24 492Z" fill="#d60e2a"/><path d="M753 763L588 642L588 580L753 492Z" fill="#d60e2a"/><path d="M4 486L389 164.5L774 486L394 807Z" fill="#244f2b"/><path d="M195.500 486L389 319L583 486L391 651Z" fill="#f8ce5b"/></svg>
           </div>
           <div class="pb-copy">
           <div class="pb-badge">
@@ -398,6 +402,7 @@
         </div>
       </div>
     </div>
+    <!-- /splash -->
     <script src="/orbit-sensor.js" async></script>
   </body>
 </html>

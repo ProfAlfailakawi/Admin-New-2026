@@ -1,6 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+// @ts-ignore -- إضافة بلا أنواع: الافتتاحية تُرسم قبل ملفات التنسيق
+import { splashFirst } from './scripts/splash-first.mjs';
 // @ts-ignore -- إضافة بلا أنواع: تحقن بصمة البناء وتطبعها في dist/build-id.json وعامل الخدمة
 import { buildStamp } from './scripts/build-stamp.mjs';
 
@@ -10,6 +12,7 @@ export default defineConfig({
     react(), 
     tailwindcss(),
     buildStamp({ serviceWorkers: ['service-worker.js'] }),
+    splashFirst(),
   ],
   define: {
     // Gemini API keys must stay server-side. Do not inject GEMINI_API_KEY into the frontend bundle.

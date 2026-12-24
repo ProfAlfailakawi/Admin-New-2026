@@ -495,7 +495,7 @@ const DeviceCompass: React.FC<DeviceCompassProps> = ({
          <div className="push-compass-tip absolute inset-x-6 top-[70px] bottom-[70px] mx-auto w-[210px] h-[145px] z-30 rounded-2xl p-3 flex flex-col justify-between text-right pointer-events-none">
            <div>
              <div className="flex items-center justify-between border-b border-slate-100 pb-1.5 mb-1.5 min-w-0">
-               <span className="text-[8px] rounded-lg bg-slate-100 px-1.5 py-0.5 text-slate-600 font-black shrink-0">
+               <span className="text-[10px] rounded-lg bg-slate-100 px-1.5 py-0.5 text-slate-600 font-black shrink-0">
                  {hoveredCard.identity.role === 'partner' ? 'شريك' : hoveredCard.identity.role === 'admin' ? 'مدير' : 'موظف'}
                </span>
                <strong className="text-[11px] font-black text-slate-900 truncate mr-2">
