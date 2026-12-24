@@ -5327,8 +5327,8 @@ const SubNavItem: React.FC<{ label: string; icon: React.ReactNode; active?: bool
     onTouchStart={() => preloadPage && preloadAdminPage(preloadPage)}
     onClick={onClick}
     className={cn(
-      "w-full flex items-center gap-3 text-right p-3.5 text-[12px] font-bold rounded-2xl transition-all active:scale-95 mb-0.5",
-      active ? "text-amber-300 shadow-xl shadow-amber-500/5 bg-white/7 border border-white/10 ring-1 ring-white/10" : "text-white/45 hover:text-white/90 hover:bg-white/5"
+      "w-full flex items-center gap-3 text-right p-3.5 text-[12px] font-bold rounded-2xl transition-all active:scale-95 mb-0.5 border",
+      active ? "text-amber-300 shadow-xl shadow-amber-500/5 bg-white/7 border-white/10 ring-1 ring-white/10" : "border-transparent text-white/45 hover:text-white/90 hover:bg-white/5"
     )}
   >
     <span className={cn("w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-all", active ? "bg-amber-400/15 text-amber-300" : "bg-white/5 text-white/50")}>{icon}</span>
