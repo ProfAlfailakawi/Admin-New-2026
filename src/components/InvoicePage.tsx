@@ -1374,7 +1374,7 @@ Alturath.kw`;
                     <span className="px-2 py-0.5 rounded-lg bg-slate-50 text-slate-400 text-[11px] font-bold border border-slate-100 uppercase tracking-wider">
                       {normalizeCategoryName((p as any).category)}
                     </span>
-                    <span className="px-2 py-0.5 rounded-lg bg-primary/5 text-primary/40 text-[8px] font-extralight border border-primary/10 tracking-tighter">
+                    <span className="px-2 py-0.5 rounded-lg bg-primary/5 text-primary text-[11px] font-bold border border-primary/10">
                       {supplierName}
                     </span>
                   </div>
@@ -1933,22 +1933,22 @@ Alturath.kw`;
                                           {a.name}
                                         </span>
                                         {a.isHiddenPrice ? null : (
-                                          <span className="text-[8px] text-slate-400">
+                                          <span className="text-[10px] text-slate-500">
                                             {Number(a.price || 0).toFixed(3)} د.ك
                                           </span>
                                         )}
                                         {Number(a.freeQuantity || 0) > 0 && (
-                                          <span className="text-[8px] text-emerald-600 font-bold">
+                                          <span className="text-[10px] text-emerald-700 font-bold">
                                             أول {a.freeQuantity} مجاناً
                                           </span>
                                         )}
                                         {(a.isRequired || Number(a.minQuantity || 0) > 0 || a.quantityRule?.mode === "required") && (
-                                          <span className="text-[8px] text-indigo-500 font-bold">
+                                          <span className="text-[10px] text-indigo-600 font-bold">
                                             إلزامي
                                           </span>
                                         )}
                                         {!limits.available && (
-                                          <span className="text-[8px] text-rose-600 font-bold">
+                                          <span className="text-[10px] text-rose-600 font-bold">
                                             متاحة من كمية {limits.minProductQty}+
                                           </span>
                                         )}

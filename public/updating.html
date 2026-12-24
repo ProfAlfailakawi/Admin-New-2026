@@ -159,12 +159,18 @@ button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8
 button:hover{background:color-mix(in srgb,var(--accent) 86%,#000)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
+/* على الهاتف يكفي هيكلُ البطاقات فوق الإشعار، فتبقى الصفحةُ شاشةً واحدة. */
+@media (max-width:759px){.ghost.chart,.ghost.rows{display:none}}
+@media (max-width:759px) and (max-height:720px){.crumb,.stat:nth-of-type(n+3){display:none}}
 @media (min-width:760px){
   .desk{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding-top:22px}
   .notice{grid-column:span 2;padding:22px 22px 18px}
   .chart{grid-column:span 2;min-height:100%}
   h1{font-size:21px}
 }
+
+/* نافذةٌ قصيرة: الإشعارُ والرسمُ يكفيان دون صفوف الجدول. */
+@media (min-width:760px) and (max-height:760px){.ghost.rows{display:none}}
 
 @keyframes sweep{to{transform:translateX(-100%)}}
 @keyframes ping{0%{transform:scale(.6);opacity:.55}80%,100%{transform:scale(1.7);opacity:0}}
@@ -217,7 +223,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
     </div>
     <p class="lead" id="lead">نثبّت إصداراً جديداً من النظام. البيانات محفوظة ولا يلزم أي إجراء، وستُفتح الصفحة المطلوبة تلقائياً فور اكتمال التحديث.</p>
     <dl class="facts">
-      <div><dt>الحالة</dt><dd>تحديث قيد التنفيذ</dd></div>
+      <div><dt>الحالة</dt><dd id="state">تحديث قيد التنفيذ</dd></div>
       <div><dt>البيانات</dt><dd>محفوظة</dd></div>
     </dl>
     <div class="foot">
@@ -285,6 +291,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   function set(node, text) { if (node.textContent !== text) node.textContent = text; }
 
   function describe() {
+    var state = document.getElementById("state");
+    if (state) set(state, navigator.onLine === false ? "بانتظار الاتصال" : "تحديث قيد التنفيذ");
     if (navigator.onLine === false) {
       set(pill, "الجهاز غير متصل");
       set(title, "هذا الجهاز غير متصل بالشبكة");

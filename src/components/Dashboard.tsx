@@ -5169,7 +5169,7 @@ const [isPending, startTransition] = useTransition();
                                 size={24}
                               />
                             </button>
-                            <span className="bg-[#fcedce] text-[#b38026] text-[10px] font-bold px-3 py-1 rounded-full">
+                            <span className="bg-[#fcedce] text-[#7a520f] text-[10px] font-bold px-3 py-1 rounded-full">
                               نبض الكويت <Activity size={14} className="inline-block align-[-2px]" aria-hidden="true" />
                             </span>
                           </div>

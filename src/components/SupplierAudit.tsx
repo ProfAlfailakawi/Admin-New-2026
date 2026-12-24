@@ -359,7 +359,7 @@ const SupplierAudit: React.FC<SupplierAuditProps> = ({ data, setData, initialSup
 
  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 text-right">
  <div className="bg-emerald-600 p-3 md:p-4 rounded-[20px] md:rounded-3xl text-white shadow-xl shadow-emerald-600/20">
- <div className="text-[11px] font-bold uppercase opacity-60 mb-2">إجمالي المحول</div>
+ <div className="text-[11px] font-bold uppercase opacity-90 mb-2">إجمالي المحول</div>
  <div className="text-2xl md:text-3xl font-bold">{Number(totalTransferred || 0).toFixed(3)} <span className="text-xs">د.ك</span></div>
  <div className="flex items-center gap-2 text-[11px] font-bold mt-3 opacity-80">
  <CheckCircle2 size={12} />
@@ -377,7 +377,7 @@ const SupplierAudit: React.FC<SupplierAuditProps> = ({ data, setData, initialSup
  <div className="text-[11px] font-bold mt-3 text-blue-400">للموردين الذين يوصلون أو شركات التوصيل فقط</div>
  </div>
  <div className="bg-white border border-slate-200 text-slate-900 p-3 md:p-4 rounded-[20px] md:rounded-3xl shadow-sm relative">
- <div className="text-[11px] font-bold uppercase opacity-40 mb-2">إجمالي المستحق</div>
+ <div className="text-[11px] font-bold uppercase opacity-80 mb-2">إجمالي المستحق</div>
  <div className="text-2xl md:text-3xl font-bold text-red-500">{Number(totalOutstanding || 0).toFixed(3)} <span className="text-xs">د.ك</span></div>
  <button 
  onClick={() => setShowWaitingList(prev => !prev)}
@@ -924,16 +924,16 @@ const SupplierAudit: React.FC<SupplierAuditProps> = ({ data, setData, initialSup
  <div className="relative z-10 space-y-4">
  <div className="flex justify-between items-center pb-4 border-b border-white/10">
  <span className="text-xs font-bold text-white/40 uppercase tracking-widest">إجمالي المبيعات</span>
- <span className="font-black text-lg">{liveInvoiceTotal.toFixed(3)} <span className="text-[11px] opacity-40">د.ك</span></span>
+ <span className="font-black text-lg">{liveInvoiceTotal.toFixed(3)} <span className="text-[11px] opacity-80">د.ك</span></span>
  </div>
  <div className="flex justify-between items-center pb-4 border-b border-white/10">
  <span className="text-xs font-bold text-white/40 uppercase tracking-widest">تكلفة التوريد النهائية</span>
- <span className="font-black text-lg text-emerald-400">{liveInvoiceCost.toFixed(3)} <span className="text-[11px] opacity-40">د.ك</span></span>
+ <span className="font-black text-lg text-emerald-400">{liveInvoiceCost.toFixed(3)} <span className="text-[11px] opacity-80">د.ك</span></span>
  </div>
  {invoiceDeliveryCost > 0 && (
  <div className="flex justify-between items-center pb-4 border-b border-white/10">
  <span className="text-xs font-bold text-white/40 uppercase tracking-widest">تكلفة التوصيل</span>
- <span className="font-black text-lg text-blue-300">{invoiceDeliveryCost.toFixed(3)} <span className="text-[11px] opacity-40">د.ك</span></span>
+ <span className="font-black text-lg text-blue-300">{invoiceDeliveryCost.toFixed(3)} <span className="text-[11px] opacity-80">د.ك</span></span>
  </div>
  )}
  <div className="flex justify-between items-center pt-2">

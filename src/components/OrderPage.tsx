@@ -1863,7 +1863,7 @@ Alturath.kw`;
                           ) -
                           ((order as any).discount || 0),
                       ).toFixed(3)}
-                      <span className="text-[11px] font-bold mr-1 opacity-40">
+                      <span className="text-[11px] font-bold mr-1 opacity-75">
                         د.ك
                       </span>
                     </div>
