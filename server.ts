@@ -11162,9 +11162,10 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
     }
   });
   app.get("/api/invoice/:id", async (req, res) => {
-    // Disabled server-side DB fetch due to missing Google Cloud IAM credentials (admin SDK Service Account).
-    // The frontend should fetch data from Firebase Client SDK, or the user needs to provide a private key JSON.
-    res.status(503).json({ error: "Service unavailable without service account credentials." });
+    // Not offered here: the dashboard reads invoices through the Firebase Client SDK. This is a permanent
+    // "no such route", not an outage. It used to answer 503, so opening /api/invoice/confirm in a browser
+    // (a GET; the real confirmation is a POST) showed up in monitoring as payment confirmations failing.
+    res.status(404).json({ error: "API Route Not Found", path: req.originalUrl });
   });
 
   // Specific 404 for API to prevent falling through to React
