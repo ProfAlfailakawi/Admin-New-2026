@@ -17,8 +17,8 @@ enum AdminScreen: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .invoices: return "سجل الفواتير"
-        case .orders: return "طلبات الموقع"
+        case .invoices: return "المبيعات"
+        case .orders: return "تجهيز الطلبات"
         }
     }
 

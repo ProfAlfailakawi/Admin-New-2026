@@ -8,7 +8,7 @@ import QuickLook
 
 enum RecordsMode {
     case invoices, orders
-    var title: String { self == .invoices ? "سجل الفواتير" : "طلبات الموقع" }
+    var title: String { self == .invoices ? "المبيعات" : "تجهيز الطلبات" }
     var search: String { self == .invoices ? "رقم الفاتورة أو العميل أو الهاتف" : "رقم الطلب أو العميل أو الهاتف" }
     var emptySymbol: String { self == .invoices ? "doc.text" : "bag" }
     var emptyTitle: String { self == .invoices ? "ماكو فواتير!" : "ماكو طلبات" }
