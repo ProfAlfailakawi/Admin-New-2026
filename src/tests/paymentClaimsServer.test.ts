@@ -274,6 +274,12 @@ it('still records a declined payment as failed', async () => {
   expect(invoice('INV-7031').paymentStatus).toBe('failed');
 });
 
+it('answers a plain page visit to the confirmation address as "no such route", not as an outage', async () => {
+  const res = await call('GET', '/api/invoice/confirm');
+  expect(res.status).toBe(404);
+  expect(gateway.calls).toHaveLength(0);
+});
+
 // Last: a rate limit pauses lookups for the whole process.
 it('keeps a real payment waiting, never failed, when the gateway limits the rate', async () => {
   seed('INV-7041', 'trk7041a');
