@@ -18,9 +18,9 @@ enum AdminScreenOption: String, AppEnum {
     static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "شاشة")
     static let caseDisplayRepresentations: [AdminScreenOption: DisplayRepresentation] = [
         .dashboard: DisplayRepresentation(title: "الرئيسية", image: .init(systemName: "house")),
-        .invoices: DisplayRepresentation(title: "سجل الفواتير", image: .init(systemName: "doc.text")),
+        .invoices: DisplayRepresentation(title: "المبيعات", image: .init(systemName: "doc.text")),
         .newInvoice: DisplayRepresentation(title: "فاتورة جديدة", image: .init(systemName: "doc.badge.plus")),
-        .orders: DisplayRepresentation(title: "طلبات الموقع", image: .init(systemName: "bag")),
+        .orders: DisplayRepresentation(title: "تجهيز الطلبات", image: .init(systemName: "bag")),
         .whatsapp: DisplayRepresentation(title: "دعم واتساب", image: .init(systemName: "bubble.left.and.bubble.right")),
         .customers: DisplayRepresentation(title: "العملاء", image: .init(systemName: "person.2")),
     ]
@@ -130,7 +130,7 @@ struct OpenAdminScreenIntent: AppIntent {
 @available(iOS 16.0, *)
 struct OpenAdminRecordIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح فاتورة أو طلباً"
-    static let description = IntentDescription("يفتح سجل الفواتير أو طلبات الموقع على هذا الرقم. التعديل والدفع يبقيان في التطبيق.")
+    static let description = IntentDescription("يفتح المبيعات أو تجهيز الطلبات على هذا الرقم. التعديل والدفع يبقيان في التطبيق.")
     @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = true
     @available(iOS 26.0, *)
@@ -153,7 +153,7 @@ struct OpenAdminRecordIntent: AppIntent {
 @available(iOS 16.0, *)
 struct FindAdminInvoiceIntent: AppIntent {
     static let title: LocalizedStringResource = "ابحث عن فاتورة بالرقم"
-    static let description = IntentDescription("يفتح سجل الفواتير والبحث فيه على هذا الرقم.")
+    static let description = IntentDescription("يفتح المبيعات والبحث فيه على هذا الرقم.")
     @available(iOS, introduced: 16.0, deprecated: 26.0, message: "supportedModes")
     static let openAppWhenRun = true
     @available(iOS 26.0, *)
@@ -243,7 +243,7 @@ struct AdminShortcuts: AppShortcutsProvider {
         ], shortTitle: "ما ينتظر", systemImageName: "tray.full")
         AppShortcut(intent: OpenAdminScreenIntent(screen: .orders), phrases: [
             "Open site orders in \(.applicationName)",
-        ], shortTitle: "طلبات الموقع", systemImageName: "bag")
+        ], shortTitle: "تجهيز الطلبات", systemImageName: "bag")
         AppShortcut(intent: OpenAdminScreenIntent(screen: .newInvoice), phrases: [
             "New invoice in \(.applicationName)",
         ], shortTitle: "فاتورة جديدة", systemImageName: "doc.badge.plus")

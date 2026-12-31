@@ -740,9 +740,9 @@ enum AdminOutside {
         var title: String {
             switch self {
             case .dashboard: return "الرئيسية"
-            case .invoices: return "سجل الفواتير"
+            case .invoices: return "المبيعات"
             case .newInvoice: return "فاتورة جديدة"
-            case .orders: return "طلبات الموقع"
+            case .orders: return "تجهيز الطلبات"
             case .whatsapp: return "دعم واتساب"
             case .customers: return "العملاء"
             }
