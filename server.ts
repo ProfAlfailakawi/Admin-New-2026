@@ -1009,6 +1009,10 @@ async function updateFirestorePaymentDoc(ref: any, state: PaymentSyncState, meta
   if (state === "failed" && paymentItemAlreadyPaid(current)) {
     return { updated: false, skipped: "already_paid" };
   }
+  // A payment is recorded once: the same confirmation arriving again must not move its paid date.
+  if (state === "paid" && (current.paymentStatus === "paid" || current.paid === true) && current.paidAt) {
+    return { updated: false, skipped: "already_paid" };
+  }
   await ref.set(firestorePaymentPatch(state, meta), { merge: true });
   return { updated: true };
 }
@@ -11655,6 +11659,24 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
     return ageMs >= -2 * 60 * 1000 && ageMs <= ALERTS_PAID_RECENT_MINUTES * 60 * 1000;
   }
 
+  // On 2026-12-27 a crawler reopened 40 old payment links and the order site re-stamped their paid
+  // dates, so 33 old payments were announced as new. The date alone is not enough for an old invoice:
+  // Firestore (point-in-time recovery) says whether it was already paid a minute before that date.
+  // Read only for a late payment that is about to alert; if the past cannot be read, the alert goes out.
+  async function alertsWasPaidBefore(invoiceId: string, inv: any) {
+    const paidAt = alertsDateValue(inv?.paidAt) || alertsDateValue(inv?.paymentUpdatedAt);
+    if (!paidAt) return false;
+    try {
+      const readTime = admin.firestore.Timestamp.fromMillis(paidAt.getTime() - 60_000);
+      const before: any = await db.runTransaction((tx: any) => tx.get(db.collection("invoices").doc(invoiceId)), { readOnly: true, readTime });
+      const was = before?.exists ? before.data() || {} : null;
+      return Boolean(was) && (was.paymentStatus === "paid" || was.paid === true);
+    } catch (error: any) {
+      console.warn("[ALERTS] Could not read an invoice's past state; announcing its payment:", invoiceId, error?.message || error);
+      return false;
+    }
+  }
+
   let __alertsReconcileInMemoryLock = false;
   let __alertsReconcileLockedAt = 0;
   let __alertsReconcileLockOwner = 0;
@@ -11820,6 +11842,10 @@ async function sendSmartAlertPushNotification(input: Parameters<typeof sendSmart
         alertType: "invoice_payment_failed",
         url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}`
       }, dryRun, counters);
+      return;
+    }
+    if (alertsIsPaid(st) && !alertsInWindow(inv, now) && await alertsWasPaidBefore(invoiceId, inv)) {
+      results.push({ eventId: `safe-worker-invoice-paid-${invoiceId}${era}`, skipped: true, reason: "paid-before" });
       return;
     }
     if (alertsIsPaid(st)) { await alertsSendOnce(results, `safe-worker-invoice-paid-${invoiceId}${era}`, { title: "✅ تم دفع فاتورة", body: `تم دفع الفاتورة ${invoiceId}${alertsAmountText(inv)}`, alertType: "invoice_paid", url: `https://admin.alturathkw.shop/?invoice=${encodeURIComponent(invoiceId)}` }, dryRun, counters); return; }

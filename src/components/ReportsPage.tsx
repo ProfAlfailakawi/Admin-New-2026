@@ -31,6 +31,7 @@ import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/f
 import React, { useState, useEffect, useMemo } from "react";
 import { DateField } from './ui/DateField';
 import {
+  ArrowRight,
   FileText,
   Search,
   RefreshCw,
@@ -88,10 +89,13 @@ import {
 } from "../lib/invoice-calculations";
 import OrderPage from "./OrderPage";
 import { arLabel } from '../lib/arabicLabels';
-import { DnaEmpty, DnaCountUp } from "./dna/DnaKit";
+import { DnaEmpty, DnaCountUp, DnaSpark } from "./dna/DnaKit";
 import { useRowWindow } from "../lib/useRowWindow";
 import { DuoBookPane, DuoStandBoard, useDuoPosture, useKeepPlace, type StandDelivery } from "./InvoiceDuo";
 import { ReportsInsights } from "./ReportsInsights";
+import { NATIVE_ORDER_LINK_KEY } from "../native/nativeData";
+import { isCountedSale, saleDayKey, saleDayLabel, saleNumber, saleOrderId, saleSource, saleStatus, type SaleFilter } from "../lib/sales";
+import "./sales.css";
 import { openWhatsApp, printHtmlDocument } from "../lib/nativeExternal";
 
 const getInvoiceAddress = (inv: any, customerObj?: any): string => {
@@ -293,9 +297,9 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
       return map;
     }, [data?.products]);
 
-    const [activeTab, setActiveTab] = useState<
-      "invoices" | "tax" | "pnl" | "orders"
-    >(defaultTab as any);
+    // «تجهيز الطلبات» opens over the list, from a website order or from the website filter.
+    const [preparing, setPreparing] = useState(defaultTab === "orders");
+    const [source, setSource] = useState<SaleFilter>("all");
     const [search, setSearch] = useState("");
 
     const today = new Date();
@@ -335,7 +339,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
 
       if (!targetId) return;
 
-      setActiveTab("invoices");
+      setPreparing(false);
       setSearch(String(targetId));
 
       try {
@@ -370,7 +374,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
 
       const finalSearch = String(targetId || deepLinkData?.search || "");
 
-      setActiveTab("invoices");
+      setPreparing(false);
       setSearch(finalSearch);
 
       try {
@@ -390,7 +394,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
 
       const searchValue = String(deepLinkData.search || "");
 
-      setActiveTab("invoices");
+      setPreparing(false);
       setSearch(searchValue);
 
       if (typeof onClearDeepLink === "function") {
@@ -458,14 +462,16 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
       if (!pendingDeepLinkedInvoiceId) return;
       const invoice = activeInvoices.find((item) => String(item.id) === pendingDeepLinkedInvoiceId);
       if (!invoice) return;
-      setActiveTab("invoices");
+      setPreparing(false);
+      setSource("all");
+      setTimeFilter("all");
       setSearch(pendingDeepLinkedInvoiceId);
       setExpandedInvoiceId(String(invoice.id));
       setPendingDeepLinkedInvoiceId(null);
     }, [activeInvoices, pendingDeepLinkedInvoiceId]);
 
     const minute = Math.floor(Date.now() / 60000);
-    const filteredInvoices = useMemo(() => activeInvoices
+    const matchedInvoices = useMemo(() => activeInvoices
       .filter((inv) => {
         const customer = customersMap.get(String(inv.customerId));
         const noteValue =
@@ -529,10 +535,15 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
         if (dateB !== dateA) return dateB - dateA;
         return String(b.id || "").localeCompare(String(a.id || ""), "en", { numeric: true });
       }), [activeInvoices, customersMap, productsMap, search, timeFilter, startDate, endDate, minute]);
+    const siteCount = useMemo(() => matchedInvoices.filter((inv) => saleSource(inv) === "site").length, [matchedInvoices]);
+    const filteredInvoices = useMemo(
+      () => (source === "all" ? matchedInvoices : matchedInvoices.filter((inv) => saleSource(inv) === source)),
+      [matchedInvoices, source],
+    );
 
     // Hundreds of rows at once held the screen for tens of seconds: draw a page, then the next as it is
     // reached. Counts, totals and charts above still read the whole filtered list.
-    const rowWindow = useRowWindow(filteredInvoices.length, `${search}|${timeFilter}|${startDate}|${endDate}`);
+    const rowWindow = useRowWindow(filteredInvoices.length, `${source}|${search}|${timeFilter}|${startDate}|${endDate}`);
 
     // Each invoice reports the payment actually matched against it by the central
     // settlement engine, instead of subtracting the supplier's lifetime payments from
@@ -699,7 +710,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
       if (id.startsWith("ORD-")) {
         import("sonner").then((m) =>
           m.toast.error(
-            "طلبات التطبيق ما تنحذف من سجل الفواتير. عدلها من قسم الطلبات.",
+            "طلبات الموقع ما تنحذف من هنا. عدّلها من «تجهيز الطلب».",
           ),
         );
         return;
@@ -789,7 +800,7 @@ const ReportsPage: React.FC<ReportsPageProps> = React.memo(
       if (invoice.id.startsWith("ORD-")) {
         import("sonner").then((m) =>
           m.toast.error(
-            "ما يصير نعدل طلبات التطبيق من سجل الفواتير. عدلها من قسم الطلبات.",
+            "طلبات الموقع ما تتعدل من هنا. عدّلها من «تجهيز الطلب».",
           ),
         );
         return;
@@ -1159,376 +1170,151 @@ Alturath.kw`;
       return `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodeURIComponent(sanitizeWhatsAppText(finalMessage))}`;
     };
 
-    const renderRowActions = (inv: any) => (
-      <div className="flex items-center gap-2 justify-end">
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            const paymentLink =
-              inv.paymentLink ||
-              (inv as any).paymentUrl ||
-              (inv as any).payment_url ||
-              (inv as any).url ||
-              (inv as any).link ||
-              (inv as any).splitLink ||
-              (inv as any).split_link ||
-              (inv as any).split_url;
-            const isPaidNow =
-              isPaidStatus(inv.paymentStatus) ||
-              isPaidStatus((inv as any).status);
+    const saleTotal = (inv: any): string => {
+      try { return computeInvoiceTotal(inv, data.products || []).toFixed(3); }
+      catch { return Number(inv.totalAmount || inv.total || 0).toFixed(3); }
+    };
+    const customerNameOf = (inv: any) =>
+      customersMap.get(String(inv.customerId))?.name || inv.customerName || (inv.customerId ? `عميل #${String(inv.customerId).slice(-4)}` : "عميل عام (غير مسجل)");
+    const deliveryWhen = (inv: any): string => {
+      const { weekday, date } = getArabicWeekdayAndDate(inv.deliveryDate || inv.invoiceDateKey);
+      return [weekday, date, formatDeliveryTimeDisplay(inv.deliveryTime)].filter(Boolean).join(" · ");
+    };
 
-            if (
-              (!paymentLink ||
-                paymentLink.trim() === "") &&
-              !isPaidNow &&
-              !isCancelledStatus(
-                inv.status as string,
-              )
-            ) {
-              handleRegeneratePayment(inv);
-            } else {
-              const waLink = getWhatsAppLink(inv);
-              if (waLink && waLink !== "#") {
-                openWhatsApp(waLink, "noopener,noreferrer");
-              } else {
-                import("sonner").then((m) =>
-                  m.toast.error(
-                    "ما نقدر نفتح واتساب لأن رقم العميل مو موجود",
-                  ),
-                );
-              }
-            }
-          }}
-          className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-emerald-50 rounded-lg text-slate-500 hover:text-emerald-500 transition-colors"
-          title="إرسال الفاتورة عبر واتساب"
-        >
-          <MessageSquare size={16} />
-        </button>
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            handlePrint(inv);
-          }}
-          className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
-          title="طباعة"
-        >
-          <Printer size={16} />
-        </button>
-        {!isPartner && onEditInvoice && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleManageDelivery(inv);
-            }}
-            className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-blue-50 rounded-lg text-slate-500 hover:text-blue-600 transition-colors"
-            title="إدارة التوصيل والمستحقات"
-            aria-label="إدارة التوصيل والمستحقات"
-          >
-            <Truck size={16} />
-          </button>
-        )}
-        {!isPartner && (
-          <>
-            {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleEditInvoice(inv);
-                }}
-                className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-colors"
-                title="تعديل"
-              >
-                <Edit2 size={16} />
-              </button>
-            )}
-            {!isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD") && (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setInvoiceToDelete(inv.id);
-                }}
-                className="p-2 max-md:min-h-[44px] max-md:min-w-[44px] max-md:inline-flex max-md:items-center max-md:justify-center hover:bg-red-50 rounded-lg text-slate-300 hover:text-red-500 transition-colors"
-                title="حذف"
-              >
-                <Trash2 size={16} />
-              </button>
-            )}
-          </>
-        )}
-      </div>
-    );
+    // The website order's own page: supplier, delivery and turning it into an invoice.
+    const prepareOrder = (orderId?: string) => {
+      try {
+        if (orderId) sessionStorage.setItem(NATIVE_ORDER_LINK_KEY, JSON.stringify({ id: orderId, at: Date.now() }));
+      } catch {}
+      setPreparing(true);
+    };
 
-    const renderDetail = (inv: any) => (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-4 md:p-3 mt-4">
-        <div>
-          <h4 className="text-[11px] font-bold uppercase text-slate-500 mb-4 flex items-center gap-2">
-            <Package size={12} /> محتويات
-            الطلب (المنتجات)
-          </h4>
-          <div className="space-y-2">
-            {(Array.isArray(inv.items) ? inv.items : []).map(
-              (item, idx) => {
-                const product = (
-                  data?.products || []
-                ).find(
-                  (p) =>
-                    p.id === item.productId,
-                );
-                const price =
-                  computeInvoiceItemBasePrice(
-                    item,
-                    data?.products || [],
-                  );
-                return (
-                  <div
-                    key={idx}
-                    className="bg-white p-3 rounded-xl border border-slate-100 flex flex-col gap-2"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-sm">
-                          {product?.name ||
-                            item.name ||
-                            item.productName ||
-                            "منتج غير معروف"}
-                        </span>
-                        {product?.supplierId && (
-                          <span className="text-[11px] font-extralight text-slate-400 block -mt-0.5 opacity-70 tracking-tight">
-                            {(data.suppliers || []).find(s => s.id === product.supplierId)?.name}
-                          </span>
-                        )}
-                        {item.itemNotes && (
-                          <span className="text-[11px] text-amber-600 font-bold bg-amber-50 px-1.5 py-0.5 rounded mt-1 inline-block w-fit">
-                            ملاحظة:{" "}
-                            {item.itemNotes}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col text-[11px] md:text-xs font-bold items-end text-left justify-end">
-                        <div className="text-slate-500">
-                          <div>
-                            الكمية:{" "}
-                            {item.quantity ||
-                              1}{" "}
-                            ×{" "}
-                            {Number(
-                              price,
-                            ).toFixed(3)}
-                          </div>
-                        </div>
-                        <div className="text-slate-800 font-bold text-sm">
-                          {(
-                            Number(price) *
-                            (item.quantity ||
-                              1)
-                          ).toFixed(3)}{" "}
-                          د.ك
-                        </div>
-                      </div>
-                    </div>
-                    {Array.isArray(
-                      item.addons,
-                    ) &&
-                      item.addons.length >
-                        0 && (
-                        <div className="flex flex-col gap-1 mt-1 border-t border-slate-50 pt-2">
-                          <div className="text-[11px] font-bold text-slate-400 mb-1">
-                            تفاصيل الإضافات:
-                          </div>
-                          {(Array.isArray(item.addons) ? item.addons : []).map(
-                            (
-                              a: any,
-                              i: number,
-                            ) => {
-                              if (a.selected === false || a.isSelected === false || a.enabled === false) return null;
-                              const addonQty = computeAddonQuantity(a, item);
-                              if (addonQty === 0) return null;
-                              const userQty = a.quantity !== undefined ? Number(a.quantity) : (a.qty !== undefined ? Number(a.qty) : 1);
-                              const aTotal = computeAddonRevenue(a, item, data?.products || []);
-                              return (
-                                <div
-                                  key={i}
-                                  className="flex justify-between text-xs text-slate-600"
-                                >
-                                  <div className="flex items-center gap-1 font-bold">
-                                    <Puzzle
-                                      size={
-                                        10
-                                      }
-                                      className="text-amber-500"
-                                    />{" "}
-                                    {a.name}{" "}
-                                    {userQty >
-                                      1 && (
-                                      <span className="text-[11px] text-slate-400">
-                                        (
-                                        {
-                                          userQty
-                                        }
-                                        x)
-                                      </span>
-                                    )}
-                                  </div>
-                                  <div
-                                    className={
-                                      aTotal >
-                                      0
-                                        ? "font-bold text-amber-600"
-                                        : "font-bold text-emerald-600"
-                                    }
-                                  >
-                                    {aTotal >
-                                    0
-                                      ? `+${aTotal.toFixed(3)} د.ك`
-                                      : "مجاني"}
-                                  </div>
-                                </div>
-                              );
-                            },
-                          )}
-                        </div>
-                      )}
-                  </div>
-                );
-              },
-            )}
-          </div>
+    const sendToCustomer = (inv: any) => {
+      const paymentLink = inv.paymentLink || inv.paymentUrl || inv.payment_url || inv.url || inv.link || inv.splitLink || inv.split_link || inv.split_url;
+      const isPaidNow = isPaidStatus(inv.paymentStatus) || isPaidStatus(inv.status);
+      if ((!paymentLink || paymentLink.trim() === "") && !isPaidNow && !isCancelledStatus(inv.status as string)) {
+        handleRegeneratePayment(inv);
+        return;
+      }
+      const waLink = getWhatsAppLink(inv);
+      if (waLink && waLink !== "#") openWhatsApp(waLink, "noopener,noreferrer");
+      else toast.error("ما نقدر نفتح واتساب لأن رقم العميل مو موجود");
+    };
 
-          {Array.isArray((inv as any).splitParticipants) &&
-            (inv as any).splitParticipants.length > 0 && (
-            <div className="mt-6 space-y-2">
-              <div className="text-[11px] font-bold text-purple-600 mb-2">
-                المشاركون باللعب:
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(
-                  (inv as any)
-                    .splitParticipants || []
-                ).map(
-                  (
-                    pName: any,
-                    idx: number,
-                  ) => {
-                    const pVal =
-                      typeof pName ===
-                      "object"
-                        ? `${pName.name || "مجهول"} ${pName.phone ? `(${pName.phone})` : ""}`
-                        : pName;
-                    return (
-                      <span
-                        key={idx}
-                        className="bg-white/60 text-purple-800 text-[11px] font-bold px-2 py-1 rounded-md border border-purple-200"
-                      >
-                        {pVal}
-                      </span>
-                    );
-                  },
-                )}
-              </div>
-            </div>
+    const renderActions = (inv: any) => {
+      const orderId = saleOrderId(inv);
+      const canPrepare = Boolean(orderId) && (data?.orders || []).some((o: any) => String(o?.id) === orderId);
+      const canChange = !isPartner && !isPaidStatus(inv.paymentStatus) && !inv.id.startsWith("ORD");
+      return (
+        <div className="sale-actions">
+          {canPrepare && (
+            <button type="button" className="is-main" onClick={() => prepareOrder(orderId)}><Package size={17} /> تجهيز الطلب</button>
           )}
+          <button type="button" onClick={() => sendToCustomer(inv)} title="إرسال الفاتورة عبر واتساب"><MessageSquare size={17} /> واتساب</button>
+          <button type="button" onClick={() => handlePrint(inv)}><Printer size={17} /> طباعة</button>
+          {!isPartner && onEditInvoice && (
+            <button type="button" onClick={() => handleManageDelivery(inv)} title="إدارة التوصيل والمستحقات"><Truck size={17} /> التوصيل</button>
+          )}
+          {canChange && <button type="button" onClick={() => handleEditInvoice(inv)}><Edit2 size={17} /> تعديل</button>}
+          {canChange && <button type="button" className="is-risk" onClick={() => setInvoiceToDelete(inv.id)}><Trash2 size={17} /> حذف</button>}
         </div>
+      );
+    };
 
-        <div className="flex flex-col justify-start gap-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-100 space-y-4 shadow-sm">
-            <h4 className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-2 border-b border-slate-50 pb-2">
-              <TrendingUp size={12} /> ملخص
-              الحساب
-            </h4>
-
-            <div className="space-y-2">
-              {(() => {
-                let pTotal = 0;
-                let aTotalSum = 0;
-                (Array.isArray(inv.items) ? inv.items : []).forEach(
-                  (item: any) => {
-                    const price =
-                      computeInvoiceItemBasePrice(
-                        item,
-                        data?.products || [],
-                      );
-                    pTotal +=
-                      price *
-                      (item.quantity || 1);
-                    getInvoiceItemAddons(item).forEach((a: any) => {
-                      if (a.selected === false || a.isSelected === false || a.enabled === false || a.checked === false) return;
-                      aTotalSum += computeAddonRevenue(a, item, data?.products || []);
-                    });
-                  },
-                );
-
+    const renderDetail = (inv: any) => {
+      const customer = customersMap.get(String(inv.customerId));
+      const phone = customer?.phone || inv.customerPhone;
+      const address = getInvoiceAddress(inv, customer);
+      const products = data?.products || [];
+      const items: any[] = Array.isArray(inv.items) ? inv.items : [];
+      const isOn = (a: any) => !(a.selected === false || a.isSelected === false || a.enabled === false);
+      let productsSum = 0;
+      let addonsSum = 0;
+      items.forEach((item) => {
+        productsSum += computeInvoiceItemBasePrice(item, products) * (item.quantity || 1);
+        getInvoiceItemAddons(item).forEach((a: any) => {
+          if (isOn(a) && a.checked !== false) addonsSum += computeAddonRevenue(a, item, products);
+        });
+      });
+      const deliveryCost = getInvoiceDeliveryCostValue(inv);
+      const issued = resolveInvoiceDisplayDate(inv);
+      const facts: [string, React.ReactNode][] = [
+        ["الهاتف", phone && <span className="num" dir="ltr">{phone}</span>],
+        ["العنوان", address],
+        ["التوصيل", deliveryWhen(inv)],
+        ["طريقته", [getDeliveryTypeMeta(inv.deliveryType).label, getInvoiceDeliveryEntityName(inv)].filter(Boolean).join(" · ")],
+        ["الدفع", arLabel(inv.paymentMethod)],
+        ["الإصدار", [formatKuwaitiDateOnly(issued), formatKuwaitiTimeOnly(issued)].filter(Boolean).join(" · ")],
+        ["الرقم", <span className="num" dir="ltr">{inv.id}</span>],
+      ];
+      const participants: any[] = Array.isArray(inv.splitParticipants) ? inv.splitParticipants : [];
+      return (
+        <div className="sale-detail">
+          <dl className="sale-facts">
+            {facts.filter(([, value]) => Boolean(value)).map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
+            {participants.length > 0 && (
+              <div>
+                <dt>المشاركون</dt>
+                <dd>{participants.map((p) => (typeof p === "object" ? `${p.name || "مجهول"}${p.phone ? ` (${p.phone})` : ""}` : p)).join("، ")}</dd>
+              </div>
+            )}
+          </dl>
+          <div>
+            <h4>المنتجات</h4>
+            <ul className="sale-items">
+              {items.map((item, idx) => {
+                const product = products.find((p) => p.id === item.productId);
+                const price = Number(computeInvoiceItemBasePrice(item, products));
+                const qty = item.quantity || 1;
+                const supplier = product?.supplierId && (data.suppliers || []).find((x) => x.id === product.supplierId)?.name;
                 return (
-                  <>
-                    <div className="flex justify-between text-xs font-bold">
-                      <span className="text-slate-500">
-                        مجموع المنتجات:
-                      </span>
-                      <span className="text-slate-800">
-                        {pTotal.toFixed(3)}{" "}
-                        د.ك
-                      </span>
+                  <li key={idx}>
+                    <div className="sale-line">
+                      <span>{product?.name || item.name || item.productName || "منتج غير معروف"}</span>
+                      <span className="num">{(price * qty).toFixed(3)}</span>
                     </div>
-                    {aTotalSum > 0 && (
-                      <div className="flex justify-between text-xs font-bold text-amber-600">
-                        <span className="text-amber-500">
-                          مجموع الإضافات:
-                        </span>
-                        <span>
-                          {aTotalSum.toFixed(3)} د.ك
-                        </span>
-                      </div>
-                    )}
-                    {(inv.discount || 0) >
-                      0 && (
-                      <div className="flex justify-between text-xs font-bold text-rose-600">
-                        <span className="text-rose-400">
-                          الخصم{" "}
-                          {inv.appliedPromoCodeName
-                            ? `(${inv.appliedPromoCodeName})`
-                            : ""}
-                          :
-                        </span>
-                        <span>
-                          -
-                          {Number(
-                            inv.discount,
-                          ).toFixed(3)}{" "}
-                          د.ك
-                        </span>
-                      </div>
-                    )}
-                    {getInvoiceDeliveryCostValue(inv) > 0 && (
-                      <div className="flex justify-between text-xs font-bold text-blue-600">
-                        <span className="text-blue-400">تكلفة التوصيل:</span>
-                        <span>{getInvoiceDeliveryCostValue(inv).toFixed(3)} د.ك</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-lg font-black border-t border-slate-100 pt-3 mt-2 text-slate-900 bg-slate-50 -mx-4 px-4 py-2">
-                      <span>
-                        الإجمالي النهائي:
-                      </span>
-                      <span className="text-primary">
-                        {(() => { try { return computeInvoiceTotal(inv, data.products || []).toFixed(3); } catch { return Number((inv as any).totalAmount || (inv as any).total || 0).toFixed(3); } })()}{" "}
-                        د.ك
-                      </span>
-                    </div>
-                  </>
+                    <small><span className="num">{qty} × {price.toFixed(3)}</span>{supplier ? ` · ${supplier}` : ""}</small>
+                    {item.itemNotes && <em>{item.itemNotes}</em>}
+                    {(Array.isArray(item.addons) ? item.addons : []).map((a: any, i: number) => {
+                      if (!isOn(a) || computeAddonQuantity(a, item) === 0) return null;
+                      const userQty = Number(a.quantity ?? a.qty ?? 1);
+                      const total = computeAddonRevenue(a, item, products);
+                      return (
+                        <div key={i} className="sale-line is-sub">
+                          <span>{a.name}{userQty > 1 ? ` × ${userQty}` : ""}</span>
+                          <span className="num">{total > 0 ? `+${total.toFixed(3)}` : "مجاني"}</span>
+                        </div>
+                      );
+                    })}
+                  </li>
                 );
-              })()}
+              })}
+            </ul>
+            <div className="sale-total">
+              {(addonsSum > 0 || deliveryCost > 0 || (inv.discount || 0) > 0) && (
+                <div className="sale-line is-sub"><span>المنتجات</span><span className="num">{productsSum.toFixed(3)}</span></div>
+              )}
+              {addonsSum > 0 && <div className="sale-line is-sub"><span>الإضافات</span><span className="num">{addonsSum.toFixed(3)}</span></div>}
+              {(inv.discount || 0) > 0 && (
+                <div className="sale-line is-sub"><span>الخصم{inv.appliedPromoCodeName ? ` (${inv.appliedPromoCodeName})` : ""}</span><span className="num" dir="ltr">-{Number(inv.discount).toFixed(3)}</span></div>
+              )}
+              {deliveryCost > 0 && <div className="sale-line is-sub"><span>تكلفة التوصيل</span><span className="num">{deliveryCost.toFixed(3)}</span></div>}
+              <div className="sale-line"><span>الإجمالي</span><span className="num">{saleTotal(inv)} د.ك</span></div>
             </div>
           </div>
+          {renderActions(inv)}
         </div>
-      </div>
-    );
+      );
+    };
 
     const { book, stand } = useDuoPosture();
     const [standDismissed, setStandDismissed] = useState(false);
     useEffect(() => { if (!stand) setStandDismissed(false); }, [stand]);
-    useKeepPlace(activeTab === "invoices", expandedInvoiceId);
+    useKeepPlace(!preparing, expandedInvoiceId);
     const selectedInvoice = expandedInvoiceId ? filteredInvoices.find((inv) => inv.id === expandedInvoiceId) : undefined;
     const closeSelected = React.useCallback(() => setExpandedInvoiceId(null), []);
-    const customerNameOf = (inv: any) =>
-      customersMap.get(String(inv.customerId))?.name || inv.customerName || "عميل عام (غير مسجل)";
     // The standing board: today's deliveries only, plus the chosen invoice if it is another day's.
     const standDeliveries = (): StandDelivery[] => {
       const todayKey = getKuwaitDateInputValue(new Date());
@@ -1552,44 +1338,74 @@ Alturath.kw`;
           })),
         }));
     };
-    const standList = stand && !standDismissed && activeTab === "invoices" ? standDeliveries() : [];
+    const standList = stand && !standDismissed && !preparing ? standDeliveries() : [];
+
+    if (preparing) {
+      return (
+        <div className="space-y-4">
+          <button type="button" className="sales__link" onClick={() => setPreparing(false)}><ArrowRight size={18} /> رجوع إلى المبيعات</button>
+          <OrderPage
+            data={data}
+            setData={setData}
+            setCurrentPage={(page) => (page === "invoices-list" ? setPreparing(false) : setCurrentPage?.(page))}
+            setDeepLinkData={(link) => {
+              if (!link?.search) return;
+              setSource("all");
+              setTimeFilter("all");
+              setSearch(String(link.search));
+              setExpandedInvoiceId(String(link.search));
+            }}
+            isPartner={false}
+          />
+        </div>
+      );
+    }
+
+    const paidSales = filteredInvoices.filter(isCountedSale);
+    const salesTotal = paidSales.reduce((sum, inv) => sum + Math.max(0, Number(inv.totalAmount || 0)), 0);
+    const profitTotal = paidSales.reduce((sum, inv) => sum + Math.max(0, computeInvoiceProfit(inv, data?.products || [])), 0);
+    // The last 30 Kuwait days of paid sales, and each day's paid total for its heading.
+    const paidPerDay = new Map<string, number>();
+    paidSales.forEach((inv) => {
+      const key = saleDayKey(resolveInvoiceDisplayDate(inv));
+      paidPerDay.set(key, (paidPerDay.get(key) || 0) + Math.max(0, Number(inv.totalAmount || 0)));
+    });
+    const dailySales = Array.from({ length: 30 }, (_, i) => paidPerDay.get(getKuwaitDateInputValue(new Date(Date.now() - (29 - i) * 86400000))) || 0);
+    const byMethod = new Map<string, number>();
+    filteredInvoices.forEach((inv) => {
+      const key = String(inv.paymentMethod || "");
+      if (key) byMethod.set(key, (byMethod.get(key) || 0) + 1);
+    });
+    const days: { key: string; rows: any[] }[] = [];
+    filteredInvoices.slice(0, rowWindow.limit).forEach((inv) => {
+      const key = saleDayKey(resolveInvoiceDisplayDate(inv));
+      if (days[days.length - 1]?.key !== key) days.push({ key, rows: [] });
+      days[days.length - 1].rows.push(inv);
+    });
+    const narrowed = Boolean(search) || timeFilter !== "all" || source !== "all";
+    const SOURCES: [SaleFilter, string, number][] = [
+      ["all", "الكل", matchedInvoices.length],
+      ["ours", "فواتيرنا", matchedInvoices.length - siteCount],
+      ["site", "طلبات الموقع", siteCount],
+    ];
 
     return (
-      <div className="space-y-6">
-        {/* Tab Selector */}
-        <div className="flex items-center gap-4 bg-slate-100 p-2 rounded-2xl w-fit self-end shadow-inner">
-          <button
-            onClick={() => setActiveTab("invoices")}
-            className={cn(
-              "px-6 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2",
-              activeTab === "invoices"
-                ? "bg-white text-slate-900 shadow-md scale-105"
-                : "text-slate-500 hover:text-slate-700",
-            )}
-          >
-            <FileText size={16} />
-            <span>الفواتير</span>
-          </button>
-          <button
-            onClick={() => setActiveTab("orders")}
-            className={cn(
-              "px-6 py-2.5 rounded-xl font-bold text-xs transition-all flex items-center gap-2",
-              activeTab === "orders"
-                ? "bg-white text-slate-900 shadow-md scale-105"
-                : "text-slate-500 hover:text-slate-700",
-            )}
-          >
-            <ShoppingBag size={16} />
-            <span>طلبات التطبيق</span>
-          </button>
-
-        </div>
+      <div className="sales" dir="rtl">
+        {/* Partners get one list with everything in it, so there is nothing to choose or get lost in. */}
+        {!isPartner && (
+          <div className="sales__sources" role="group" aria-label="مصدر المبيعات">
+            {SOURCES.map(([id, label, count]) => (
+              <button key={id} type="button" aria-pressed={source === id} onClick={() => setSource(id)}>
+                {label} <span className="num">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <DuoBookPane
-          paneKey={book && activeTab === "invoices" && selectedInvoice ? String(selectedInvoice.id) : null}
-          title={selectedInvoice ? `فاتورة #${selectedInvoice.id}` : undefined}
-          subtitle={selectedInvoice ? customerNameOf(selectedInvoice) : undefined}
-          actions={book && selectedInvoice ? renderRowActions(selectedInvoice) : undefined}
+          paneKey={book && selectedInvoice ? String(selectedInvoice.id) : null}
+          title={selectedInvoice ? customerNameOf(selectedInvoice) : undefined}
+          subtitle={selectedInvoice ? `${saleNumber(selectedInvoice)} · ${saleStatus(selectedInvoice).label}` : undefined}
           onClose={closeSelected}
         >
           {book && selectedInvoice ? renderDetail(selectedInvoice) : null}
@@ -1598,513 +1414,151 @@ Alturath.kw`;
           <DuoStandBoard deliveries={standList} startId={expandedInvoiceId} onLeave={() => setStandDismissed(true)} />
         )}
 
-        <AnimatePresence mode="wait">
-          {activeTab === "orders" ? (
-            <motion.div
-              key="orders-tab"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-            >
-              <OrderPage
-                data={data}
-                setData={setData}
-                setCurrentPage={setCurrentPage || (() => {})}
-                setDeepLinkData={setDeepLinkData}
-                isPartner={false}
+        <section className="sales__card sales__sum" aria-label="ملخص المبيعات">
+          <div className="sales__sum-top">
+            <div>
+              <p className="sales__sum-label">إجمالي المبيعات</p>
+              <p className="sales__sum-total num"><DnaCountUp playKey="reports:kpi:sales" text={salesTotal.toFixed(3)} /><small>د.ك</small></p>
+            </div>
+            {dailySales.filter((v) => v > 0).length >= 2 && (
+              <DnaSpark values={dailySales} width={220} height={52} tone="accent" playKey="reports:spark:daily" ariaLabel="المبيعات المدفوعة يومياً لآخر 30 يوماً" className="sales__spark" />
+            )}
+          </div>
+          <dl className="sales__facts">
+            <div><dt>العمليات</dt><dd className="num"><DnaCountUp text={filteredInvoices.length} playKey="reports:kpi:count" /></dd></div>
+            <div><dt>المدفوعة</dt><dd className="num">{paidSales.length}</dd></div>
+            <div><dt>الربح</dt><dd className="num"><DnaCountUp playKey="reports:kpi:profit" text={profitTotal.toFixed(3)} /></dd></div>
+          </dl>
+          {filteredInvoices.length > 0 && (
+            <details className="sales__more">
+              <summary>نسب وطرق الدفع <ChevronDown size={16} /></summary>
+              <ReportsInsights
+                invoiceCount={filteredInvoices.length}
+                paidCount={paidSales.length}
+                salesTotal={salesTotal}
+                profitTotal={profitTotal}
+                methods={Array.from(byMethod.entries()).map(([k, n]) => ({ key: k, label: arLabel(k), value: n, valueLabel: String(n) }))}
               />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="invoices-tab"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-              className="space-y-6"
-            >
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 md:gap-3 mb-3 md:mb-0">
-                <div className="bp-kpi bg-white p-2.5 md:p-4 rounded-[14px] md:rounded-2xl border border-slate-200/60 shadow-sm text-right flex flex-col justify-center">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase mb-0.5 md:mb-1">
-                    عدد الفواتير
-                  </div>
-                  <div className="text-xl md:text-3xl font-bold text-slate-900 tracking-tighter">
-                    <DnaCountUp text={filteredInvoices.length} playKey="reports:kpi:count" />
-                  </div>
-                </div>
-                <div className="bp-kpi bg-white p-2.5 md:p-4 rounded-[14px] md:rounded-2xl border border-slate-200/60 shadow-sm text-right flex flex-col justify-center">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase mb-0.5 md:mb-1">
-                    إجمالي المبيعات
-                  </div>
-                  <div className="text-xl md:text-3xl font-bold text-primary tracking-tighter truncate">
-                    <DnaCountUp playKey="reports:kpi:sales" text={Math.max(
-                      0,
-                      filteredInvoices
-                        .filter(
-                          (inv) =>
-                            (isPaidStatus(inv.paymentStatus) ||
-                              (inv.paymentStatus === undefined &&
-                                !isCancelledStatus((inv as any).status) &&
-                                !isFailedStatus((inv as any).status))) &&
-                            !String(inv.status).includes("تجميع القطية") &&
-                            inv.paymentStatus !== "split_pending" &&
-                            inv.status !== "split_pending",
-                        )
-                        .reduce(
-                          (a, b) => a + Math.max(0, Number(b.totalAmount || 0)),
-                          0,
-                        ),
-                    ).toFixed(3)} />
-                    <span className="text-sm font-bold mr-1">د.ك</span>
-                  </div>
-                </div>
-                <div className="bp-kpi bg-white p-2.5 md:p-4 rounded-[14px] md:rounded-2xl border border-slate-200/60 shadow-sm text-right flex flex-col justify-center col-span-2 md:col-span-1">
-                  <div className="text-[11px] font-bold text-slate-500 uppercase mb-0.5 md:mb-1">
-                    إجمالي الربح
-                  </div>
-                  <div className="text-xl md:text-3xl font-bold text-emerald-600 tracking-tighter truncate">
-                    <DnaCountUp playKey="reports:kpi:profit" text={Math.max(
-                      0,
-                      filteredInvoices
-                        .filter(
-                          (inv) =>
-                            (isPaidStatus(inv.paymentStatus) ||
-                              (inv.paymentStatus === undefined &&
-                                !isCancelledStatus((inv as any).status) &&
-                                !isFailedStatus((inv as any).status))) &&
-                            !String(inv.status).includes("تجميع القطية") &&
-                            inv.paymentStatus !== "split_pending" &&
-                            inv.status !== "split_pending",
-                        )
-                        .reduce(
-                          (a, b) =>
-                            a +
-                            Math.max(
-                              0,
-                              computeInvoiceProfit(b, data?.products || []),
-                            ),
-                          0,
-                        ),
-                    ).toFixed(3)} />
-                    <span className="text-sm font-bold mr-1">د.ك</span>
-                  </div>
-                </div>
-              </div>
+            </details>
+          )}
+        </section>
 
-              {(() => {
-                const isCountedPaid = (inv: any) =>
-                  (isPaidStatus(inv.paymentStatus) ||
-                    (inv.paymentStatus === undefined &&
-                      !isCancelledStatus(inv.status) &&
-                      !isFailedStatus(inv.status))) &&
-                  !String(inv.status).includes("تجميع القطية") &&
-                  inv.paymentStatus !== "split_pending" &&
-                  inv.status !== "split_pending";
-                const paidInvoices = filteredInvoices.filter(isCountedPaid);
-                const salesTotal = paidInvoices.reduce((a, b) => a + Math.max(0, Number(b.totalAmount || 0)), 0);
-                const profitTotal = paidInvoices.reduce((a, b) => a + Math.max(0, computeInvoiceProfit(b, data?.products || [])), 0);
-                // Last 30 Kuwait days of paid sales, from invoices already loaded on this page.
-                const dayKeys: string[] = [];
-                for (let i = 29; i >= 0; i--) dayKeys.push(getKuwaitDateInputValue(new Date(Date.now() - i * 86400000)));
-                const perDay = new Map<string, number>(dayKeys.map((k) => [k, 0]));
-                filteredInvoices.filter(isCountedPaid).forEach((inv) => {
-                  const d = coerceDateValue(resolveInvoiceDisplayDate(inv));
-                  if (!d) return;
-                  const k = getKuwaitDateInputValue(d);
-                  if (perDay.has(k)) perDay.set(k, (perDay.get(k) || 0) + Math.max(0, Number(inv.totalAmount || 0)));
-                });
-                const byMethod = new Map<string, number>();
-                filteredInvoices.forEach((inv) => {
-                  const k = String(inv.paymentMethod || "");
-                  if (k) byMethod.set(k, (byMethod.get(k) || 0) + 1);
-                });
+        <div className="sales__tools">
+          <div className="sales__search">
+            <Search size={18} />
+            <input
+              id="search-input"
+              type="text"
+              aria-label="بحث في المبيعات"
+              placeholder="رقم أو اسم أو هاتف"
+              value={search}
+              onChange={(e) => {
+                let val = normalizeArabicNumerals(e.target.value);
+                if (/^[0-9]*$/.test(val)) val = val.slice(0, 8);
+                setSearch(val);
+              }}
+            />
+            {search && <button type="button" onClick={() => setSearch("")} aria-label="مسح البحث"><X size={18} /></button>}
+          </div>
+          <div className="sales__period-wrap">
+            <select className="sales__period" aria-label="المدة" value={timeFilter} onChange={(e) => setTimeFilter(e.target.value as any)}>
+              <option value="all">كل الوقت</option>
+              <option value="today">اليوم</option>
+              <option value="week">آخر أسبوع</option>
+              <option value="month">آخر شهر</option>
+              <option value="custom">مدة محددة</option>
+            </select>
+            <ChevronDown size={16} />
+          </div>
+          {timeFilter === "custom" && (
+            <div className="sales__range">
+              <div>
+                <label>من</label>
+                <DateField aria-label="من تاريخ" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="bg-white px-3 py-2 rounded-[10px] border border-slate-200/60 text-sm text-slate-800" />
+              </div>
+              <div>
+                <label>إلى</label>
+                <DateField aria-label="إلى تاريخ" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="bg-white px-3 py-2 rounded-[10px] border border-slate-200/60 text-sm text-slate-800" />
+              </div>
+            </div>
+          )}
+        </div>
+        {source === "site" && (
+          <div><button type="button" className="sales__link" onClick={() => prepareOrder()}><Package size={17} /> تجهيز الطلبات</button></div>
+        )}
+
+        {days.map((day) => (
+          <section key={day.key || "none"}>
+            <h3 className="sales__day">
+              {saleDayLabel(day.key)}
+              {(paidPerDay.get(day.key) || 0) > 0 && <span className="num">{(paidPerDay.get(day.key) || 0).toFixed(3)} د.ك</span>}
+            </h3>
+            <ul className="sales__card sales__list">
+              {day.rows.map((inv) => {
+                const isExpanded = expandedInvoiceId === inv.id;
+                const isSite = saleSource(inv) === "site";
+                const status = saleStatus(inv);
+                const time = formatKuwaitiTimeOnly(resolveInvoiceDisplayDate(inv));
+                const phone = customersMap.get(String(inv.customerId))?.phone || inv.customerPhone;
+                const when = deliveryWhen(inv);
                 return (
-                  <ReportsInsights
-                    invoiceCount={filteredInvoices.length}
-                    paidCount={paidInvoices.length}
-                    salesTotal={salesTotal}
-                    profitTotal={profitTotal}
-                    dailySales={dayKeys.map((k) => perDay.get(k) || 0)}
-                    methods={Array.from(byMethod.entries()).map(([k, n]) => ({ key: k, label: arLabel(k), value: n, valueLabel: String(n) }))}
-                  />
+                  <li
+                    key={inv.id}
+                    id={`inv-row-${inv.id}`}
+                    data-invoice-row=""
+                    className={cn("sale", isExpanded && "is-open", status.tone === "cancelled" && "is-cancelled", shakingId === inv.id && "is-shaking", book && isExpanded && "inv-selected")}
+                  >
+                    <button type="button" className="sale__row" aria-expanded={isExpanded} onClick={() => setExpandedInvoiceId(isExpanded ? null : inv.id)}>
+                      <span className={cn("sale__mark", isSite && "is-site")} role="img" aria-label={isSite ? "طلب من الموقع" : "فاتورة منا"}>
+                        {isSite ? <ShoppingBag size={18} /> : <FileText size={18} />}
+                      </span>
+                      <span className="sale__who">
+                        <b>{customerNameOf(inv)}</b>
+                        <span className="sale__meta"><span className="num" dir="ltr">{saleNumber(inv)}</span>{time ? ` · ${time}` : ""}</span>
+                      </span>
+                      <span className="sale__wide">{when && `التوصيل ${when}`}</span>
+                      <span className="sale__wide num">{phone && <span dir="ltr">{phone}</span>}</span>
+                      <span className="sale__sum">
+                        <b className="num">{saleTotal(inv)} <small>د.ك</small></b>
+                        <span className={`sale__state is-${status.tone}`}>{status.label}</span>
+                      </span>
+                    </button>
+                    <AnimatePresence initial={false}>
+                      {isExpanded && !book && (
+                        <motion.div className="sale__open" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}>
+                          {renderDetail(inv)}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </li>
                 );
-              })()}
-
-
-              <div className="bg-white rounded-2xl p-3 md:p-3 border border-slate-200/60 shadow-sm text-right">
-                <div className="flex items-center justify-end mb-4 border-b border-slate-100 pb-3 px-1 md:px-2">
-                  <span className="text-xs font-black text-slate-700">سجل المعاملات والفواتير</span>
-                </div>
-                <div className="flex flex-col md:flex-row md:items-center gap-4 mb-8">
-                  <div className="relative flex-1">
-                    <Search
-                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500"
-                      size={18}
-                    />
-                    <input
-                      id="search-input"
-                      type="text"
-                      placeholder="ابحث برقم الفاتورة أو اسم العميل..."
-                      value={search}
-                      onChange={(e) => {
-                        let val = normalizeArabicNumerals(e.target.value);
-                        if (/^[0-9]*$/.test(val)) {
-                          val = val.slice(0, 8);
-                        }
-                        setSearch(val);
-                      }}
-                      className="w-full bg-slate-50 border border-slate-200/60 rounded-2xl py-3 pr-11 pl-4 outline-none focus:ring-2 focus:ring-primary/20 transition-all font-medium text-right"
-                    />
-                  </div>
-                  <div className="flex w-full min-w-0 md:w-auto p-1 bg-slate-100 rounded-xl">
-                    {["all", "today", "week", "month", "custom"].map((f) => (
-                      <button
-                        key={f}
-                        onClick={() => setTimeFilter(f as any)}
-                        className={cn(
-                          "flex-1 md:flex-none whitespace-nowrap px-2 sm:px-4 py-1.5 max-md:min-h-[44px] rounded-lg text-[11px] font-bold uppercase transition-all",
-                          timeFilter === f
-                            ? "bg-white text-slate-900 shadow-sm"
-                            : "text-slate-500 hover:text-slate-600",
-                        )}
-                      >
-                        {f === "all"
-                          ? "الكل"
-                          : f === "today"
-                            ? "اليوم"
-                            : f === "week"
-                              ? "أسبوع"
-                              : f === "month"
-                                ? "شهر"
-                                : "مخصص"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {timeFilter === "custom" && (
-                  <div className="flex items-center gap-4 mb-8 bg-slate-50 p-3 rounded-2xl border border-slate-200/60">
-                    <div className="flex-1 text-right">
-                      <label className="block text-xs font-bold text-slate-500 mb-1">
-                        من
-                      </label>
-                      <DateField aria-label="من تاريخ"
-                        value={startDate}
-                        onChange={(e) => setStartDate(e.target.value)}
-                        className="bg-white px-2 py-2 rounded-lg border border-slate-200/60 text-sm text-slate-800"
-                      />
-                    </div>
-                    <div className="flex-1 text-right">
-                      <label className="block text-xs font-bold text-slate-500 mb-1">
-                        إلى
-                      </label>
-                      <DateField aria-label="إلى تاريخ"
-                        value={endDate}
-                        onChange={(e) => setEndDate(e.target.value)}
-                        className="bg-white px-2 py-2 rounded-lg border border-slate-200/60 text-sm text-slate-800"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="overflow-x-auto rounded-2xl border border-slate-100">
-                  <table className="mobile-card-table w-full text-right min-w-[900px]" dir="rtl">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-100 font-bold text-slate-500 text-[11px] uppercase text-right">
-                        <th className="p-3 md:p-3">رقم الفاتورة</th>
-                        <th className="p-3 md:p-3">العميل</th>
-                        <th className="p-3 md:p-3">التاريخ</th>
-                        <th className="p-3 md:p-3">طريقة الدفع</th>
-                        <th className="p-3 md:p-3">المستحق</th>
-                        <th className="p-3 md:p-3 text-left pr-10">إجراءات</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {(filteredInvoices || []).length === 0 ? (
-                        <tr key="empty-state">
-                          <td colSpan={6} className="py-20 px-4 text-center">
-                            <DnaEmpty
-                            icon={<TrendingUp />}
-                            title="ماكو فواتير!"
-                            hint="لم تقم بإصدار أي فاتورة حتى الآن. القراءة الاصطناعي بانتظار أول عملية بيع ليرسم لك استراتيجية النمو."
-                            action={!isPartner ? (
-                              <button
-                                onClick={() => {
-                                  if (onEditInvoice) onEditInvoice("new");
-                                }}
-                                className="bg-primary text-white hover:bg-primary/90 px-3 min-[360px]:px-4 md:px-8 py-4 rounded-2xl font-bold flex items-center gap-2 min-[360px]:gap-3 shadow-xl shadow-primary/20 transition-all active:scale-95 mx-auto"
-                              >
-                                <Plus size={24} />
-                                <span className="text-balance text-center">ابدأ رحلتك وضيف أول فاتورة الآن!</span>
-                              </button>
-                            ) : undefined}
-                          />
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredInvoices.slice(0, rowWindow.limit).map((inv) => {
-                          const customer = customersMap.get(String(inv.customerId));
-                          const isExpanded = expandedInvoiceId === inv.id;
-                          return (
-                            <React.Fragment key={inv.id}>
-                              <motion.tr
-                                key={inv.id}
-                                id={`inv-row-${inv.id}`}
-                                data-invoice-row=""
-                                aria-selected={isExpanded}
-                                animate={
-                                  shakingId === inv.id
-                                    ? {
-                                        x: [0, -10, 10, -10, 10, 0],
-                                        backgroundColor: [
-                                          "rgba(255,255,255,1)",
-                                          "rgba(239,68,68,0.1)",
-                                          "rgba(239,68,68,0.1)",
-                                          "rgba(255,255,255,1)",
-                                        ],
-                                      }
-                                    : {}
-                                }
-                                transition={
-                                  shakingId === inv.id ? { duration: 0.5 } : {}
-                                }
-                                onClick={() =>
-                                  setExpandedInvoiceId(
-                                    isExpanded ? null : inv.id,
-                                  )
-                                }
-                                className={cn(
-                                  "hover:bg-slate-50 transition-colors cursor-pointer group",
-                                  isExpanded && "bg-slate-50/50",
-                                  shakingId === inv.id && "bg-red-50/50",
-                                  book && isExpanded && "inv-selected",
-                                )}
-                              >
-                                <td className="p-3 md:p-3 font-bold text-primary flex items-center gap-2 whitespace-nowrap">
-                                  {isExpanded ? (
-                                    <ChevronUp size={14} />
-                                  ) : (
-                                    <ChevronDown size={14} />
-                                  )}
-                                  #{inv.id.startsWith("ORD") ? `ORD-${inv.id.slice(-4)}` : inv.id}
-                                </td>
-                                <td className="p-3 md:p-3">
-                                  <div className="font-bold text-slate-800">
-                                    {customer?.name ||
-                                      (inv as any).customerName ||
-                                      (inv.customerId
-                                        ? `عميل #${inv.customerId.slice(-4)}`
-                                        : "عميل عام (غير مسجل)")}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 font-medium">
-                                    {customer?.phone ||
-                                      (inv as any).customerPhone}
-                                   </div>
-                                   {(() => {
-                                     const addrStr = getInvoiceAddress(inv, customer);
-                                     return addrStr ? (
-                                       <div className="text-[11px] text-slate-400 font-light mt-1 max-w-[260px] leading-relaxed break-words border-t border-slate-100/50 pt-1 flex items-start gap-1" dir="rtl">
-                                         <MapPin size={10} className="shrink-0 mt-0.5" /><span>{addrStr}</span>
-                                       </div>
-                                     ) : null;
-                                   })()}
-                                 </td>
-                                 <td style={{ display: 'none' }}>
-                                   <div>
-                                  </div>
-                                </td>
-                                <td className="p-3 md:p-3 text-slate-500 text-xs font-bold">
-                                  <div className="flex flex-col gap-1.5 items-start">
-                                    {(() => {
-                                      const delDateRaw = (inv as any).deliveryDate || (inv as any).invoiceDateKey;
-                                      const delTimeRaw = (inv as any).deliveryTime;
-                                      const { weekday, date: delDateFormatted } = getArabicWeekdayAndDate(delDateRaw) || { weekday: '', date: formatKuwaitiDateOnly(resolveInvoiceDisplayDate(inv)) };
-                                      const delTimeFormatted = formatDeliveryTimeDisplay(delTimeRaw);
-
-                                      return (
-                                        <div className="bg-amber-500/10 border border-amber-500/30 text-amber-950 p-2.5 rounded-xl flex flex-col gap-1 w-full max-w-[200px]">
-                                          <div className="flex items-center gap-1.5 text-[11px] font-black text-amber-800">
-                                            <Clock size={11} className="text-amber-600 shrink-0" />
-                                            <span>التوصيل:</span>
-                                          </div>
-                                          <div className="flex flex-col gap-0.5 mt-0.5 text-slate-900">
-                                            {weekday && (
-                                              <span className="text-slate-700 font-light text-[11px]">
-                                                {weekday}
-                                              </span>
-                                            )}
-                                            <div className="flex items-center justify-between gap-1">
-                                              <span dir="ltr" className="text-slate-900 font-black text-xs">{delDateFormatted}</span>
-                                              {delTimeFormatted && (
-                                                <span dir="ltr" className="bg-amber-600 text-white text-[11px] px-1.5 py-0.5 rounded-md font-bold shrink-0 whitespace-nowrap">
-                                                  {delTimeFormatted}
-                                                </span>
-                                              )}
-                                            </div>
-                                          </div>
-                                        </div>
-                                      );
-                                    })()}
-
-                                    <div className="text-[11px] text-slate-400 font-normal flex items-center gap-1">
-                                      <span>إنشاء:</span>
-                                      <span dir="ltr">
-                                        {formatKuwaitiDateOnly(resolveInvoiceDisplayDate(inv))} - {formatKuwaitiTimeOnly(resolveInvoiceDisplayDate(inv))}
-                                      </span>
-                                    </div>
-                                    {(() => {
-                                      const meta = getDeliveryTypeMeta((inv as any).deliveryType || "company");
-                                      const entityName = getInvoiceDeliveryEntityName(inv);
-                                      return (
-                                        <span
-                                          title={entityName || meta.label}
-                                          className={cn("px-3 py-1 rounded-lg text-[11px] font-bold w-fit", meta.badgeClass)}
-                                        >
-                                          {meta.label.replace("توصيل ", "")}
-                                        </span>
-                                      );
-                                    })()}
-                                  </div>
-                                </td>
-                                <td className="p-3 md:p-3">
-                                  <div className="flex flex-col gap-2 items-start">
-                                    <span className="bg-blue-50 text-blue-600 px-3 py-1 rounded-lg text-[11px] font-bold uppercase">
-                                      {arLabel(inv.paymentMethod)}
-                                    </span>
-                                    <div
-                                      className={cn(
-                                        "px-3 py-1 text-[11px] font-bold rounded-lg transition-all w-fit",
-                                        isPaidStatus(
-                                          inv.paymentStatus as string,
-                                        ) || isPaidStatus((inv as any).status)
-                                          ? "bg-emerald-100 text-emerald-700"
-                                          : isCancelledStatus(
-                                                inv.paymentStatus as string,
-                                              ) ||
-                                              isCancelledStatus(
-                                                (inv as any).status,
-                                              )
-                                            ? "bg-rose-100 text-rose-700"
-                                            : isFailedStatus(
-                                                  inv.paymentStatus as string,
-                                                ) ||
-                                                isFailedStatus(
-                                                  (inv as any).status,
-                                                )
-                                              ? "bg-amber-100 text-amber-700"
-                                              : String(
-                                                    (inv as any).status,
-                                                  ).includes("تجميع القطية") ||
-                                                  String(
-                                                    inv.paymentStatus,
-                                                  ).includes("تجميع القطية")
-                                                ? "bg-purple-100 text-purple-700"
-                                                : "bg-violet-100 text-violet-700",
-                                      )}
-                                    >
-                                      {isPaidStatus(
-                                        inv.paymentStatus as string,
-                                      ) || isPaidStatus((inv as any).status)
-                                        ? "مدفوع ✓"
-                                        : isCancelledStatus(
-                                              inv.paymentStatus as string,
-                                            ) ||
-                                            isCancelledStatus(
-                                              (inv as any).status,
-                                            )
-                                          ? (inv as any).status ===
-                                              "انتهى وقت القطية" ||
-                                            (inv as any).status ===
-                                              "ملغي - انتهى وقت القطية"
-                                            ? "ملغي - انتهى وقت القطية 🚫"
-                                            : "ملغي 🚫"
-                                          : isFailedStatus(
-                                                inv.paymentStatus as string,
-                                              ) ||
-                                              isFailedStatus(
-                                                (inv as any).status,
-                                              )
-                                            ? "فشلت عملية الدفع ❌"
-                                            : String(
-                                                  (inv as any).status,
-                                                ).includes("تجميع القطية") ||
-                                                String(
-                                                  inv.paymentStatus,
-                                                ).includes("تجميع القطية")
-                                              ? "قيد تجميع القطية 🔄"
-                                              : "في إنتظار الدفع ! ⏳"}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td className="p-3 md:p-3 font-bold text-slate-900 group-hover:text-primary transition-colors">
-                                  <div className="flex flex-col items-start gap-1">
-                                    <span>
-                                      {(() => { try { return computeInvoiceTotal(inv, data.products || []).toFixed(3); } catch { return Number((inv as any).totalAmount || (inv as any).total || 0).toFixed(3); } })()}{" "}
-                                      د.ك
-                                    </span>
-                                    {(inv.discount || 0) > 0 && (
-                                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-500 whitespace-nowrap">
-                                        خصم مفعّل{" "}
-                                        {inv.appliedPromoCodeName
-                                          ? `(${inv.appliedPromoCodeName})`
-                                          : ""}
-                                      </span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="p-3 md:p-3 text-left">
-                                  {book && isExpanded ? null : renderRowActions(inv)}
-                                </td>
-                              </motion.tr>
-                              <AnimatePresence>
-                                {isExpanded && !book && (
-                                  <tr key={`details-${inv.id}`}>
-                                    <td colSpan={6} className="p-0">
-                                      <motion.div
-                                        initial={{ height: 0, opacity: 0 }}
-                                        animate={{ height: "auto", opacity: 1 }}
-                                        exit={{ height: 0, opacity: 0 }}
-                                        className="bg-slate-50/80 px-4 py-4 md:px-8 md:py-6 border-b border-slate-100"
-                                      >
-                                        {renderDetail(inv)}
-                                      </motion.div>
-                                    </td>
-                                  </tr>
-                                )}
-                              </AnimatePresence>
-                            </React.Fragment>
-                          );
-                        })
-                      )}
-                      {rowWindow.hidden > 0 && (
-                        <tr>
-                          <td colSpan={6} className="p-3 text-center">
-                            <button
-                              type="button"
-                              ref={rowWindow.sentinelRef}
-                              onClick={rowWindow.more}
-                              className="min-h-[44px] px-5 rounded-xl bg-slate-100 text-slate-700 text-xs font-black"
-                            >
-                              عرض المزيد (باقي {rowWindow.hidden})
-                            </button>
-                          </td>
-                        </tr>
-                      )}
-                      {filteredInvoices.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={6}
-                            className="p-3 md:p-4 text-center"
-                          >
-                            <DnaEmpty icon={<Search />} title="ماكو فواتير مطابقة للبحث." />
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              })}
+            </ul>
+          </section>
+        ))}
+        {rowWindow.hidden > 0 && (
+          <button type="button" ref={rowWindow.sentinelRef} onClick={rowWindow.more} className="sales__link" style={{ justifySelf: "center" }}>
+            عرض المزيد (باقي {rowWindow.hidden})
+          </button>
+        )}
+        {filteredInvoices.length === 0 && (
+          narrowed ? (
+            <DnaEmpty
+              icon={<Search />}
+              title="ماكو نتائج بهذا البحث."
+              action={<button type="button" className="sales__link" onClick={() => { setSearch(""); setTimeFilter("all"); setSource("all"); }}>عرض كل المبيعات</button>}
+            />
+          ) : (
+            <DnaEmpty
+              icon={<TrendingUp />}
+              title="ماكو مبيعات للحين"
+              hint="أول فاتورة أو طلب من الموقع يظهر هنا."
+              action={!isPartner && onEditInvoice ? (
+                <button type="button" onClick={() => onEditInvoice("new")} className="bg-primary text-white px-5 min-h-[48px] rounded-[10px] font-bold inline-flex items-center gap-2 mx-auto"><Plus size={18} /> فاتورة جديدة</button>
+              ) : undefined}
+            />
+          )
+        )}
 
               {deliveryManagerInvoice && (
                 <div className="fixed inset-0 z-[120] bg-white border border-slate-200 text-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4" dir="rtl">
@@ -2194,9 +1648,6 @@ Alturath.kw`;
                   onCancel={() => setInvoiceToDelete(null)}
                 />
               )}
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
     );
   },

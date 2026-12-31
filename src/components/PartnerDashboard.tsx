@@ -649,8 +649,8 @@ const {
                 type="button"
                 onClick={() => onNavigate('invoices-list')}
                 className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-slate-100/95 text-slate-800 shadow-[0_5px_12px_rgba(15,23,42,0.08)] transition-transform  active:scale-95"
-                aria-label="سجل الفواتير"
-                title="سجل الفواتير"
+                aria-label="المبيعات"
+                title="المبيعات"
               >
                 <FileText size={18} />
               </button>
