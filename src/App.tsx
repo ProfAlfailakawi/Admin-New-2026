@@ -173,6 +173,7 @@ const InstagramMagicWand = React.lazy(() => import('./components/InstagramMagicW
 import { recalculateStateBalances } from './lib/business-logic';
 import { syncBoothExpenses } from './lib/booths';
 import { INITIAL_DATA, GET_DEMO_DATA, DEFAULT_SQUADS } from './data';
+import { pushRecordTarget } from './lib/pushRecordTarget';
 import { IS_DEMO_MODE, exitDemoMode } from './lib/demoMode';
 import DemoBanner from './components/DemoBanner';
 import PageHeroIcon from './components/ui/PageHeroIcon';
@@ -545,7 +546,7 @@ const getInitialPushDeepLink = () => {
       search: String(targetId),
       source: path === '/track' ? 'track' : 'push',
       fullId: String(targetId),
-      openInvoice: path === '/' && Boolean(invoiceId),
+      openInvoice: path === '/' && Boolean(invoiceId || params.get('order')),
       pushNotificationDeepLinkHandled: true
     };
 
@@ -900,8 +901,8 @@ const CompanyCommandCenter: React.FC<{ data: any; onNavigate: (page: string) => 
     { id: 'suppliers', label: 'حسابات الموردين ورادار المخاطر', subtitle: 'المديونية وصرف التوريد والانتظام', icon: <Truck size={18} />, tone: 'indigo', value: 'الموردين والمستحقات', hint: `${suppliers.length} مورد` },
     { id: 'suppliers-audit', label: 'مراجعة الموردين والتأثير المالي', subtitle: 'تفصيل أثر المورد على الربحية والمخاطر', icon: <AlertTriangle size={18} />, tone: 'slate', value: 'رادار المخاطر', hint: 'أثر التوريد' },
     { id: 'new-invoice', label: 'إنشاء فاتورة جديدة', subtitle: 'مسار سريع لإدخال المبيعات الفورية للعملاء', icon: <PlusCircle size={18} />, tone: 'sky', value: 'فاتورة جديدة', hint: 'مسار إنشاء سريع' },
-    { id: 'invoices-list', label: 'سجل الفواتير ونقاط البيع', subtitle: 'البحث والطباعة والمراجعة لجميع الفواتير السابقة', icon: <Receipt size={18} />, tone: 'emerald', value: 'أرشيف الفواتير', hint: `${invoices.length} فاتورة` },
-    { id: 'orders', label: 'طلبات الموقع الإلكتروني', subtitle: 'متابعة تشغيل وتوصيل الطلبات والدفع الإلكتروني', icon: <ShoppingBag size={18} />, tone: 'slate', value: 'الطلبات والتشغيل', hint: `${orders.length} طلب ويب` },
+    { id: 'invoices-list', label: 'المبيعات', subtitle: 'فواتيرنا وطلبات الموقع في سجل واحد', icon: <Receipt size={18} />, tone: 'emerald', value: 'أرشيف الفواتير', hint: `${invoices.length} فاتورة` },
+    { id: 'orders', label: 'تجهيز الطلبات', subtitle: 'المورد والتوصيل وتحويل طلب الموقع إلى فاتورة', icon: <ShoppingBag size={18} />, tone: 'slate', value: 'الطلبات والتشغيل', hint: `${orders.length} طلب ويب` },
     { id: 'customers', label: 'إدارة العملاء وقراءة البيانات', subtitle: 'قائمة العملاء وبيانات الاتصال والترتيب', icon: <Users size={18} />, tone: 'emerald', value: 'قاعدة العملاء', hint: `${customers.length} عميل` },
     { id: 'settings', label: 'الإعدادات العامة لمطبخ التراث', subtitle: 'إعدادات التشغيل، التوصيل، الشركاء، والهوية', icon: <Settings size={18} />, tone: 'slate', value: 'الإعدادات والتهيئة', hint: 'تخصيص النظام' }
   ];
@@ -946,8 +947,7 @@ const getOnboardingProfile = (role: 'admin' | 'partner' | 'demo') => {
       subtitle: 'نعرّفك بسرعة على الطلبات والفواتير وحالة الحساب بدون تعقيد الأدمن الكامل.',
       accent: 'emerald',
       steps: [
-        { icon: <ShoppingBag size={19} />, title: 'طلبات اليوم', text: 'افتح الطلبات التي تخصك وتابع الحالة من مكان واحد.', page: 'orders' },
-        { icon: <Receipt size={19} />, title: 'الفواتير', text: 'راجع سجل الفواتير والدفعات بدون الدخول في تفاصيل إدارية عميقة.', page: 'invoices-list' },
+        { icon: <Receipt size={19} />, title: 'المبيعات', text: 'فواتيرنا وطلبات الموقع في سجل واحد. اضغط أي عملية وتفتح تفاصيلها.', page: 'invoices-list' },
         { icon: <PlusCircle size={19} />, title: 'فاتورة جديدة', text: 'أنشئ فاتورة بسرعة عند الحاجة بنفس مسار العمل الحالي.', page: 'new-invoice' },
         { icon: <Gauge size={19} />, title: 'الرئيسية', text: 'ارجع للملخص البسيط متى ما احتجت نظرة سريعة.', page: 'dashboard' },
       ]
@@ -961,8 +961,8 @@ const getOnboardingProfile = (role: 'admin' | 'partner' | 'demo') => {
       accent: 'amber',
       steps: [
         { icon: <Gauge size={19} />, title: 'مركز القيادة', text: 'ابدأ من الملخص التنفيذي لتفهم نبض النظام خلال ثواني.', page: 'dashboard' },
-        { icon: <Receipt size={19} />, title: 'الفواتير', text: 'جرّب إنشاء فاتورة ومراجعة سجل الفواتير.', page: 'new-invoice' },
-        { icon: <ShoppingBag size={19} />, title: 'طلبات الموقع', text: 'شاهد كيف تظهر حالات الطلبات والدفعات للمتابعة.', page: 'orders' },
+        { icon: <Receipt size={19} />, title: 'فاتورة جديدة', text: 'جرّب إنشاء فاتورة، وتلقاها بعدها في المبيعات.', page: 'new-invoice' },
+        { icon: <ShoppingBag size={19} />, title: 'المبيعات', text: 'شاهد الفواتير وطلبات الموقع وحالات دفعها في سجل واحد.', page: 'invoices-list' },
         { icon: <Sparkles size={19} />, title: 'استوديو التراث الذكي', text: 'استعرض أدوات المحتوى والأرشيف من غير لمس منطق التراث الذكي.', page: 'smart-studio' },
       ]
     };
@@ -974,8 +974,8 @@ const getOnboardingProfile = (role: 'admin' | 'partner' | 'demo') => {
     accent: 'gold',
     steps: [
       { icon: <Gauge size={19} />, title: 'مركز القيادة', text: 'نبض اليوم، بانتظار الدفع، فشل الدفع، والمنتجات التي تحتاج مراجعة.', page: 'dashboard' },
-      { icon: <ShoppingBag size={19} />, title: 'طلبات الموقع', text: 'تابع الطلبات وحالات الدفع الفعلية من صفحة تشغيل واحدة.', page: 'orders' },
-      { icon: <Receipt size={19} />, title: 'الفواتير', text: 'سجل الفواتير، البحث، الطباعة، والمراجعة بدون ازدحام.', page: 'invoices-list' },
+      { icon: <ShoppingBag size={19} />, title: 'تجهيز الطلبات', text: 'اختر المورد والتوصيل وحوّل طلب الموقع إلى فاتورة.', page: 'orders' },
+      { icon: <Receipt size={19} />, title: 'المبيعات', text: 'فواتيرنا وطلبات الموقع في سجل واحد: بحث وطباعة ومتابعة.', page: 'invoices-list' },
       { icon: <Package size={19} />, title: 'المنتجات', text: 'راجع المنتجات ومؤشر القوة والربحية من نفس مكان الإدارة.', page: 'products' },
       { icon: <Bell size={19} />, title: 'التنبيهات الذكية', text: 'افتح لوحة التنبيهات الفعلية مباشرة، بدون انتقال وهمي.', page: 'notifications' },
     ]
@@ -1147,8 +1147,8 @@ const getAdminPageMeta = (page: string) => {
     dashboard: { title: 'مركز القيادة', subtitle: 'ملخص اليوم والحالات المهمة والإجراءات السريعة.', tag: 'الموجز اليومي' },
     'dashboard-ai': { title: 'مختبر التراث الذكي', subtitle: 'أدوات للقرارات التنفيذية.', tag: 'معرض المختبر الذكي' },
     'new-invoice': { title: 'فاتورة جديدة', subtitle: 'العميل، المنتجات، الملخص، ثم الإنشاء.', tag: 'منشئ الفواتير' },
-    'invoices-list': { title: 'سجل الفواتير', subtitle: 'بحث ومراجعة وطباعة ومتابعة.', tag: 'دفتر الفواتير' },
-    orders: { title: 'طلبات الموقع', subtitle: 'الطلبات الحالية وحالات الدفع.', tag: 'لوحة التشغيل' },
+    'invoices-list': { title: 'المبيعات', subtitle: 'فواتيرنا وطلبات الموقع في سجل واحد.', tag: 'دفتر المبيعات' },
+    orders: { title: 'تجهيز الطلبات', subtitle: 'المورد والتوصيل وتحويل طلب الموقع إلى فاتورة.', tag: 'لوحة التشغيل' },
     customers: { title: 'لوحة العملاء', subtitle: 'كبار العملاء والجدد والغائبون.', tag: 'لوحة ذكاء العملاء' },
     products: { title: 'قائمة المنتجات', subtitle: 'المنتجات ومؤشر قوتها.', tag: 'مؤشر المنتجات' },
     booths: { title: 'المعارض والبوثات', subtitle: 'البيع والمصاريف وصافي الربح لكل معرض.', tag: 'المعارض' },
@@ -1706,7 +1706,7 @@ const MainApp: React.FC = () => {
   // Removed ADMIN_PUSH_DEEPLINK_FORCE_REPORTS_EFFECT causing navigation lock
 
   // Handle push notification deep links:
-  // Invoice alerts open the ledger at the exact expanded invoice; order links search by full ID.
+  // Invoice and website-order alerts open «المبيعات» at the exact expanded record.
   // Old /track?tracked_order=... links are also supported.
   useEffect(() => {
     // Demo only: public pages (/track, /success, ...) must stay on their own screen
@@ -1731,22 +1731,18 @@ const MainApp: React.FC = () => {
   }, []);
 
   // Capacitor opens the app when an APNs alert is tapped and forwards its data here.
-  // Route invoice alerts through the same exact-id path as the web service worker.
+  // Invoice and website-order alerts take the same exact-id path as the web service worker.
   useEffect(() => {
     let active = true;
     let removeListener: (() => void) | null = null;
     void onNativePushOpened((data: any) => {
       try {
-        const rawUrl = String(data?.url || data?.click_action || '').trim();
-        if (!rawUrl) return;
-        const target = new URL(rawUrl, window.location.origin);
-        if (target.origin !== window.location.origin) return;
-        const invoiceId = target.searchParams.get('invoice');
-        if (!invoiceId) return;
+        const recordId = pushRecordTarget(data?.url || data?.click_action, window.location.origin);
+        if (!recordId) return;
         setDeepLinkData({
           tab: 'invoices',
-          search: invoiceId,
-          fullId: invoiceId,
+          search: recordId,
+          fullId: recordId,
           openInvoice: true,
           source: 'push',
           pushNotificationDeepLinkHandled: true,
@@ -4109,9 +4105,9 @@ const MainApp: React.FC = () => {
     if (userRole === 'partner') {
       const items: NativeNavItem[] = [
         { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
-        { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
+        { id: 'invoices-list', label: 'المبيعات', symbol: 'doc.text', tab: true },
         { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
-        { id: 'orders', label: 'طلبات الموقع', symbol: 'bag', tab: false },
+        { id: 'orders', label: 'تجهيز الطلبات', symbol: 'bag', tab: false },
         { id: 'smart-studio', label: 'استوديو التراث الذكي', symbol: 'sparkles', tab: true },
       ];
       publishNativeNav(
@@ -4123,10 +4119,10 @@ const MainApp: React.FC = () => {
     const sales = 'سجل المبيعات', production = 'الإنتاج والمالية', tools = 'أدوات';
     const items: NativeNavItem[] = [
       { id: 'dashboard', label: 'الرئيسية', symbol: 'house', tab: true },
-      { id: 'invoices-list', label: 'الفواتير', symbol: 'doc.text', tab: true },
+      { id: 'invoices-list', label: 'المبيعات', symbol: 'doc.text', tab: true },
       { id: 'new-invoice', label: 'فاتورة جديدة', symbol: 'plus.circle', tab: true },
       { id: 'customers', label: 'العملاء', symbol: 'person.2', tab: true },
-      { id: 'orders', label: 'طلبات الموقع', symbol: 'bag', group: sales },
+      { id: 'orders', label: 'تجهيز الطلبات', symbol: 'bag', group: sales },
       { id: 'whatsapp-support', label: 'دعم واتساب', symbol: 'message', group: sales },
       { id: 'products', label: 'المنتجات', symbol: 'fork.knife', group: production },
       { id: 'booths', label: 'المعارض', symbol: 'tent', group: production },
@@ -4621,7 +4617,7 @@ const MainApp: React.FC = () => {
                         onClick={() => navigateFromSidebar('new-invoice', { resetInvoice: true })}
                       />
                       <SubNavItem 
-                        label="سجل الفواتير"
+                        label="المبيعات"
                         icon={<Receipt size={16} />}
                         active={currentPage === 'invoices-list'} 
                         preloadPage="invoices-list"
@@ -5276,7 +5272,7 @@ const MainApp: React.FC = () => {
             }}
             items={[
               { value: 'dashboard', label: 'الرئيسية', icon: <Home /> },
-              { value: 'invoices-list', label: 'الفواتير', icon: <Receipt /> },
+              { value: 'invoices-list', label: 'المبيعات', icon: <Receipt /> },
               { value: 'new-invoice', label: 'فاتورة', icon: <Plus strokeWidth={2.4} /> },
               { value: 'customers', label: 'العملاء', icon: <Users /> },
               { value: 'more', label: 'المزيد', icon: <Menu /> },

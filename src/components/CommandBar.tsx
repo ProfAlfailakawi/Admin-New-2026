@@ -935,7 +935,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
           todaySales > 0 ? `مبيعات اليوم: ${money(todaySales)} د.ك` : 'لا توجد مبيعات يومية ظاهرة',
           topInvoice ? `أعلى فاتورة: ${money(invoiceTotal(topInvoice))} د.ك` : 'لا توجد فاتورة أعلى واضحة'
         ],
-        actionLabel: 'افتح سجل المبيعات',
+        actionLabel: 'افتح المبيعات',
         action: () => onNavigate('invoices-list'),
         tone: failedOrders ? 'rose' : pendingOrders ? 'amber' : 'emerald',
       };
@@ -1020,7 +1020,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
       return {
         title: 'الفواتير',
         value: `${invoices.length} فاتورة`,
-        subtitle: 'فتح سجل الفواتير.',
+        subtitle: 'فتح المبيعات.',
         details: [`إجمالي المبيعات المحسوبة: ${money(totalSales)} د.ك`],
         actionLabel: 'افتح الفواتير',
         action: () => onNavigate('invoices-list'),
@@ -1032,9 +1032,9 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
       return {
         title: 'المبيعات',
         value: `${money(totalSales)} د.ك`,
-        subtitle: 'فتح سجل الفواتير والمبيعات.',
+        subtitle: 'فتح المبيعات.',
         details: [`${invoices.length} فاتورة ظاهرة`, todaySales > 0 ? `اليوم: ${money(todaySales)} د.ك` : 'لا توجد مبيعات يومية ظاهرة'],
-        actionLabel: 'افتح سجل المبيعات',
+        actionLabel: 'افتح المبيعات',
         action: () => onNavigate('invoices-list'),
         tone: 'emerald',
       };
@@ -1505,9 +1505,9 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
       { id: 'dashboard-customers', label: 'العملاء والولاء', hint: 'العملاء، نظام المكافآت والخصومات، والبطولات', icon: <Award />, category: 'خريطة التحكم الذكية', tags: ['عميل','عملاء','ولاء','كوبون','كوبونات','ديوانية'], action: () => onNavigate('dashboard', { exactId: 'customers' }), roles: ['admin'] },
       { id: 'dashboard-growth', label: 'النمو والمحتوى', hint: 'النمو، الحملات، والتوقع الموسمي واستوديو التراث الذكي', icon: <Target />, category: 'خريطة التحكم الذكية', tags: ['نمو','تسويق','حملات','محتوى','استوديو','موسم','مناخ'], action: () => onNavigate('dashboard', { exactId: 'growth' }), roles: ['admin'] },
 
-      { id: 'invoices-list', label: 'سجل الفواتير', hint: 'فواتير وتقارير', icon: <FileText />, category: 'التشغيل اليومي', tags: ['فاتورة','فواتير','سجل','مبيعات'], action: () => onNavigate('invoices-list', {}), roles: ['partner', 'admin'] },
+      { id: 'invoices-list', label: 'المبيعات', hint: 'فواتيرنا وطلبات الموقع', icon: <FileText />, category: 'التشغيل اليومي', tags: ['فاتورة','فواتير','سجل','مبيعات','سجل الفواتير','طلبات الموقع'], action: () => onNavigate('invoices-list', {}), roles: ['partner', 'admin'] },
       { id: 'new-invoice', label: 'فاتورة جديدة', hint: 'إنشاء سريع', icon: <PlusCircle />, category: 'التشغيل اليومي', tags: ['فاتورة','جديدة','بيع','نقطة البيع'], action: () => onNavigate('new-invoice', {}), roles: ['admin', 'partner'] },
-      { id: 'orders', label: 'طلبات الموقع', hint: 'حالات الدفع', icon: <ShoppingBag />, category: 'التشغيل اليومي', tags: ['طلب','طلبات','موقع','دفع'], action: () => onNavigate('orders', {}), roles: ['partner', 'admin'] },
+      { id: 'orders', label: 'تجهيز الطلبات', hint: 'المورد والتوصيل والتحويل إلى فاتورة', icon: <ShoppingBag />, category: 'التشغيل اليومي', tags: ['طلب','طلبات','موقع','دفع'], action: () => onNavigate('orders', {}), roles: ['partner', 'admin'] },
       { id: 'reports', label: 'التقارير التنفيذية', hint: 'تفصيل مالي للأداء والمبيعات', icon: <PieChart />, category: 'التشغيل اليومي', tags: ['تقرير','تقارير','ملخص','احصائية','مبيعات','عملاء','موردين','منتجات','طلبات','مصروفات'], action: () => onNavigate('reports', {}), roles: ['admin'] },
 
       { id: 'smart-studio', label: 'استوديو التراث الذكي', hint: 'رسائل الدعاية والتسويق', icon: <Zap />, category: 'النمو والمحتوى', action: () => onNavigate('smart-studio', {}), roles: ['admin', 'partner'] },
@@ -1540,7 +1540,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
       failedOrders > 0 && {
         id: 'live-failed-orders',
         label: `راجع فشل الدفع (${failedOrders})`,
-        hint: 'يفتح طلبات الموقع مباشرة',
+        hint: 'يفتح تجهيز الطلبات مباشرة',
         icon: <AlertTriangle />,
         category: 'اقتراحات الآن',
         tags: ['فشل الدفع', 'طلبات', 'مهم'],
@@ -1651,7 +1651,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
       smartActions.push({
         id: 'smart-failed-orders',
         label: `طلبات فاشلة${failedOrders ? ` (${failedOrders})` : ''}`,
-        hint: 'يفتح طلبات الموقع مع فلتر الفشل مباشرة',
+        hint: 'يفتح تجهيز الطلبات مع فلتر الفشل مباشرة',
         icon: <AlertTriangle className="text-rose-500" />,
         category: 'إجراءات مالية ذكية',
         action: () => onNavigate('orders', { search: 'فشل' }),
@@ -1735,7 +1735,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
         smartActions.push({
           id: `spotlight-invoice-search-${term}`,
           label: `ابحث في الفواتير عن: ${term}`,
-          hint: 'يفتح سجل الفواتير ويحط البحث مباشرة',
+          hint: 'يفتح المبيعات ويحط البحث مباشرة',
           icon: <FileText className="text-amber-600" />,
           category: 'إجراءات مالية ذكية',
           action: () => onNavigate('invoices-list', { search: term }),
@@ -1762,7 +1762,7 @@ const CommandBar: React.FC<CommandBarProps> = ({ isOpen, onClose, onNavigate, da
         smartActions.push({
           id: `spotlight-area-orders-${areaTerm}`,
           label: `طلبات ${areaTerm}`,
-          hint: 'يفتح طلبات الموقع للمنطقة المطلوبة',
+          hint: 'يفتح تجهيز الطلبات للمنطقة المطلوبة',
           icon: <ShoppingBag className="text-blue-600" />,
           category: 'إجراءات مالية ذكية',
           action: () => onNavigate('orders', { search: areaTerm }),

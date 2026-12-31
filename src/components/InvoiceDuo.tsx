@@ -50,7 +50,7 @@ export function useKeepPlace(enabled: boolean, selectedId: string | null) {
     let timer = 0;
     const note = () => {
       if (window.innerWidth !== width) return; // the fold itself scrolls: keep what was there before it
-      const row = Array.from(document.querySelectorAll<HTMLElement>('tr[data-invoice-row]'))
+      const row = Array.from(document.querySelectorAll<HTMLElement>('[data-invoice-row]'))
         .find((el) => el.getBoundingClientRect().bottom > 80);
       if (row) anchor = row.getBoundingClientRect().top < window.innerHeight ? row.id : null;
     };
@@ -146,7 +146,7 @@ export function DuoStandBoard({ deliveries, startId, onLeave }: {
           <button type="button" onClick={() => setAt(index - 1)} disabled={index === 0}><ChevronRight size={28} />السابق</button>
           <button type="button" onClick={() => setAt(index + 1)} disabled={index === deliveries.length - 1}>التالي<ChevronLeft size={28} /></button>
         </div>
-        <button type="button" className="inv-stand__leave" onClick={onLeave}>العودة للسجل</button>
+        <button type="button" className="inv-stand__leave" onClick={onLeave}>العودة للمبيعات</button>
       </div>
     </div>,
     document.body,

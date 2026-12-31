@@ -10,14 +10,8 @@
 .inv-book__head h2{margin:0;font-size:20px;font-weight:900;line-height:1.4}
 .inv-book__head p{margin:0;font-size:12px;font-weight:700;opacity:.7}
 .inv-book__head button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:14px}
-.inv-book__actions>div{justify-content:flex-start!important;flex-wrap:wrap;gap:8px}
-.inv-book__actions button{min-width:48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;
-  background:rgb(148 163 184 / .16)}
-.inv-book .grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important;padding:0!important}
-html body tr[data-invoice-row].inv-selected{outline:2px solid #1f6b3a;outline-offset:-2px}
-html[data-theme="dark"] body tr[data-invoice-row].inv-selected{outline-color:#5fbf86}
-/* its actions moved to the second page: the empty cell and its label go too */
-html body:not(#_):not(#__):not(#___) tr[data-invoice-row].inv-selected>td:last-child{display:none!important}
+html body [data-invoice-row].inv-selected{outline:2px solid #1f6b3a;outline-offset:-2px}
+html[data-theme="dark"] body [data-invoice-row].inv-selected{outline-color:#5fbf86}
 html[data-theme="dark"] .inv-book{background:#101827;color:#eef2f7}
 @keyframes inv-fade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.inv-book__body{animation:none}}

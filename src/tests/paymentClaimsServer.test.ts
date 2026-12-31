@@ -147,6 +147,14 @@ describe('a real payment', () => {
     expect(gateway.calls).toHaveLength(1);
   });
 
+  it('keeps its first paid date when the same confirmation arrives again', async () => {
+    seed('INV-7199', '7199'); gateway.payments.set('7199', gatewayTx('7199', 'INV-7199'));
+    store.docs.set('invoices/INV-7199', { ...invoice('INV-7199'), paymentStatus: 'paid', status: 'تم الدفع', paid: true, paidAt: '2026-11-01T10:00:00.000Z' });
+    await call('POST', '/api/webhook/upayments', form(webhookBody('7199', 'INV-7199')));
+    await call('GET', '/api/payment-return?track_id=7199&requested_order_id=INV-7199_1765212060000&result=CAPTURED');
+    expect(invoice('INV-7199')).toMatchObject({ paymentStatus: 'paid', paidAt: '2026-11-01T10:00:00.000Z' });
+  });
+
   it('is recorded from the customer return alone', async () => {
     seed('INV-7002', 'trk7002a');
     gateway.payments.set('trk7002a', gatewayTx('trk7002a', 'INV-7002'));

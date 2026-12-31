@@ -9,10 +9,12 @@ describe('narrow phone layout guards (320-382px)', () => {
     expect(css).toMatch(/\.fixed\.inset-0\.items-center\[class\*="bg-slate-900\/60"\]:is\(\.z-50, \.z-\\\[100\\\]\)\s*\{\s*padding-top:/);
   });
 
-  it('lets the reports time filter shrink instead of overflowing its card', () => {
-    const src = read('src/components/ReportsPage.tsx');
-    expect(src).toContain('flex w-full min-w-0 md:w-auto p-1 bg-slate-100 rounded-xl');
-    expect(src).toContain('flex-1 md:flex-none whitespace-nowrap px-2 sm:px-4');
+  it('lets the sales page shrink: nothing on it sets a width of its own on phones', () => {
+    const css = read('src/components/sales.css');
+    expect(css).toContain('.sales__sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))');
+    expect(css).toContain('.sales__tools{display:grid;grid-template-columns:minmax(0,1fr) auto');
+    expect(css).toContain('.sale__row{width:100%');
+    expect(read('src/components/ReportsPage.tsx')).not.toContain('min-w-[900px]');
   });
 
   it('wraps the dashboard finance header on narrow screens', () => {
